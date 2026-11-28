@@ -286,6 +286,30 @@
       }
     }
 
+    function getOrderItems(ord) {
+      if (Array.isArray(ord.items) && ord.items.length > 0) return ord.items;
+      return [{ name: ord.fruit || 'Item', quantityKg: Number(ord.quantityKg) || 0, amount: Number(ord.amount) || 0 }];
+    }
+
+    function getOrderTotal(ord) {
+      if (typeof ord.totalAmount === 'number' && !isNaN(ord.totalAmount)) return ord.totalAmount;
+      const itemsSum = getOrderItems(ord).reduce((sum, it) => sum + (Number(it.amount) || 0), 0);
+      const del = Number(ord.deliveryCharge) || 0;
+      if (itemsSum > 0 || del > 0) return itemsSum + del;
+      return Number(ord.amount) || 0;
+    }
+
+    function formatItemEmoji(name) {
+      const n = String(name || '').toLowerCase();
+      if (n.includes('orange')) return '🍊 ';
+      if (n.includes('mosambi')) return '🍈 ';
+      return '📦 ';
+    }
+
+    function formatOrderSummaryText(ord) {
+      return getOrderItems(ord).map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
+    }
+
     function showToast(message) {
       const root = document.getElementById('toast-root');
       const el = document.createElement('div');
@@ -486,7 +510,10 @@
                   return '<div class="p-3 rounded-xl bg-slate-50 border border-slate-100"><div class="flex items-center justify-between gap-2 mb-1"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-md border ' + typeCls + '">' + escapeHtml(it.type) + '</span><span class="text-[11px] text-slate-400">' + escapeHtml(formatShortDate(it.createdAt)) + '</span></div><p class="text-sm text-slate-800">' + escapeHtml(it.note) + '</p></div>';
                 }).join('') + '</div>') +
           '</div>' +
-          (leadOrders.length > 0 ? '<div><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Orders Placed (' + leadOrders.length + ')</h3><div class="space-y-2">' + leadOrders.map((ord) => '<div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-100 flex items-center justify-between gap-2"><div><p class="text-sm font-semibold text-slate-900">' + escapeHtml(ord.quantityKg) + ' kg ' + escapeHtml(ord.fruit) + (ord.amount ? ' · ₹' + escapeHtml(ord.amount) : '') + '</p><p class="text-[11px] text-slate-500">' + escapeHtml(formatShortDate(ord.createdAt)) + '</p></div><div class="flex items-center gap-1.5"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + (ord.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800') + '">' + escapeHtml(ord.paymentStatus) + '</span><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + (ord.deliveryStatus === 'Delivered' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900') + '">' + escapeHtml(ord.deliveryStatus) + '</span></div></div>').join('') + '</div></div>' : '') +
+          (leadOrders.length > 0 ? '<div><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Orders Placed (' + leadOrders.length + ')</h3><div class="space-y-2">' + leadOrders.map((ord) => {
+            const total = getOrderTotal(ord);
+            return '<div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-100 flex items-center justify-between gap-2"><div><p class="text-sm font-semibold text-slate-900">' + escapeHtml(formatOrderSummaryText(ord)) + (total > 0 ? ' · ₹' + escapeHtml(total) : '') + '</p><p class="text-[11px] text-slate-500">' + escapeHtml(formatShortDate(ord.createdAt)) + '</p></div><div class="flex items-center gap-1.5 shrink-0"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + (ord.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800') + '">' + escapeHtml(ord.paymentStatus) + '</span><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + (ord.deliveryStatus === 'Delivered' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900') + '">' + escapeHtml(ord.deliveryStatus) + '</span></div></div>';
+          }).join('') + '</div></div>' : '') +
         '</div>';
 
       openModal(html, (root) => {
@@ -526,26 +553,48 @@
     }
 
     function openOrderFormModal(fromLead) {
+      const itemsDraft = [{ name: 'Orange', quantityKg: 10, amount: '' }];
+      let selectedPayment = 'Collect';
+
       const html =
         '<div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">' +
-          '<div><h2 class="text-base font-bold text-slate-900">Confirm Order</h2><p class="text-xs text-slate-500">Syncs immediately to Father\'s delivery view</p></div>' +
+          '<div><h2 class="text-base font-bold text-slate-900">Confirm Order</h2><p class="text-xs text-slate-500">Add one or more items — syncs live to Father\'s view</p></div>' +
           '<button type="button" data-close-modal class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
         '</div>' +
         '<form id="order-form" class="p-5 space-y-3.5 overflow-y-auto">' +
+          '<datalist id="fruit-suggestions"><option value="Orange"></option><option value="Mosambi"></option></datalist>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Customer Name *</label><input name="customerName" required value="' + escapeHtml(fromLead ? fromLead.name : '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number *</label><input name="phone" type="tel" required value="' + escapeHtml(fromLead ? fromLead.phone : '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
           '</div>' +
-          '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Fruit *</label><div class="grid grid-cols-2 gap-2">' +
-            '<button type="button" data-fruit="Orange" class="fruit-btn py-2.5 px-3 rounded-xl border-2 border-orange-500 bg-orange-50 text-orange-900 font-semibold text-sm flex items-center justify-center gap-2">🍊 Orange</button>' +
-            '<button type="button" data-fruit="Mosambi" class="fruit-btn py-2.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold text-sm flex items-center justify-center gap-2">🍈 Mosambi</button>' +
-          '</div></div>' +
-          '<div class="grid grid-cols-2 gap-3">' +
-            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Quantity (kg) *</label><input id="order-qty-input" name="quantityKg" type="number" min="1" step="0.5" required value="10" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold" /><div class="flex gap-1.5 mt-1.5">' +
-              [5, 10, 20].map((q) => '<button type="button" data-quick-qty="' + q + '" class="quick-qty-btn text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700">' + q + ' kg</button>').join('') +
-            '</div></div>' +
-            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Amount in ₹ (optional)</label><input name="amount" type="number" min="0" placeholder="e.g. 850" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+
+          // Multi-item builder
+          '<div class="space-y-2">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<label class="text-xs font-semibold text-slate-700">Order Items *</label>' +
+              '<div class="flex items-center gap-1.5">' +
+                '<button type="button" id="btn-quick-add-orange" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200">+ Orange</button>' +
+                '<button type="button" id="btn-quick-add-mosambi" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-lime-50 hover:bg-lime-100 text-lime-800 border border-lime-200">+ Mosambi</button>' +
+                '<button type="button" id="btn-add-custom-item" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200">+ Other</button>' +
+              '</div>' +
+            '</div>' +
+            '<div id="order-items-list" class="space-y-2"></div>' +
           '</div>' +
+
+          // Delivery charge + Live Order Total
+          '<div class="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80 space-y-2.5">' +
+            '<div class="flex items-center justify-between gap-3">' +
+              '<label class="text-xs font-semibold text-slate-700">Delivery Charges (₹)</label>' +
+              '<input id="order-delivery-charge" name="deliveryCharge" type="number" min="0" step="1" placeholder="0" class="w-28 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-sm text-right font-semibold" />' +
+            '</div>' +
+            '<div class="flex items-center justify-between text-xs text-slate-500 pt-1 border-t border-slate-200">' +
+              '<span>Items Subtotal</span><span id="order-items-subtotal" class="font-semibold text-slate-700">₹0</span>' +
+            '</div>' +
+            '<div class="flex items-center justify-between text-sm font-extrabold text-slate-900">' +
+              '<span>Total Order Amount</span><span id="order-grand-total" class="text-emerald-700">₹0</span>' +
+            '</div>' +
+          '</div>' +
+
           '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Payment Status</label><div class="grid grid-cols-2 gap-2">' +
             '<button type="button" data-payment="Collect" class="payment-btn py-2.5 px-3 rounded-xl border-2 border-rose-500 bg-rose-50 text-rose-900 font-semibold text-sm">₹ Collect Payment</button>' +
             '<button type="button" data-payment="Paid" class="payment-btn py-2.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold text-sm">✓ Paid</button>' +
@@ -560,19 +609,71 @@
         '</form>';
 
       openModal(html, (root) => {
-        let selectedFruit = 'Orange';
-        let selectedPayment = 'Collect';
-        root.querySelectorAll('.fruit-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            selectedFruit = btn.getAttribute('data-fruit');
-            root.querySelectorAll('.fruit-btn').forEach((b) => {
-              const active = b.getAttribute('data-fruit') === selectedFruit;
-              b.className = active
-                ? 'fruit-btn py-2.5 px-3 rounded-xl border-2 border-orange-500 bg-orange-50 text-orange-900 font-semibold text-sm flex items-center justify-center gap-2'
-                : 'fruit-btn py-2.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold text-sm flex items-center justify-center gap-2';
+        const listEl = root.querySelector('#order-items-list');
+        const delInput = root.querySelector('#order-delivery-charge');
+        const subEl = root.querySelector('#order-items-subtotal');
+        const totalEl = root.querySelector('#order-grand-total');
+
+        function recalcTotals() {
+          const itemsSum = itemsDraft.reduce((sum, it) => sum + (parseFloat(it.amount) || 0), 0);
+          const del = parseFloat(delInput.value) || 0;
+          subEl.textContent = '₹' + itemsSum;
+          totalEl.textContent = '₹' + (itemsSum + del);
+        }
+
+        function renderItemRows() {
+          listEl.innerHTML = itemsDraft.map((it, idx) => (
+            '<div class="grid grid-cols-12 gap-1.5 items-center bg-slate-50 p-2 rounded-xl border border-slate-200/80">' +
+              '<div class="col-span-5">' +
+                '<input type="text" list="fruit-suggestions" data-idx="' + idx + '" data-field="name" required value="' + escapeHtml(it.name) + '" placeholder="Item (e.g. Orange)" class="item-field w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" />' +
+              '</div>' +
+              '<div class="col-span-3">' +
+                '<input type="number" min="0.5" step="0.5" data-idx="' + idx + '" data-field="quantityKg" required value="' + escapeHtml(it.quantityKg) + '" placeholder="Qty kg" class="item-field w-full px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" />' +
+              '</div>' +
+              '<div class="' + (itemsDraft.length > 1 ? 'col-span-3' : 'col-span-4') + '">' +
+                '<input type="number" min="0" step="1" data-idx="' + idx + '" data-field="amount" value="' + escapeHtml(it.amount) + '" placeholder="₹ Amt" class="item-field w-full px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" />' +
+              '</div>' +
+              (itemsDraft.length > 1
+                ? '<div class="col-span-1 flex justify-center"><button type="button" data-remove-idx="' + idx + '" class="remove-item-btn p-1 rounded-lg text-rose-600 hover:bg-rose-50" title="Remove item"><i data-lucide="x" class="w-4 h-4"></i></button></div>'
+                : '') +
+            '</div>'
+          )).join('');
+
+          listEl.querySelectorAll('.item-field').forEach((inp) => {
+            inp.addEventListener('input', (e) => {
+              const i = parseInt(e.target.getAttribute('data-idx'), 10);
+              const f = e.target.getAttribute('data-field');
+              itemsDraft[i][f] = e.target.value;
+              recalcTotals();
             });
           });
+
+          listEl.querySelectorAll('.remove-item-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const i = parseInt(btn.getAttribute('data-remove-idx'), 10);
+              itemsDraft.splice(i, 1);
+              renderItemRows();
+            });
+          });
+
+          recalcTotals();
+          if (window.lucide) window.lucide.createIcons();
+        }
+
+        root.querySelector('#btn-quick-add-orange').addEventListener('click', () => {
+          itemsDraft.push({ name: 'Orange', quantityKg: 10, amount: '' });
+          renderItemRows();
         });
+        root.querySelector('#btn-quick-add-mosambi').addEventListener('click', () => {
+          itemsDraft.push({ name: 'Mosambi', quantityKg: 10, amount: '' });
+          renderItemRows();
+        });
+        root.querySelector('#btn-add-custom-item').addEventListener('click', () => {
+          itemsDraft.push({ name: '', quantityKg: 5, amount: '' });
+          renderItemRows();
+        });
+        delInput.addEventListener('input', recalcTotals);
+
         root.querySelectorAll('.payment-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
             selectedPayment = btn.getAttribute('data-payment');
@@ -585,32 +686,46 @@
             });
           });
         });
-        root.querySelectorAll('.quick-qty-btn').forEach((btn) => {
-          btn.addEventListener('click', () => { root.querySelector('#order-qty-input').value = btn.getAttribute('data-quick-qty'); });
-        });
+
+        renderItemRows();
 
         root.querySelector('#order-form').addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(e.target);
           const customerName = String(fd.get('customerName') || '').trim();
           const phone = String(fd.get('phone') || '').trim();
-          const quantityKg = parseFloat(fd.get('quantityKg'));
-          const amountRaw = String(fd.get('amount') || '').trim();
-          const amount = amountRaw ? parseFloat(amountRaw) : null;
           const address = String(fd.get('address') || '').trim();
           const mapsUrl = String(fd.get('mapsUrl') || '').trim();
           const notes = String(fd.get('notes') || '').trim();
-          if (!customerName || !phone || !address || isNaN(quantityKg) || quantityKg <= 0) return;
+          const deliveryCharge = parseFloat(delInput.value) || 0;
 
+          const cleanItems = itemsDraft
+            .map((it) => ({
+              name: String(it.name || '').trim(),
+              quantityKg: parseFloat(it.quantityKg) || 0,
+              amount: parseFloat(it.amount) || 0
+            }))
+            .filter((it) => it.name && it.quantityKg > 0);
+
+          if (!customerName || !phone || !address || cleanItems.length === 0) return;
+
+          const itemsSubtotal = cleanItems.reduce((sum, it) => sum + it.amount, 0);
+          const totalAmount = itemsSubtotal + deliveryCharge;
           const now = Date.now();
           closeModal();
+
           await addDoc(collection(db, 'orders'), {
             leadId: fromLead ? fromLead.id : null,
             customerName,
             phone,
-            fruit: selectedFruit,
-            quantityKg,
-            amount: isNaN(amount) ? null : amount,
+            items: cleanItems,
+            itemsSubtotal,
+            deliveryCharge,
+            totalAmount,
+            // Backwards-compatible summary fields
+            fruit: cleanItems.map((it) => it.name).join(' + '),
+            quantityKg: cleanItems.reduce((sum, it) => sum + it.quantityKg, 0),
+            amount: totalAmount > 0 ? totalAmount : null,
             address,
             mapsUrl,
             paymentStatus: selectedPayment,
@@ -622,12 +737,13 @@
 
           if (fromLead) {
             const prevInts = Array.isArray(fromLead.interactions) ? fromLead.interactions : [];
+            const summaryStr = cleanItems.map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
             await updateDoc(doc(db, 'leads', fromLead.id), {
               status: 'Ordered',
               address,
               mapsUrl: mapsUrl || fromLead.mapsUrl || '',
               updatedAt: now,
-              interactions: [{ id: uid('int'), type: 'Other', note: 'Confirmed order: ' + quantityKg + ' kg ' + selectedFruit + ' (' + selectedPayment + ')', createdAt: now }, ...prevInts]
+              interactions: [{ id: uid('int'), type: 'Other', note: 'Confirmed order: ' + summaryStr + (totalAmount > 0 ? ' (₹' + totalAmount + ', ' + selectedPayment + ')' : ' (' + selectedPayment + ')'), createdAt: now }, ...prevInts]
             });
           }
 
@@ -716,13 +832,18 @@
         : filtered.map((ord) => {
             const isPaid = ord.paymentStatus === 'Paid';
             const isDelivered = ord.deliveryStatus === 'Delivered';
+            const items = getOrderItems(ord);
+            const total = getOrderTotal(ord);
+            const delCharge = Number(ord.deliveryCharge) || 0;
+            const itemBadges = items.map((it) => '<span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-800 border border-orange-200">' + formatItemEmoji(it.name) + escapeHtml(it.quantityKg) + ' kg ' + escapeHtml(it.name) + (it.amount ? ' · ₹' + escapeHtml(it.amount) : '') + '</span>').join('');
             return '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2.5">' +
               '<div class="flex items-start justify-between gap-2">' +
                 '<div class="min-w-0">' +
-                  '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-sm sm:text-[15px] font-bold text-slate-900">' + escapeHtml(ord.customerName) + '</h3><span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-800 border border-orange-200">' + (ord.fruit === 'Orange' ? '🍊 ' : '🍈 ') + escapeHtml(ord.quantityKg) + ' kg ' + escapeHtml(ord.fruit) + '</span></div>' +
-                  '<p class="text-xs text-slate-500 mt-1 flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(ord.address) + '</span></p>' +
+                  '<h3 class="text-sm sm:text-[15px] font-bold text-slate-900">' + escapeHtml(ord.customerName) + '</h3>' +
+                  '<div class="flex items-center gap-1.5 flex-wrap mt-1">' + itemBadges + (delCharge > 0 ? '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">+ ₹' + escapeHtml(delCharge) + ' delivery</span>' : '') + '</div>' +
+                  '<p class="text-xs text-slate-500 mt-1.5 flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(ord.address) + '</span></p>' +
                 '</div>' +
-                (ord.amount ? '<div class="text-right shrink-0"><span class="text-sm font-bold text-slate-900">₹' + escapeHtml(ord.amount) + '</span></div>' : '') +
+                (total > 0 ? '<div class="text-right shrink-0"><span class="text-sm font-extrabold text-slate-900">₹' + escapeHtml(total) + '</span></div>' : '') +
               '</div>' +
               (ord.notes ? '<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100">' + escapeHtml(ord.notes) + '</p>' : '') +
               '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 flex-wrap">' +
@@ -750,9 +871,16 @@
         return o.customerName.toLowerCase().includes(q) || o.address.toLowerCase().includes(q) || o.fruit.toLowerCase().includes(q);
       });
 
-      const pendingOrangeKg = pendingOrders.filter((o) => o.fruit === 'Orange').reduce((s, o) => s + o.quantityKg, 0);
-      const pendingMosambiKg = pendingOrders.filter((o) => o.fruit === 'Mosambi').reduce((s, o) => s + o.quantityKg, 0);
-      const pendingCollectAmt = pendingOrders.filter((o) => o.paymentStatus === 'Collect' && o.amount).reduce((s, o) => s + o.amount, 0);
+      let pendingOrangeKg = 0;
+      let pendingMosambiKg = 0;
+      pendingOrders.forEach((o) => {
+        getOrderItems(o).forEach((it) => {
+          const n = String(it.name || '').toLowerCase();
+          if (n.includes('orange')) pendingOrangeKg += Number(it.quantityKg) || 0;
+          else if (n.includes('mosambi')) pendingMosambiKg += Number(it.quantityKg) || 0;
+        });
+      });
+      const pendingCollectAmt = pendingOrders.filter((o) => o.paymentStatus === 'Collect').reduce((s, o) => s + getOrderTotal(o), 0);
 
       const summaryHtml =
         '<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 grid grid-cols-3 gap-2 text-center shadow-[0_1px_3px_rgba(0,0,0,0.03)]">' +
@@ -772,14 +900,18 @@
         : list.map((ord) => {
             const isPaid = ord.paymentStatus === 'Paid';
             const isDelivered = ord.deliveryStatus === 'Delivered';
+            const items = getOrderItems(ord);
+            const total = getOrderTotal(ord);
+            const delCharge = Number(ord.deliveryCharge) || 0;
+            const itemsHtml = items.map((it) => '<span class="inline-flex items-center gap-1 text-sm font-extrabold px-3 py-1 rounded-xl bg-orange-100 text-orange-950">' + formatItemEmoji(it.name) + escapeHtml(it.quantityKg) + ' kg ' + escapeHtml(it.name) + '</span>').join('');
             return '<div class="bg-white rounded-2xl border-2 ' + (isDelivered ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200') + ' p-4 shadow-sm space-y-3">' +
-              '<div class="flex items-start justify-between gap-2">' +
+              '<div class="space-y-2">' +
                 '<div class="min-w-0"><h3 class="text-base font-extrabold text-slate-900">' + escapeHtml(ord.customerName) + '</h3><p class="text-xs font-medium text-slate-500 mt-0.5">' + escapeHtml(ord.phone) + '</p></div>' +
-                '<span class="inline-flex items-center gap-1 text-sm font-extrabold px-3 py-1 rounded-xl bg-orange-100 text-orange-950 shrink-0">' + (ord.fruit === 'Orange' ? '🍊 ' : '🍈 ') + escapeHtml(ord.quantityKg) + ' kg ' + escapeHtml(ord.fruit) + '</span>' +
+                '<div class="flex flex-wrap gap-1.5">' + itemsHtml + (delCharge > 0 ? '<span class="inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700">+ ₹' + escapeHtml(delCharge) + ' delivery</span>' : '') + '</div>' +
               '</div>' +
               '<div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70"><p class="text-sm font-medium text-slate-800 leading-snug">' + escapeHtml(ord.address) + '</p>' + (ord.notes ? '<p class="text-xs text-slate-500 mt-1.5 flex items-center gap-1"><i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i><span>' + escapeHtml(ord.notes) + '</span></p>' : '') + '</div>' +
               '<div class="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 ' + (isPaid ? 'bg-emerald-50 border border-emerald-300' : 'bg-rose-50 border border-rose-300') + '">' +
-                '<div class="flex items-center gap-2"><i data-lucide="' + (isPaid ? 'check-circle-2' : 'indian-rupee') + '" class="w-4 h-4 ' + (isPaid ? 'text-emerald-600' : 'text-rose-600') + '"></i><span class="text-sm font-bold ' + (isPaid ? 'text-emerald-900' : 'text-rose-900') + '">' + (isPaid ? ('Paid' + (ord.amount ? ' (₹' + ord.amount + ')' : '')) : ('Collect Payment' + (ord.amount ? ': ₹' + ord.amount : ''))) + '</span></div>' +
+                '<div class="flex items-center gap-2"><i data-lucide="' + (isPaid ? 'check-circle-2' : 'indian-rupee') + '" class="w-4 h-4 ' + (isPaid ? 'text-emerald-600' : 'text-rose-600') + '"></i><span class="text-sm font-bold ' + (isPaid ? 'text-emerald-900' : 'text-rose-900') + '">' + (isPaid ? ('Paid' + (total > 0 ? ' (₹' + total + ')' : '')) : ('Collect Payment' + (total > 0 ? ': ₹' + total : ''))) + '</span></div>' +
                 (!isPaid
                   ? '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm">Mark Paid</button>'
                   : '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-[11px] font-semibold text-emerald-700 underline">Undo</button>') +
@@ -969,7 +1101,7 @@
       if (expOrders) {
         expOrders.addEventListener('click', () => {
           const slug = (state.settings.companyName || 'orders').toLowerCase().replace(/[^a-z0-9]+/g, '_');
-          downloadCsv(slug + '_orders.csv', ['Customer', 'Phone', 'Fruit', 'Quantity (kg)', 'Amount (INR)', 'Payment', 'Delivery', 'Address', 'Notes'], state.orders.map((o) => [o.customerName, o.phone, o.fruit, o.quantityKg, o.amount || '', o.paymentStatus, o.deliveryStatus, o.address, o.notes || '']));
+          downloadCsv(slug + '_orders.csv', ['Customer', 'Phone', 'Items', 'Delivery Charge (INR)', 'Total Amount (INR)', 'Payment', 'Delivery', 'Address', 'Notes'], state.orders.map((o) => [o.customerName, o.phone, formatOrderSummaryText(o), o.deliveryCharge || 0, getOrderTotal(o) || '', o.paymentStatus, o.deliveryStatus, o.address, o.notes || '']));
         });
       }
 
