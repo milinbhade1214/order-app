@@ -1,0 +1,19 @@
+{
+  "name": "Order Desk",
+  "short_name": "Order Desk",
+  "description": "Simple leads, interactions, and delivery coordination app",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f5f4",
+  "theme_color": "#144d29",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

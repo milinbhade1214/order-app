@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#144d29" />
+  <title>Order Desk — Leads &amp; Delivery Coordinator</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f3f5f4;
+      color: #111827;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .modal-backdrop { animation: fadeIn 0.16s ease-out; }
+    .modal-sheet { animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes slideUp { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Auth / Setup Screen -->
+  <div id="auth-screen" class="hidden min-h-screen w-full flex items-center justify-center p-4 bg-[#f3f5f4]">
+    <div class="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-lg p-6 space-y-5">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-[#144d29] flex items-center justify-center text-white shrink-0">
+          <i data-lucide="package" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-extrabold text-slate-900">Order Desk</h1>
+          <p class="text-xs text-slate-500">Sign in to sync orders live</p>
+        </div>
+      </div>
+
+      <div id="config-warning" class="hidden rounded-xl bg-amber-50 border border-amber-300 p-3.5 text-xs text-amber-950 space-y-1.5">
+        <p class="font-bold">Firebase setup needed</p>
+        <p>Open <code class="font-mono bg-amber-100 px-1 rounded">firebase-config.js</code> and paste your Firebase project keys, then re-upload the folder. See <code class="font-mono bg-amber-100 px-1 rounded">DEPLOY_GUIDE.md</code> for the 5-minute steps.</p>
+      </div>
+
+      <div class="space-y-3">
+        <p id="login-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-3"></p>
+        <button id="btn-google-signin" type="button" class="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 font-bold text-sm border border-slate-300 shadow-sm flex items-center justify-center gap-2.5 transition">
+          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/>
+            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          </svg>
+          <span>Sign in with Google</span>
+        </button>
+        <p class="text-[11px] text-center text-slate-400">Only authorized owner and delivery accounts can access this app.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app" class="hidden w-full max-w-2xl mx-auto min-h-screen flex-col bg-[#f3f5f4] shadow-sm relative">
+    <header class="bg-[#144d29] text-white sticky top-0 z-30 shadow-md">
+      <div class="px-4 pt-3.5 pb-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div id="header-logo-wrap" class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0 overflow-hidden border border-white/15">
+            <i data-lucide="package" class="w-5 h-5 text-emerald-100"></i>
+          </div>
+          <div class="min-w-0">
+            <h1 id="header-company-name" class="text-lg font-bold tracking-tight leading-tight truncate">Order Desk</h1>
+            <p id="header-subtitle" class="text-[11px] text-emerald-200 leading-tight truncate">Owner View • Live Sync</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-toggle-search" type="button" title="Search" class="p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition" aria-label="Toggle search">
+            <i data-lucide="search" class="w-5 h-5"></i>
+          </button>
+          <button id="btn-role-switch" type="button" class="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 active:bg-white/30 transition border border-white/20">
+            <i data-lucide="truck" class="w-3.5 h-3.5"></i>
+            <span id="role-switch-label">Father's View</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="search-bar-wrap" class="hidden px-4 pb-3">
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-emerald-200 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+          <input id="search-input" type="text" placeholder="Search name, phone, area, or note..." class="w-full pl-9 pr-9 py-2 rounded-xl bg-white/15 text-white placeholder-emerald-200/80 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300/60" />
+          <button id="btn-clear-search" type="button" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-emerald-200 hover:text-white p-1" aria-label="Clear search">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="father-mode-banner" class="hidden px-4 pb-3">
+        <div class="bg-emerald-950/40 border border-emerald-400/30 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="truck" class="w-4 h-4 text-amber-300 shrink-0"></i>
+            <span class="text-xs font-medium text-emerald-100 truncate">Father's Delivery View — Confirmed orders only</span>
+          </div>
+          <span id="father-pending-badge" class="text-xs font-bold bg-amber-400 text-emerald-950 px-2 py-0.5 rounded-full shrink-0">0 pending</span>
+        </div>
+      </div>
+    </header>
+
+    <main id="main-content" class="flex-1 px-3.5 pt-3.5 pb-28 space-y-3"></main>
+
+    <button id="fab-primary" type="button" class="fixed bottom-20 right-4 sm:right-[max(1rem,calc(50%-20rem))] z-20 bg-[#14532d] hover:bg-[#114224] active:scale-95 text-white font-semibold text-sm px-4 py-3 rounded-full shadow-lg flex items-center gap-2 transition">
+      <i data-lucide="plus" class="w-4 h-4"></i>
+      <span id="fab-label">Add Lead</span>
+    </button>
+
+    <nav id="bottom-nav" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white border-t border-slate-200 z-30 shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
+      <div id="bottom-nav-grid" class="grid grid-cols-4 h-16">
+        <button type="button" data-tab="leads" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
+          <div class="relative">
+            <i data-lucide="users" class="w-5 h-5"></i>
+            <span id="count-leads-tab" class="absolute -top-1.5 -right-3.5 min-w-[16px] h-4 px-1 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center">0</span>
+          </div>
+          <span>Leads</span>
+        </button>
+        <button type="button" data-tab="orders" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
+          <div class="relative">
+            <i data-lucide="package" class="w-5 h-5"></i>
+            <span id="count-orders-tab" class="absolute -top-1.5 -right-3.5 min-w-[16px] h-4 px-1 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center">0</span>
+          </div>
+          <span>Orders</span>
+        </button>
+        <button type="button" data-tab="deliveries" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
+          <div class="relative">
+            <i data-lucide="truck" class="w-5 h-5"></i>
+            <span id="count-deliveries-tab" class="absolute -top-1.5 -right-3.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-emerald-950 text-[10px] font-bold flex items-center justify-center">0</span>
+          </div>
+          <span>Deliveries</span>
+        </button>
+        <button type="button" data-tab="more" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
+          <i data-lucide="settings" class="w-5 h-5"></i>
+          <span>Settings</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <div id="modal-root" class="fixed inset-0 z-50 hidden"></div>
+  <div id="toast-root" class="fixed bottom-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md pointer-events-none flex flex-col items-center gap-2"></div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js';
+    import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
+    import {
+      initializeFirestore,
+      getFirestore,
+      persistentLocalCache,
+      persistentMultipleTabManager,
+      collection,
+      doc,
+      addDoc,
+      setDoc,
+      updateDoc,
+      onSnapshot,
+      query,
+      orderBy
+    } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+    import { firebaseConfig, FATHER_EMAIL, ALLOWED_EMAILS } from './firebase-config.js';
+
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    const isConfigured = firebaseConfig && firebaseConfig.apiKey && !String(firebaseConfig.apiKey).startsWith('PASTE_');
+    let auth = null;
+    let db = null;
+
+    if (isConfigured) {
+      const app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      try {
+        db = initializeFirestore(app, {
+          localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        });
+      } catch (e) {
+        db = getFirestore(app);
+      }
+    } else {
+      document.getElementById('config-warning').classList.remove('hidden');
+      document.getElementById('auth-screen').classList.remove('hidden');
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    const state = {
+      user: null,
+      lockedFather: false,
+      role: 'owner',
+      activeTab: 'leads',
+      leadFilter: 'All',
+      orderFilter: 'All',
+      deliveryFilter: 'Pending',
+      searchOpen: false,
+      searchQuery: '',
+      settings: { companyName: '', logoDataUrl: '' },
+      leads: [],
+      orders: []
+    };
+
+    let unsubscribers = [];
+
+    function escapeHtml(str) {
+      if (str === null || str === undefined) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function uid(prefix) {
+      return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    }
+
+    function formatTimeAgo(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      const now = new Date();
+      const isToday = d.toDateString() === now.toDateString();
+      const yesterday = new Date(now);
+      yesterday.setDate(now.getDate() - 1);
+      const isYesterday = d.toDateString() === yesterday.toDateString();
+      const timeStr = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      if (isToday) return 'Today, ' + timeStr;
+      if (isYesterday) return 'Yesterday, ' + timeStr;
+      return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' + timeStr;
+    }
+
+    function formatShortDate(ts) {
+      if (!ts) return '';
+      const d = new Date(ts);
+      return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' · ' +
+        d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function cleanPhone(phone) {
+      return String(phone || '').replace(/[^\d+]/g, '');
+    }
+
+    function getWhatsAppUrl(phone) {
+      let digits = String(phone || '').replace(/\D/g, '');
+      if (digits.length === 10) digits = '91' + digits;
+      return 'https://wa.me/' + digits;
+    }
+
+    function getMapsUrl(mapsUrl, address) {
+      const trimmed = String(mapsUrl || '').trim();
+      if (trimmed && /^https?:\/\//i.test(trimmed)) return trimmed;
+      return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address || '');
+    }
+
+    function getAvatarStyle(name) {
+      const palettes = [
+        'bg-emerald-100 text-emerald-800',
+        'bg-purple-100 text-purple-800',
+        'bg-rose-100 text-rose-800',
+        'bg-sky-100 text-sky-800',
+        'bg-amber-100 text-amber-800',
+        'bg-teal-100 text-teal-800'
+      ];
+      let hash = 0;
+      const s = String(name || 'A');
+      for (let i = 0; i < s.length; i++) hash = s.charCodeAt(i) + ((hash << 5) - hash);
+      return palettes[Math.abs(hash) % palettes.length];
+    }
+
+    function getLeadStatusBadge(status) {
+      switch (status) {
+        case 'New': return 'bg-sky-100 text-sky-800';
+        case 'Contacted': return 'bg-amber-100 text-amber-800';
+        case 'Interested': return 'bg-purple-100 text-purple-800';
+        case 'Ordered': return 'bg-emerald-100 text-emerald-800';
+        case 'Not Interested': return 'bg-slate-200 text-slate-600';
+        default: return 'bg-slate-100 text-slate-700';
+      }
+    }
+
+    function showToast(message) {
+      const root = document.getElementById('toast-root');
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto bg-slate-900 text-white text-sm px-4 py-2.5 rounded-xl shadow-lg flex items-center justify-between gap-3 w-full max-w-sm modal-sheet';
+      el.innerHTML = '<span class="truncate">' + escapeHtml(message) + '</span>';
+      root.appendChild(el);
+      setTimeout(() => { if (el.parentNode) el.remove(); }, 2600);
+    }
+
+    function closeModal() {
+      const root = document.getElementById('modal-root');
+      root.classList.add('hidden');
+      root.innerHTML = '';
+    }
+
+    function openModal(htmlContent, onMount) {
+      const root = document.getElementById('modal-root');
+      root.innerHTML =
+        '<div class="modal-backdrop fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" data-backdrop="true">' +
+          '<div class="modal-sheet bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">' +
+            htmlContent +
+          '</div>' +
+        '</div>';
+      root.classList.remove('hidden');
+      root.querySelector('[data-backdrop="true"]').addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) closeModal();
+      });
+      root.querySelectorAll('[data-close-modal]').forEach((btn) => btn.addEventListener('click', closeModal));
+      if (onMount) onMount(root);
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function downloadCsv(filename, headers, rows) {
+      const escapeCell = (val) => '"' + String(val === null || val === undefined ? '' : val).replace(/"/g, '""') + '"';
+      const lines = [headers.map(escapeCell).join(',')].concat(rows.map((r) => r.map(escapeCell).join(',')));
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('Exported ' + filename);
+    }
+
+    // Firestore listeners
+    function startSync() {
+      stopSync();
+      if (!db) return;
+
+      unsubscribers.push(
+        onSnapshot(doc(db, 'settings', 'company'), (snap) => {
+          if (snap.exists()) {
+            const d = snap.data();
+            state.settings = { companyName: d.companyName || '', logoDataUrl: d.logoDataUrl || '' };
+            render();
+          }
+        })
+      );
+
+      if (!state.lockedFather) {
+        unsubscribers.push(
+          onSnapshot(query(collection(db, 'leads'), orderBy('updatedAt', 'desc')), (snap) => {
+            state.leads = snap.docs.map((d) => ({ id: d.id, interactions: [], ...d.data() }));
+            render();
+          })
+        );
+      }
+
+      unsubscribers.push(
+        onSnapshot(query(collection(db, 'orders'), orderBy('createdAt', 'desc')), (snap) => {
+          state.orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          render();
+        })
+      );
+    }
+
+    function stopSync() {
+      unsubscribers.forEach((fn) => { try { fn(); } catch (e) {} });
+      unsubscribers = [];
+    }
+
+    // Modals
+    function openLeadFormModal(existingLead) {
+      const isEdit = !!existingLead;
+      const lead = existingLead || { name: '', phone: '', address: '', mapsUrl: '', status: 'New' };
+      const html =
+        '<div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">' +
+          '<h2 class="text-base font-bold text-slate-900">' + (isEdit ? 'Edit Lead' : 'Add New Lead') + '</h2>' +
+          '<button type="button" data-close-modal class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<form id="lead-form" class="p-5 space-y-3.5 overflow-y-auto">' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Customer Name *</label><input name="name" required value="' + escapeHtml(lead.name) + '" placeholder="e.g. Rahul Deshmukh" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number *</label><input name="phone" type="tel" required value="' + escapeHtml(lead.phone) + '" placeholder="10-digit mobile" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Status</label><select name="status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">' +
+              ['New', 'Contacted', 'Interested', 'Ordered', 'Not Interested'].map((st) => '<option value="' + st + '"' + (lead.status === st ? ' selected' : '') + '>' + st + '</option>').join('') +
+            '</select></div>' +
+          '</div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Address <span class="font-normal text-slate-400">(optional — can add when order is confirmed)</span></label><textarea name="address" rows="2" placeholder="Leave blank until order is confirmed" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">' + escapeHtml(lead.address) + '</textarea></div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Google Maps Link (optional)</label><input name="mapsUrl" type="url" value="' + escapeHtml(lead.mapsUrl) + '" placeholder="https://maps.app.goo.gl/..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          (!isEdit ? '<div><label class="block text-xs font-semibold text-slate-700 mb-1">First Enquiry Note (optional)</label><input name="initialNote" placeholder="e.g. Asked for 10 kg oranges on WhatsApp" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' : '') +
+          '<div class="pt-2 flex items-center justify-end gap-2">' +
+            '<button type="button" data-close-modal class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
+            '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#14532d] hover:bg-[#114224] text-white shadow-sm">' + (isEdit ? 'Save Changes' : 'Save Lead') + '</button>' +
+          '</div>' +
+        '</form>';
+
+      openModal(html, (root) => {
+        root.querySelector('#lead-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const name = String(fd.get('name') || '').trim();
+          const phone = String(fd.get('phone') || '').trim();
+          const address = String(fd.get('address') || '').trim();
+          const mapsUrl = String(fd.get('mapsUrl') || '').trim();
+          const status = String(fd.get('status') || 'New');
+          if (!name || !phone) return;
+          const now = Date.now();
+          closeModal();
+          try {
+            if (isEdit) {
+              await updateDoc(doc(db, 'leads', existingLead.id), { name, phone, address, mapsUrl, status, updatedAt: now });
+              showToast('Updated ' + name);
+            } else {
+              const initialNote = String(fd.get('initialNote') || '').trim();
+              await addDoc(collection(db, 'leads'), {
+                name,
+                phone,
+                address,
+                mapsUrl,
+                status,
+                createdAt: now,
+                updatedAt: now,
+                interactions: initialNote ? [{ id: uid('int'), type: 'WhatsApp', note: initialNote, createdAt: now }] : []
+              });
+              showToast('Added lead: ' + name);
+            }
+          } catch (err) {
+            showToast('Could not save lead');
+          }
+        });
+      });
+    }
+
+    function openLeadDetailsModal(leadId) {
+      const lead = state.leads.find((l) => l.id === leadId);
+      if (!lead) return;
+      const leadOrders = state.orders.filter((o) => o.leadId === lead.id);
+      const interactions = Array.isArray(lead.interactions) ? lead.interactions : [];
+
+      const html =
+        '<div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">' +
+          '<div class="flex items-center gap-3 min-w-0">' +
+            '<div class="w-11 h-11 rounded-full flex items-center justify-center font-bold text-base shrink-0 ' + getAvatarStyle(lead.name) + '">' + escapeHtml(lead.name.charAt(0).toUpperCase()) + '</div>' +
+            '<div class="min-w-0"><h2 class="text-base font-bold text-slate-900 truncate">' + escapeHtml(lead.name) + '</h2><p class="text-xs text-slate-500">' + escapeHtml(lead.phone) + '</p></div>' +
+          '</div>' +
+          '<div class="flex items-center gap-1 shrink-0">' +
+            '<button id="btn-edit-this-lead" type="button" class="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100" title="Edit lead"><i data-lucide="pencil" class="w-4 h-4"></i></button>' +
+            '<button type="button" data-close-modal class="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="p-5 space-y-4 overflow-y-auto">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2">' +
+            '<div class="flex items-center gap-2">' +
+              '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 text-teal-800 text-xs font-semibold border border-teal-200 hover:bg-teal-100"><i data-lucide="phone" class="w-3.5 h-3.5"></i> Call</a>' +
+              '<a href="' + escapeHtml(getWhatsAppUrl(lead.phone)) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200 hover:bg-emerald-100"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> WhatsApp</a>' +
+              (lead.address || lead.mapsUrl ? '<a href="' + escapeHtml(getMapsUrl(lead.mapsUrl, lead.address)) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-800 text-xs font-semibold border border-blue-200 hover:bg-blue-100"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i> Map</a>' : '') +
+            '</div>' +
+            '<select id="lead-detail-status" class="text-xs font-semibold px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white">' +
+              ['New', 'Contacted', 'Interested', 'Ordered', 'Not Interested'].map((st) => '<option value="' + st + '"' + (lead.status === st ? ' selected' : '') + '>' + st + '</option>').join('') +
+            '</select>' +
+          '</div>' +
+          (lead.address
+            ? '<div class="bg-slate-50 rounded-xl p-3 border border-slate-100 text-xs text-slate-600 flex items-start gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i><span>' + escapeHtml(lead.address) + '</span></div>'
+            : '<div class="bg-slate-50 rounded-xl px-3 py-2 border border-dashed border-slate-200 text-xs text-slate-400 flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 shrink-0"></i><span>No address yet — enter it when confirming the order.</span></div>') +
+          '<button id="btn-confirm-order-from-lead" type="button" class="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Confirm New Order for ' + escapeHtml(lead.name.split(' ')[0]) + '</button>' +
+          '<div class="border border-slate-200 rounded-xl p-3.5 bg-white space-y-2.5">' +
+            '<div class="flex items-center justify-between">' +
+              '<h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Add Interaction</h3>' +
+              '<div class="flex items-center gap-1">' +
+                ['Call', 'WhatsApp', 'Other'].map((t, idx) => '<button type="button" data-int-type="' + t + '" class="int-type-btn text-xs font-semibold px-2.5 py-1 rounded-lg border transition ' + (idx === 0 ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50') + '">' + t + '</button>').join('') +
+              '</div>' +
+            '</div>' +
+            '<div class="flex gap-2">' +
+              '<input id="interaction-note-input" type="text" placeholder="What happened? e.g. Confirmed 10 kg" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm" />' +
+              '<button id="btn-save-interaction" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0">Add</button>' +
+            '</div>' +
+          '</div>' +
+          '<div>' +
+            '<h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Interaction History (' + interactions.length + ')</h3>' +
+            (interactions.length === 0
+              ? '<p class="text-xs text-slate-400 italic py-2">No interactions recorded yet.</p>'
+              : '<div class="space-y-2">' + interactions.map((it) => {
+                  const typeCls = it.type === 'Call' ? 'bg-sky-50 text-sky-700 border-sky-200' : (it.type === 'WhatsApp' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-700 border-slate-200');
+                  return '<div class="p-3 rounded-xl bg-slate-50 border border-slate-100"><div class="flex items-center justify-between gap-2 mb-1"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-md border ' + typeCls + '">' + escapeHtml(it.type) + '</span><span class="text-[11px] text-slate-400">' + escapeHtml(formatShortDate(it.createdAt)) + '</span></div><p class="text-sm text-slate-800">' + escapeHtml(it.note) + '</p></div>';
+                }).join('') + '</div>') +
+          '</div>' +
+          (leadOrders.length > 0 ? '<div><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Orders Placed (' + leadOrders.length + ')</h3><div class="space-y-2">' + leadOrders.map((ord) => '<div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-100 flex items-center justify-between gap-2"><div><p class="text-sm font-semibold text-slate-900">' + escapeHtml(ord.quantityKg) + ' kg ' + escapeHtml(ord.fruit) + (ord.amount ? ' · ₹' + escapeHtml(ord.amount) : '') + '</p><p class="text-[11px] text-slate-500">' + escapeHtml(formatShortDate(ord.createdAt)) + '</p></div><div class="flex items-center gap-1.5"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + (ord.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800') + '">' + escapeHtml(ord.paymentStatus) + '</span><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + (ord.deliveryStatus === 'Delivered' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900') + '">' + escapeHtml(ord.deliveryStatus) + '</span></div></div>').join('') + '</div></div>' : '') +
+        '</div>';
+
+      openModal(html, (root) => {
+        let selectedType = 'Call';
+        root.querySelector('#btn-edit-this-lead').addEventListener('click', () => openLeadFormModal(lead));
+        root.querySelector('#lead-detail-status').addEventListener('change', async (e) => {
+          await updateDoc(doc(db, 'leads', lead.id), { status: e.target.value, updatedAt: Date.now() });
+          showToast('Status set to ' + e.target.value);
+        });
+        root.querySelector('#btn-confirm-order-from-lead').addEventListener('click', () => openOrderFormModal(lead));
+        root.querySelectorAll('.int-type-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedType = btn.getAttribute('data-int-type');
+            root.querySelectorAll('.int-type-btn').forEach((b) => {
+              const active = b.getAttribute('data-int-type') === selectedType;
+              b.className = 'int-type-btn text-xs font-semibold px-2.5 py-1 rounded-lg border transition ' + (active ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50');
+            });
+          });
+        });
+
+        const saveInteraction = async () => {
+          const inp = root.querySelector('#interaction-note-input');
+          const note = inp.value.trim();
+          if (!note) return;
+          const now = Date.now();
+          const updated = [{ id: uid('int'), type: selectedType, note, createdAt: now }, ...interactions];
+          const nextStatus = lead.status === 'New' ? 'Contacted' : lead.status;
+          closeModal();
+          await updateDoc(doc(db, 'leads', lead.id), { interactions: updated, status: nextStatus, updatedAt: now });
+          showToast('Interaction added');
+        };
+        root.querySelector('#btn-save-interaction').addEventListener('click', saveInteraction);
+        root.querySelector('#interaction-note-input').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') { e.preventDefault(); saveInteraction(); }
+        });
+      });
+    }
+
+    function openOrderFormModal(fromLead) {
+      const html =
+        '<div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">' +
+          '<div><h2 class="text-base font-bold text-slate-900">Confirm Order</h2><p class="text-xs text-slate-500">Syncs immediately to Father\'s delivery view</p></div>' +
+          '<button type="button" data-close-modal class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<form id="order-form" class="p-5 space-y-3.5 overflow-y-auto">' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Customer Name *</label><input name="customerName" required value="' + escapeHtml(fromLead ? fromLead.name : '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number *</label><input name="phone" type="tel" required value="' + escapeHtml(fromLead ? fromLead.phone : '') + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          '</div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Fruit *</label><div class="grid grid-cols-2 gap-2">' +
+            '<button type="button" data-fruit="Orange" class="fruit-btn py-2.5 px-3 rounded-xl border-2 border-orange-500 bg-orange-50 text-orange-900 font-semibold text-sm flex items-center justify-center gap-2">🍊 Orange</button>' +
+            '<button type="button" data-fruit="Mosambi" class="fruit-btn py-2.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold text-sm flex items-center justify-center gap-2">🍈 Mosambi</button>' +
+          '</div></div>' +
+          '<div class="grid grid-cols-2 gap-3">' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Quantity (kg) *</label><input id="order-qty-input" name="quantityKg" type="number" min="1" step="0.5" required value="10" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold" /><div class="flex gap-1.5 mt-1.5">' +
+              [5, 10, 20].map((q) => '<button type="button" data-quick-qty="' + q + '" class="quick-qty-btn text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-700">' + q + ' kg</button>').join('') +
+            '</div></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Amount in ₹ (optional)</label><input name="amount" type="number" min="0" placeholder="e.g. 850" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          '</div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Payment Status</label><div class="grid grid-cols-2 gap-2">' +
+            '<button type="button" data-payment="Collect" class="payment-btn py-2.5 px-3 rounded-xl border-2 border-rose-500 bg-rose-50 text-rose-900 font-semibold text-sm">₹ Collect Payment</button>' +
+            '<button type="button" data-payment="Paid" class="payment-btn py-2.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold text-sm">✓ Paid</button>' +
+          '</div></div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Delivery Address *</label><textarea name="address" required rows="2" placeholder="Full delivery address" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">' + escapeHtml(fromLead ? fromLead.address : '') + '</textarea></div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Google Maps Link (optional)</label><input name="mapsUrl" type="url" value="' + escapeHtml(fromLead ? fromLead.mapsUrl : '') + '" placeholder="https://maps.app.goo.gl/..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Delivery Note (optional)</label><input name="notes" placeholder="e.g. Deliver before 6 PM" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          '<div class="pt-2 flex items-center justify-end gap-2">' +
+            '<button type="button" data-close-modal class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
+            '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">Confirm &amp; Send to Deliveries</button>' +
+          '</div>' +
+        '</form>';
+
+      openModal(html, (root) => {
+        let selectedFruit = 'Orange';
+        let selectedPayment = 'Collect';
+        root.querySelectorAll('.fruit-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedFruit = btn.getAttribute('data-fruit');
+            root.querySelectorAll('.fruit-btn').forEach((b) => {
+              const active = b.getAttribute('data-fruit') === selectedFruit;
+              b.className = active
+                ? 'fruit-btn py-2.5 px-3 rounded-xl border-2 border-orange-500 bg-orange-50 text-orange-900 font-semibold text-sm flex items-center justify-center gap-2'
+                : 'fruit-btn py-2.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold text-sm flex items-center justify-center gap-2';
+            });
+          });
+        });
+        root.querySelectorAll('.payment-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedPayment = btn.getAttribute('data-payment');
+            root.querySelectorAll('.payment-btn').forEach((b) => {
+              const val = b.getAttribute('data-payment');
+              const active = val === selectedPayment;
+              b.className = active
+                ? (val === 'Paid' ? 'payment-btn py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-900 font-semibold text-sm' : 'payment-btn py-2.5 px-3 rounded-xl border-2 border-rose-500 bg-rose-50 text-rose-900 font-semibold text-sm')
+                : 'payment-btn py-2.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold text-sm';
+            });
+          });
+        });
+        root.querySelectorAll('.quick-qty-btn').forEach((btn) => {
+          btn.addEventListener('click', () => { root.querySelector('#order-qty-input').value = btn.getAttribute('data-quick-qty'); });
+        });
+
+        root.querySelector('#order-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const customerName = String(fd.get('customerName') || '').trim();
+          const phone = String(fd.get('phone') || '').trim();
+          const quantityKg = parseFloat(fd.get('quantityKg'));
+          const amountRaw = String(fd.get('amount') || '').trim();
+          const amount = amountRaw ? parseFloat(amountRaw) : null;
+          const address = String(fd.get('address') || '').trim();
+          const mapsUrl = String(fd.get('mapsUrl') || '').trim();
+          const notes = String(fd.get('notes') || '').trim();
+          if (!customerName || !phone || !address || isNaN(quantityKg) || quantityKg <= 0) return;
+
+          const now = Date.now();
+          closeModal();
+          await addDoc(collection(db, 'orders'), {
+            leadId: fromLead ? fromLead.id : null,
+            customerName,
+            phone,
+            fruit: selectedFruit,
+            quantityKg,
+            amount: isNaN(amount) ? null : amount,
+            address,
+            mapsUrl,
+            paymentStatus: selectedPayment,
+            deliveryStatus: 'Pending',
+            notes,
+            createdAt: now,
+            deliveredAt: null
+          });
+
+          if (fromLead) {
+            const prevInts = Array.isArray(fromLead.interactions) ? fromLead.interactions : [];
+            await updateDoc(doc(db, 'leads', fromLead.id), {
+              status: 'Ordered',
+              address,
+              mapsUrl: mapsUrl || fromLead.mapsUrl || '',
+              updatedAt: now,
+              interactions: [{ id: uid('int'), type: 'Other', note: 'Confirmed order: ' + quantityKg + ' kg ' + selectedFruit + ' (' + selectedPayment + ')', createdAt: now }, ...prevInts]
+            });
+          }
+
+          state.activeTab = 'deliveries';
+          state.deliveryFilter = 'Pending';
+          render();
+          showToast('Order confirmed & synced live');
+        });
+      });
+    }
+
+    // Views
+    function renderLeadsView() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const counts = { All: state.leads.length, New: 0, Contacted: 0, Interested: 0, Ordered: 0, 'Not Interested': 0 };
+      state.leads.forEach((l) => { if (counts[l.status] !== undefined) counts[l.status]++; });
+
+      const filtered = state.leads.filter((l) => {
+        if (state.leadFilter !== 'All' && l.status !== state.leadFilter) return false;
+        if (!q) return true;
+        const lastNote = l.interactions && l.interactions[0] ? l.interactions[0].note : '';
+        return l.name.toLowerCase().includes(q) || l.phone.toLowerCase().includes(q) || (l.address || '').toLowerCase().includes(q) || lastNote.toLowerCase().includes(q);
+      });
+
+      const setupBanner = !state.settings.companyName
+        ? '<div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i data-lucide="sparkles" class="w-4 h-4 text-[#14532d] shrink-0"></i><span class="text-xs font-medium text-emerald-950 truncate">One-time setup: add your company name &amp; logo</span></div><button type="button" id="btn-goto-setup" class="text-xs font-bold text-[#14532d] bg-white border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100 shrink-0">Set Up</button></div>'
+        : '';
+
+      const filterPills = ['All', 'New', 'Contacted', 'Interested', 'Ordered', 'Not Interested'].map((st) => {
+        const active = state.leadFilter === st;
+        return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') + '"><span>' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + counts[st] + '</span>' : '') + '</button>';
+      }).join('');
+
+      const cardsHtml = filtered.length === 0
+        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No leads yet</p><p class="text-xs text-slate-500 mt-1">Tap "+ Add Lead" to capture a new WhatsApp or call enquiry.</p></div>'
+        : filtered.map((lead) => {
+            const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
+            return '<div data-open-lead="' + lead.id + '" class="lead-card bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:border-emerald-300 transition cursor-pointer flex items-center justify-between gap-3">' +
+              '<div class="flex items-start gap-3 min-w-0 flex-1">' +
+                '<div class="w-11 h-11 rounded-full flex items-center justify-center font-bold text-base shrink-0 mt-0.5 ' + getAvatarStyle(lead.name) + '">' + escapeHtml(lead.name.charAt(0).toUpperCase()) + '</div>' +
+                '<div class="min-w-0 flex-1">' +
+                  '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-sm sm:text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(lead.name) + '</h3><span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span></div>' +
+                  (lead.address
+                    ? '<p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lead.address) + '</span></p>'
+                    : '<p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="phone" class="w-3 h-3 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lead.phone) + '</span></p>') +
+                  '<p class="text-xs text-slate-700 flex items-center gap-1 mt-1 truncate"><i data-lucide="message-square" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lastNote) + '</span></p>' +
+                  '<p class="text-[11px] text-slate-400 mt-1">' + escapeHtml(formatTimeAgo(lead.updatedAt)) + '</p>' +
+                '</div>' +
+              '</div>' +
+              '<div class="flex items-center gap-1.5 shrink-0" data-stop-prop="true">' +
+                '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" class="w-9 h-9 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
+                '<a href="' + escapeHtml(getWhatsAppUrl(lead.phone)) + '" target="_blank" rel="noopener noreferrer" class="w-9 h-9 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
+              '</div>' +
+            '</div>';
+          }).join('');
+
+      return setupBanner + '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">' + filterPills + '</div><div class="space-y-2.5">' + cardsHtml + '</div>';
+    }
+
+    function renderOrdersView() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const pendingCount = state.orders.filter((o) => o.deliveryStatus === 'Pending').length;
+      const collectCount = state.orders.filter((o) => o.paymentStatus === 'Collect').length;
+      const deliveredCount = state.orders.filter((o) => o.deliveryStatus === 'Delivered').length;
+
+      const filtered = state.orders.filter((o) => {
+        if (state.orderFilter === 'Pending' && o.deliveryStatus !== 'Pending') return false;
+        if (state.orderFilter === 'Collect' && o.paymentStatus !== 'Collect') return false;
+        if (state.orderFilter === 'Delivered' && o.deliveryStatus !== 'Delivered') return false;
+        if (!q) return true;
+        return o.customerName.toLowerCase().includes(q) || o.fruit.toLowerCase().includes(q) || o.address.toLowerCase().includes(q) || (o.notes || '').toLowerCase().includes(q);
+      });
+
+      const pillsHtml = [
+        { id: 'All', label: 'All', count: state.orders.length },
+        { id: 'Pending', label: 'Pending Delivery', count: pendingCount },
+        { id: 'Collect', label: 'Collect Payment', count: collectCount },
+        { id: 'Delivered', label: 'Delivered', count: deliveredCount }
+      ].map((f) => {
+        const active = state.orderFilter === f.id;
+        return '<button type="button" data-order-filter="' + f.id + '" class="order-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') + '"><span>' + f.label + '</span><span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + f.count + '</span></button>';
+      }).join('');
+
+      const cardsHtml = filtered.length === 0
+        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No orders in this filter</p></div>'
+        : filtered.map((ord) => {
+            const isPaid = ord.paymentStatus === 'Paid';
+            const isDelivered = ord.deliveryStatus === 'Delivered';
+            return '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2.5">' +
+              '<div class="flex items-start justify-between gap-2">' +
+                '<div class="min-w-0">' +
+                  '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-sm sm:text-[15px] font-bold text-slate-900">' + escapeHtml(ord.customerName) + '</h3><span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-800 border border-orange-200">' + (ord.fruit === 'Orange' ? '🍊 ' : '🍈 ') + escapeHtml(ord.quantityKg) + ' kg ' + escapeHtml(ord.fruit) + '</span></div>' +
+                  '<p class="text-xs text-slate-500 mt-1 flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(ord.address) + '</span></p>' +
+                '</div>' +
+                (ord.amount ? '<div class="text-right shrink-0"><span class="text-sm font-bold text-slate-900">₹' + escapeHtml(ord.amount) + '</span></div>' : '') +
+              '</div>' +
+              (ord.notes ? '<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100">' + escapeHtml(ord.notes) + '</p>' : '') +
+              '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 flex-wrap">' +
+                '<div class="flex items-center gap-1.5">' +
+                  '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-3 py-1 rounded-full border transition ' + (isPaid ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200') + '">' + (isPaid ? '✓ Paid' : '₹ Collect Payment') + '</button>' +
+                  '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn text-xs font-bold px-3 py-1 rounded-full border transition ' + (isDelivered ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200') + '">' + (isDelivered ? '✓ Delivered' : '● Pending Delivery') + '</button>' +
+                '</div>' +
+                '<div class="flex items-center gap-1.5">' +
+                  '<a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="p-1.5 rounded-lg border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"><i data-lucide="phone" class="w-3.5 h-3.5"></i></a>' +
+                  '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"><i data-lucide="navigation" class="w-3.5 h-3.5"></i></a>' +
+                '</div>' +
+              '</div>' +
+            '</div>';
+          }).join('');
+
+      return '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">' + pillsHtml + '</div><div class="space-y-2.5">' + cardsHtml + '</div>';
+    }
+
+    function renderDeliveriesView() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const pendingOrders = state.orders.filter((o) => o.deliveryStatus === 'Pending');
+      const deliveredOrders = state.orders.filter((o) => o.deliveryStatus === 'Delivered');
+      const list = (state.deliveryFilter === 'Pending' ? pendingOrders : deliveredOrders).filter((o) => {
+        if (!q) return true;
+        return o.customerName.toLowerCase().includes(q) || o.address.toLowerCase().includes(q) || o.fruit.toLowerCase().includes(q);
+      });
+
+      const pendingOrangeKg = pendingOrders.filter((o) => o.fruit === 'Orange').reduce((s, o) => s + o.quantityKg, 0);
+      const pendingMosambiKg = pendingOrders.filter((o) => o.fruit === 'Mosambi').reduce((s, o) => s + o.quantityKg, 0);
+      const pendingCollectAmt = pendingOrders.filter((o) => o.paymentStatus === 'Collect' && o.amount).reduce((s, o) => s + o.amount, 0);
+
+      const summaryHtml =
+        '<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 grid grid-cols-3 gap-2 text-center shadow-[0_1px_3px_rgba(0,0,0,0.03)]">' +
+          '<div class="bg-orange-50/70 rounded-xl py-2 px-1"><p class="text-[11px] font-medium text-orange-800">Oranges Left</p><p class="text-base font-extrabold text-orange-950">' + pendingOrangeKg + ' kg</p></div>' +
+          '<div class="bg-lime-50/80 rounded-xl py-2 px-1"><p class="text-[11px] font-medium text-lime-800">Mosambi Left</p><p class="text-base font-extrabold text-lime-950">' + pendingMosambiKg + ' kg</p></div>' +
+          '<div class="' + (pendingCollectAmt > 0 ? 'bg-rose-50 border border-rose-200/80' : 'bg-emerald-50/80') + ' rounded-xl py-2 px-1"><p class="text-[11px] font-semibold ' + (pendingCollectAmt > 0 ? 'text-rose-700' : 'text-emerald-800') + '">To Collect</p><p class="text-base font-extrabold ' + (pendingCollectAmt > 0 ? 'text-rose-900' : 'text-emerald-950') + '">₹' + pendingCollectAmt + '</p></div>' +
+        '</div>';
+
+      const toggleHtml =
+        '<div class="grid grid-cols-2 gap-2 bg-slate-200/70 p-1 rounded-xl">' +
+          '<button type="button" data-delivery-filter="Pending" class="delivery-filter-btn py-2 rounded-lg text-xs sm:text-sm font-bold transition ' + (state.deliveryFilter === 'Pending' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-700') + '">Pending (' + pendingOrders.length + ')</button>' +
+          '<button type="button" data-delivery-filter="Delivered" class="delivery-filter-btn py-2 rounded-lg text-xs sm:text-sm font-bold transition ' + (state.deliveryFilter === 'Delivered' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-700') + '">Delivered (' + deliveredOrders.length + ')</button>' +
+        '</div>';
+
+      const cardsHtml = list.length === 0
+        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-base font-bold text-slate-800">' + (state.deliveryFilter === 'Pending' ? 'All deliveries completed!' : 'No delivered orders yet') + '</p></div>'
+        : list.map((ord) => {
+            const isPaid = ord.paymentStatus === 'Paid';
+            const isDelivered = ord.deliveryStatus === 'Delivered';
+            return '<div class="bg-white rounded-2xl border-2 ' + (isDelivered ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200') + ' p-4 shadow-sm space-y-3">' +
+              '<div class="flex items-start justify-between gap-2">' +
+                '<div class="min-w-0"><h3 class="text-base font-extrabold text-slate-900">' + escapeHtml(ord.customerName) + '</h3><p class="text-xs font-medium text-slate-500 mt-0.5">' + escapeHtml(ord.phone) + '</p></div>' +
+                '<span class="inline-flex items-center gap-1 text-sm font-extrabold px-3 py-1 rounded-xl bg-orange-100 text-orange-950 shrink-0">' + (ord.fruit === 'Orange' ? '🍊 ' : '🍈 ') + escapeHtml(ord.quantityKg) + ' kg ' + escapeHtml(ord.fruit) + '</span>' +
+              '</div>' +
+              '<div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70"><p class="text-sm font-medium text-slate-800 leading-snug">' + escapeHtml(ord.address) + '</p>' + (ord.notes ? '<p class="text-xs text-slate-500 mt-1.5 flex items-center gap-1"><i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i><span>' + escapeHtml(ord.notes) + '</span></p>' : '') + '</div>' +
+              '<div class="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 ' + (isPaid ? 'bg-emerald-50 border border-emerald-300' : 'bg-rose-50 border border-rose-300') + '">' +
+                '<div class="flex items-center gap-2"><i data-lucide="' + (isPaid ? 'check-circle-2' : 'indian-rupee') + '" class="w-4 h-4 ' + (isPaid ? 'text-emerald-600' : 'text-rose-600') + '"></i><span class="text-sm font-bold ' + (isPaid ? 'text-emerald-900' : 'text-rose-900') + '">' + (isPaid ? ('Paid' + (ord.amount ? ' (₹' + ord.amount + ')' : '')) : ('Collect Payment' + (ord.amount ? ': ₹' + ord.amount : ''))) + '</span></div>' +
+                (!isPaid
+                  ? '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm">Mark Paid</button>'
+                  : '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-[11px] font-semibold text-emerald-700 underline">Undo</button>') +
+              '</div>' +
+              '<div class="grid grid-cols-2 gap-2.5">' +
+                '<a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="py-2.5 px-3 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-sm flex items-center justify-center gap-2 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
+                '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="navigation" class="w-4 h-4"></i> Navigate</a>' +
+              '</div>' +
+              '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ' + (isDelivered ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm') + '"><i data-lucide="' + (isDelivered ? 'rotate-ccw' : 'check-circle') + '" class="w-4 h-4"></i>' + (isDelivered ? 'Move Back to Pending' : 'Mark Delivered') + '</button>' +
+            '</div>';
+          }).join('');
+
+      return summaryHtml + toggleHtml + '<div class="space-y-3">' + cardsHtml + '</div>';
+    }
+
+    function renderMoreView() {
+      const companyName = state.settings.companyName || '';
+      const logoUrl = state.settings.logoDataUrl || '';
+      const brandingCard = !state.lockedFather ? (
+        '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">' +
+          '<div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2"><i data-lucide="store" class="w-4 h-4 text-[#14532d]"></i><h2 class="text-sm font-bold text-slate-900">Business Setup (One-Time)</h2></div>' + (companyName ? '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Saved</span>' : '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Not set</span>') + '</div>' +
+          '<p class="text-xs text-slate-500">Saved in Firestore so both your phone and your father\'s phone show your company name and logo automatically.</p>' +
+          '<form id="business-setup-form" class="space-y-3">' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Company Name</label><input id="input-company-name" type="text" value="' + escapeHtml(companyName) + '" placeholder="Your business name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Company Logo</label><div class="flex items-center gap-3"><div class="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">' + (logoUrl ? '<img src="' + escapeHtml(logoUrl) + '" alt="Logo" class="w-full h-full object-cover" />' : '<i data-lucide="image" class="w-5 h-5 text-slate-400"></i>') + '</div><div class="flex-1 flex flex-wrap items-center gap-2"><label class="cursor-pointer px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"><i data-lucide="upload" class="w-3.5 h-3.5"></i> ' + (logoUrl ? 'Change Logo' : 'Upload Logo') + '<input id="input-company-logo" type="file" accept="image/*" class="hidden" /></label>' + (logoUrl ? '<button type="button" id="btn-remove-logo" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Remove</button>' : '') + '</div></div></div>' +
+            '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Save Company Branding</button>' +
+          '</form>' +
+        '</div>'
+      ) : '';
+
+      const backupCard = !state.lockedFather ? (
+        '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3">' +
+          '<div class="flex items-center gap-2"><i data-lucide="download" class="w-4 h-4 text-[#14532d]"></i><h2 class="text-sm font-bold text-slate-900">Backup (CSV Export)</h2></div>' +
+          '<div class="grid grid-cols-2 gap-2">' +
+            '<button id="btn-export-leads" type="button" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export Leads</button>' +
+            '<button id="btn-export-orders" type="button" class="py-2.5 px-3 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-semibold flex items-center justify-center gap-1.5"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export Orders</button>' +
+          '</div>' +
+        '</div>'
+      ) : '';
+
+      const accountCard =
+        '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between gap-3">' +
+          '<div class="min-w-0"><h2 class="text-sm font-bold text-slate-900">Signed In</h2><p class="text-xs text-slate-500 truncate">' + escapeHtml(state.user ? state.user.email : '') + '</p></div>' +
+          '<button id="btn-sign-out" type="button" class="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold shrink-0">Sign Out</button>' +
+        '</div>';
+
+      return '<div class="space-y-3">' + brandingCard + backupCard + accountCard + '</div>';
+    }
+
+    function render() {
+      if (!state.user) return;
+      const brandName = (state.settings.companyName || '').trim() || 'Order Desk';
+      document.getElementById('header-company-name').textContent = brandName;
+      document.title = brandName + ' — Leads & Delivery';
+      const logoWrap = document.getElementById('header-logo-wrap');
+      logoWrap.innerHTML = state.settings.logoDataUrl
+        ? '<img src="' + escapeHtml(state.settings.logoDataUrl) + '" alt="' + escapeHtml(brandName) + '" class="w-full h-full object-cover" />'
+        : '<i data-lucide="package" class="w-5 h-5 text-emerald-100"></i>';
+
+      const pendingDeliveries = state.orders.filter((o) => o.deliveryStatus === 'Pending').length;
+      document.getElementById('count-leads-tab').textContent = state.leads.length;
+      document.getElementById('count-orders-tab').textContent = state.orders.length;
+      document.getElementById('count-deliveries-tab').textContent = pendingDeliveries;
+      document.getElementById('father-pending-badge').textContent = pendingDeliveries + ' pending';
+
+      const isFather = state.role === 'father' || state.lockedFather;
+      document.getElementById('header-subtitle').textContent = isFather ? 'Father\'s View • Live Sync' : 'Owner View • Live Sync';
+      document.getElementById('btn-role-switch').classList.toggle('hidden', state.lockedFather);
+      document.getElementById('role-switch-label').textContent = isFather ? 'Owner View' : 'Father\'s View';
+      document.getElementById('father-mode-banner').classList.toggle('hidden', !isFather);
+      document.getElementById('search-bar-wrap').classList.toggle('hidden', !state.searchOpen);
+      document.getElementById('btn-clear-search').classList.toggle('hidden', !state.searchQuery);
+
+      const navGrid = document.getElementById('bottom-nav-grid');
+      navGrid.className = isFather ? 'grid grid-cols-2 h-16' : 'grid grid-cols-4 h-16';
+      document.querySelectorAll('.bottom-nav-btn').forEach((btn) => {
+        const tab = btn.getAttribute('data-tab');
+        btn.classList.toggle('hidden', isFather && (tab === 'leads' || tab === 'orders'));
+        const active = state.activeTab === tab;
+        btn.classList.toggle('text-[#14532d]', active);
+        btn.classList.toggle('font-bold', active);
+        btn.classList.toggle('text-slate-500', !active);
+      });
+
+      const fab = document.getElementById('fab-primary');
+      const fabLabel = document.getElementById('fab-label');
+      if (!isFather && state.activeTab === 'leads') {
+        fab.classList.remove('hidden'); fabLabel.textContent = 'Add Lead';
+      } else if (!isFather && state.activeTab === 'orders') {
+        fab.classList.remove('hidden'); fabLabel.textContent = 'New Order';
+      } else {
+        fab.classList.add('hidden');
+      }
+
+      const main = document.getElementById('main-content');
+      if (state.activeTab === 'leads' && !isFather) main.innerHTML = renderLeadsView();
+      else if (state.activeTab === 'orders' && !isFather) main.innerHTML = renderOrdersView();
+      else if (state.activeTab === 'more') main.innerHTML = renderMoreView();
+      else main.innerHTML = renderDeliveriesView();
+
+      bindDynamicEvents();
+      if (window.lucide) window.lucide.createIcons();
+    }
+
+    function bindDynamicEvents() {
+      const main = document.getElementById('main-content');
+      main.querySelectorAll('.lead-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.leadFilter = btn.getAttribute('data-lead-filter'); render(); }));
+      main.querySelectorAll('.lead-card').forEach((card) => card.addEventListener('click', (e) => { if (!e.target.closest('[data-stop-prop="true"]')) openLeadDetailsModal(card.getAttribute('data-open-lead')); }));
+      main.querySelectorAll('.order-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.orderFilter = btn.getAttribute('data-order-filter'); render(); }));
+      main.querySelectorAll('.delivery-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.deliveryFilter = btn.getAttribute('data-delivery-filter'); render(); }));
+
+      main.querySelectorAll('.toggle-payment-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const ord = state.orders.find((o) => o.id === btn.getAttribute('data-toggle-payment'));
+          if (!ord) return;
+          const next = ord.paymentStatus === 'Paid' ? 'Collect' : 'Paid';
+          await updateDoc(doc(db, 'orders', ord.id), { paymentStatus: next });
+          showToast(ord.customerName + ': marked ' + next);
+        });
+      });
+
+      main.querySelectorAll('.toggle-delivery-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const ord = state.orders.find((o) => o.id === btn.getAttribute('data-toggle-delivery'));
+          if (!ord) return;
+          const next = ord.deliveryStatus === 'Delivered' ? 'Pending' : 'Delivered';
+          await updateDoc(doc(db, 'orders', ord.id), { deliveryStatus: next, deliveredAt: next === 'Delivered' ? Date.now() : null });
+          showToast(next === 'Delivered' ? 'Marked delivered: ' + ord.customerName : 'Moved back to pending');
+        });
+      });
+
+      const gotoSetup = main.querySelector('#btn-goto-setup');
+      if (gotoSetup) gotoSetup.addEventListener('click', () => { state.activeTab = 'more'; render(); });
+
+      const setupForm = main.querySelector('#business-setup-form');
+      if (setupForm) {
+        setupForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const companyName = main.querySelector('#input-company-name').value.trim();
+          await setDoc(doc(db, 'settings', 'company'), { companyName, logoDataUrl: state.settings.logoDataUrl || '' }, { merge: true });
+          showToast('Saved company branding');
+        });
+      }
+
+      const logoInput = main.querySelector('#input-company-logo');
+      if (logoInput) {
+        logoInput.addEventListener('change', (e) => {
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = async () => {
+              const maxDim = 160;
+              const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(img.width * scale));
+              canvas.height = Math.max(1, Math.round(img.height * scale));
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              const logoDataUrl = canvas.toDataURL('image/png');
+              await setDoc(doc(db, 'settings', 'company'), { companyName: state.settings.companyName || '', logoDataUrl }, { merge: true });
+              showToast('Company logo updated');
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      const removeLogoBtn = main.querySelector('#btn-remove-logo');
+      if (removeLogoBtn) {
+        removeLogoBtn.addEventListener('click', async () => {
+          await setDoc(doc(db, 'settings', 'company'), { logoDataUrl: '' }, { merge: true });
+          showToast('Logo removed');
+        });
+      }
+
+      const expLeads = main.querySelector('#btn-export-leads');
+      if (expLeads) {
+        expLeads.addEventListener('click', () => {
+          const slug = (state.settings.companyName || 'orders').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+          downloadCsv(slug + '_leads.csv', ['Name', 'Phone', 'Address', 'Google Maps', 'Status', 'Last Note'], state.leads.map((l) => [l.name, l.phone, l.address || '', l.mapsUrl || '', l.status, l.interactions && l.interactions[0] ? l.interactions[0].note : '']));
+        });
+      }
+
+      const expOrders = main.querySelector('#btn-export-orders');
+      if (expOrders) {
+        expOrders.addEventListener('click', () => {
+          const slug = (state.settings.companyName || 'orders').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+          downloadCsv(slug + '_orders.csv', ['Customer', 'Phone', 'Fruit', 'Quantity (kg)', 'Amount (INR)', 'Payment', 'Delivery', 'Address', 'Notes'], state.orders.map((o) => [o.customerName, o.phone, o.fruit, o.quantityKg, o.amount || '', o.paymentStatus, o.deliveryStatus, o.address, o.notes || '']));
+        });
+      }
+
+      const signOutBtn = main.querySelector('#btn-sign-out');
+      if (signOutBtn) {
+        signOutBtn.addEventListener('click', async () => {
+          stopSync();
+          await signOut(auth);
+        });
+      }
+    }
+
+    // Static listeners
+    const googleProvider = new GoogleAuthProvider();
+    googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+    document.getElementById('btn-google-signin').addEventListener('click', async () => {
+      if (!auth) return;
+      const errEl = document.getElementById('login-error');
+      errEl.classList.add('hidden');
+      try {
+        await signInWithPopup(auth, googleProvider);
+      } catch (err) {
+        if (err && (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment')) {
+          await signInWithRedirect(auth, googleProvider);
+        } else if (err && err.code !== 'auth/popup-closed-by-user') {
+          errEl.textContent = err.message || 'Sign-in failed. Please try again.';
+          errEl.classList.remove('hidden');
+        }
+      }
+    });
+
+    document.getElementById('btn-role-switch').addEventListener('click', () => {
+      if (state.lockedFather) return;
+      state.role = state.role === 'owner' ? 'father' : 'owner';
+      state.activeTab = state.role === 'father' ? 'deliveries' : 'leads';
+      render();
+    });
+
+    document.getElementById('btn-toggle-search').addEventListener('click', () => {
+      state.searchOpen = !state.searchOpen;
+      if (!state.searchOpen) { state.searchQuery = ''; document.getElementById('search-input').value = ''; }
+      render();
+      if (state.searchOpen) document.getElementById('search-input').focus();
+    });
+
+    document.getElementById('search-input').addEventListener('input', (e) => { state.searchQuery = e.target.value; render(); });
+    document.getElementById('btn-clear-search').addEventListener('click', () => { state.searchQuery = ''; document.getElementById('search-input').value = ''; render(); });
+    document.querySelectorAll('.bottom-nav-btn').forEach((btn) => btn.addEventListener('click', () => { state.activeTab = btn.getAttribute('data-tab'); render(); }));
+    document.getElementById('fab-primary').addEventListener('click', () => {
+      if (state.activeTab === 'orders') openOrderFormModal(null);
+      else openLeadFormModal(null);
+    });
+
+    if (auth) {
+      getRedirectResult(auth).catch(() => {});
+      onAuthStateChanged(auth, async (user) => {
+        if (user) {
+          const email = (user.email || '').toLowerCase();
+          if (Array.isArray(ALLOWED_EMAILS) && ALLOWED_EMAILS.length > 0 && !ALLOWED_EMAILS.includes(email)) {
+            await signOut(auth);
+            const errEl = document.getElementById('login-error');
+            errEl.textContent = 'Access denied for ' + email + '. Please sign in with an authorized account.';
+            errEl.classList.remove('hidden');
+            return;
+          }
+          state.user = user;
+          state.lockedFather = !!(FATHER_EMAIL && email === FATHER_EMAIL.toLowerCase());
+          state.role = state.lockedFather ? 'father' : 'owner';
+          state.activeTab = state.lockedFather ? 'deliveries' : 'leads';
+          document.getElementById('auth-screen').classList.add('hidden');
+          const appEl = document.getElementById('app');
+          appEl.classList.remove('hidden');
+          appEl.classList.add('flex');
+          startSync();
+          render();
+        } else {
+          stopSync();
+          document.getElementById('app').classList.add('hidden');
+          document.getElementById('auth-screen').classList.remove('hidden');
+          if (window.lucide) window.lucide.createIcons();
+        }
+      });
+    }
+  </script>
+</body>
+</html>
