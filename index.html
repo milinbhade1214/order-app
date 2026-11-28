@@ -64,6 +64,17 @@
             <input id="cust-maps-url" type="url" placeholder="Or paste Google Maps link here (optional)" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
           </div>
 
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Contact Person to Receive Delivery *</label>
+              <input id="cust-receiver-name" type="text" required placeholder="Name of person receiving" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Receiver Contact Number *</label>
+              <input id="cust-receiver-phone" type="tel" required placeholder="10-digit mobile number" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
+            </div>
+          </div>
+
           <div>
             <label class="block text-xs font-semibold text-slate-700 mb-1">Delivery Note / Landmark (optional)</label>
             <input id="cust-note" type="text" placeholder="e.g. Call on arrival, preferred time" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />
@@ -704,10 +715,21 @@
                 if (leadSnap.exists()) {
                   const prevLead = leadSnap.data();
                   const prevInts = Array.isArray(prevLead.interactions) ? prevLead.interactions : [];
+                  let parsedRecName = prevLead.receiverName || '';
+                  let parsedRecPhone = prevLead.receiverPhone || '';
+                  let cleanNote = data.note || '';
+                  const recMatch = cleanNote.match(/^Receiver:\s*([^|(]+?)(?:\s*\(([^)]+)\))?(?:\s*\|\s*(.*))?$/);
+                  if (recMatch) {
+                    parsedRecName = (recMatch[1] || '').trim();
+                    parsedRecPhone = (recMatch[2] || '').trim();
+                    cleanNote = (recMatch[3] || '').trim();
+                  }
                   const noteText = 'Customer submitted address' + (data.mapsUrl ? ' & GPS pin' : '') + (data.note ? ' (' + data.note + ')' : '');
                   await updateDoc(leadRef, {
                     address: data.address,
                     mapsUrl: data.mapsUrl || prevLead.mapsUrl || '',
+                    receiverName: parsedRecName,
+                    receiverPhone: parsedRecPhone,
                     updatedAt: Date.now(),
                     interactions: [{ id: uid('int'), type: 'Other', note: noteText, createdAt: data.submittedAt || Date.now() }, ...prevInts]
                   });
@@ -718,7 +740,9 @@
                       updateDoc(doc(db, 'orders', o.id), {
                         address: data.address,
                         mapsUrl: data.mapsUrl || o.mapsUrl || '',
-                        notes: data.note ? (o.notes ? o.notes + ' | ' + data.note : data.note) : (o.notes || '')
+                        receiverName: parsedRecName || o.receiverName || '',
+                        receiverPhone: parsedRecPhone || o.receiverPhone || '',
+                        notes: cleanNote ? (o.notes ? o.notes + ' | ' + cleanNote : cleanNote) : (o.notes || '')
                       }).catch(() => {});
                     });
                   showToast('Address received from ' + (prevLead.name || data.customerName || 'customer'));
@@ -1030,6 +1054,8 @@
       const initAddress = isEdit ? (existingOrder.address || '') : (fromLead ? fromLead.address : '');
       const initMaps = isEdit ? (existingOrder.mapsUrl || '') : (fromLead ? fromLead.mapsUrl : '');
       const initNotes = isEdit ? (existingOrder.notes || '') : '';
+      const initReceiverName = isEdit ? (existingOrder.receiverName || '') : (fromLead ? (fromLead.receiverName || '') : '');
+      const initReceiverPhone = isEdit ? (existingOrder.receiverPhone || '') : (fromLead ? (fromLead.receiverPhone || '') : '');
       const initDeliveryCharge = isEdit && existingOrder.deliveryCharge ? String(existingOrder.deliveryCharge) : '';
       const initDeliveryDate = isEdit && existingOrder.deliveryDate ? existingOrder.deliveryDate : getLocalDateStr(0);
 
@@ -1080,6 +1106,10 @@
           '</div></div>' +
           '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Delivery Address *</label><textarea name="address" required rows="2" placeholder="Full delivery address" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">' + escapeHtml(initAddress) + '</textarea></div>' +
           '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Google Maps Link (optional)</label><input name="mapsUrl" type="url" value="' + escapeHtml(initMaps) + '" placeholder="https://maps.app.goo.gl/..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Receiver Name (optional)</label><input name="receiverName" value="' + escapeHtml(initReceiverName) + '" placeholder="If different from customer" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Receiver Phone (optional)</label><input name="receiverPhone" type="tel" value="' + escapeHtml(initReceiverPhone) + '" placeholder="Receiver mobile" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          '</div>' +
           '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Delivery Note (optional)</label><input name="notes" value="' + escapeHtml(initNotes) + '" placeholder="e.g. Deliver before 6 PM" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
           '<div class="pt-2 flex items-center justify-between gap-2">' +
             (isEdit ? '<button type="button" id="btn-delete-order" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200">Delete Order</button>' : '<span></span>') +
@@ -1211,6 +1241,8 @@
           const address = String(fd.get('address') || '').trim();
           const mapsUrl = String(fd.get('mapsUrl') || '').trim();
           const notes = String(fd.get('notes') || '').trim();
+          const receiverName = String(fd.get('receiverName') || '').trim();
+          const receiverPhone = sanitizePhoneInput(fd.get('receiverPhone') || '');
           const deliveryCharge = parseFloat(delInput.value) || 0;
           const deliveryDate = String(fd.get('deliveryDate') || getLocalDateStr(0));
 
@@ -1242,6 +1274,8 @@
             address,
             mapsUrl,
             deliveryDate,
+            receiverName,
+            receiverPhone,
             paymentStatus: selectedPayment,
             notes,
             updatedAt: now
@@ -1576,7 +1610,15 @@
                 '</div>' +
                 '<div class="flex flex-wrap gap-1.5">' + itemsHtml + (delCharge > 0 ? '<span class="inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700">+ ₹' + escapeHtml(delCharge) + ' delivery</span>' : '') + '</div>' +
               '</div>' +
-              '<div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70"><p class="text-sm font-medium text-slate-800 leading-snug">' + escapeHtml(ord.address) + '</p>' + (ord.notes ? '<p class="text-xs text-slate-500 mt-1.5 flex items-center gap-1"><i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i><span>' + escapeHtml(ord.notes) + '</span></p>' : '') + '</div>' +
+              '<div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70 space-y-1.5"><p class="text-sm font-medium text-slate-800 leading-snug">' + escapeHtml(ord.address) + '</p>' +
+                ((ord.receiverName || ord.receiverPhone)
+                  ? '<div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/80 text-xs">' +
+                      '<span class="font-semibold text-slate-700">👤 Receiver: ' + escapeHtml(ord.receiverName || 'Contact') + (ord.receiverPhone ? ' · ' + escapeHtml(ord.receiverPhone) : '') + '</span>' +
+                      (ord.receiverPhone ? '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone)) + '" class="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-teal-800 font-bold shrink-0">Call</a>' : '') +
+                    '</div>'
+                  : '') +
+                (ord.notes ? '<p class="text-xs text-slate-500 flex items-center gap-1"><i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i><span>' + escapeHtml(ord.notes) + '</span></p>' : '') +
+              '</div>' +
               '<div class="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 ' + (isPaid ? 'bg-emerald-50 border border-emerald-300' : 'bg-rose-50 border border-rose-300') + '">' +
                 '<div class="flex items-center gap-2"><i data-lucide="' + (isPaid ? 'check-circle-2' : 'indian-rupee') + '" class="w-4 h-4 ' + (isPaid ? 'text-emerald-600' : 'text-rose-600') + '"></i><span class="text-sm font-bold ' + (isPaid ? 'text-emerald-900' : 'text-rose-900') + '">' + (isPaid ? ('Paid' + (total > 0 ? ' (₹' + total + ')' : '')) : ('Collect Payment' + (total > 0 ? ': ₹' + total : ''))) + '</span></div>' +
                 (!isPaid
@@ -2178,8 +2220,14 @@
         errEl.classList.add('hidden');
         const address = document.getElementById('cust-address').value.trim();
         const mapsUrl = mapsInput.value.trim();
-        const note = document.getElementById('cust-note').value.trim();
-        if (!address) return;
+        const receiverName = document.getElementById('cust-receiver-name').value.trim();
+        const receiverPhone = sanitizePhoneInput(document.getElementById('cust-receiver-phone').value);
+        const userNote = document.getElementById('cust-note').value.trim();
+        const receiverTag = (receiverName || receiverPhone)
+          ? ('Receiver: ' + (receiverName || 'Contact') + (receiverPhone ? ' (' + receiverPhone + ')' : ''))
+          : '';
+        const note = [receiverTag, userNote].filter(Boolean).join(' | ');
+        if (!address || !receiverName || !receiverPhone) return;
 
         submitBtn.disabled = true;
         submitBtn.textContent = 'Saving...';
