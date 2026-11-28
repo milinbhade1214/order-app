@@ -612,6 +612,7 @@
           '</div>' +
           '<div class="flex items-center gap-1 shrink-0">' +
             '<button id="btn-edit-this-lead" type="button" class="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100" title="Edit lead"><i data-lucide="pencil" class="w-4 h-4"></i></button>' +
+            '<button id="btn-delete-this-lead" type="button" class="p-2 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50" title="Delete lead"><i data-lucide="trash-2" class="w-4 h-4"></i></button>' +
             '<button type="button" data-close-modal class="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
           '</div>' +
         '</div>' +
@@ -663,6 +664,25 @@
       openModal(html, (root) => {
         let selectedType = 'Call';
         root.querySelector('#btn-edit-this-lead').addEventListener('click', () => openLeadFormModal(lead));
+        root.querySelector('#btn-delete-this-lead').addEventListener('click', () => {
+          openModal(
+            '<div class="p-5 space-y-4">' +
+              '<h2 class="text-base font-bold text-slate-900">Delete this lead?</h2>' +
+              '<p class="text-sm text-slate-600">Remove <strong>' + escapeHtml(lead.name) + '</strong> from Leads? Existing orders will stay intact.</p>' +
+              '<div class="flex justify-end gap-2">' +
+                '<button type="button" data-close-modal class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
+                '<button id="btn-confirm-del-lead-direct" type="button" class="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white">Delete</button>' +
+              '</div>' +
+            '</div>',
+            (cRoot) => {
+              cRoot.querySelector('#btn-confirm-del-lead-direct').addEventListener('click', async () => {
+                closeModal();
+                await deleteDoc(doc(db, 'leads', lead.id));
+                showToast('Lead deleted');
+              });
+            }
+          );
+        });
         root.querySelector('#lead-detail-status').addEventListener('change', async (e) => {
           await updateDoc(doc(db, 'leads', lead.id), { status: e.target.value, updatedAt: Date.now() });
           showToast('Status set to ' + e.target.value);
@@ -1045,6 +1065,7 @@
                 '</div>' +
                 '<div class="flex items-center gap-1.5">' +
                   '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
+                  '<button type="button" data-delete-order="' + ord.id + '" title="Delete order" class="delete-order-btn p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
                   '<a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" title="Call" class="p-1.5 rounded-lg border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"><i data-lucide="phone" class="w-3.5 h-3.5"></i></a>' +
                   '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" title="Navigate" class="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"><i data-lucide="navigation" class="w-3.5 h-3.5"></i></a>' +
                 '</div>' +
@@ -1223,6 +1244,30 @@
         btn.addEventListener('click', () => {
           const ord = state.orders.find((o) => o.id === btn.getAttribute('data-edit-order'));
           if (ord) openOrderFormModal(null, ord);
+        });
+      });
+
+      main.querySelectorAll('.delete-order-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ord = state.orders.find((o) => o.id === btn.getAttribute('data-delete-order'));
+          if (!ord) return;
+          openModal(
+            '<div class="p-5 space-y-4">' +
+              '<h2 class="text-base font-bold text-slate-900">Delete this order?</h2>' +
+              '<p class="text-sm text-slate-600">Remove the order for <strong>' + escapeHtml(ord.customerName) + '</strong> from Orders and Deliveries?</p>' +
+              '<div class="flex justify-end gap-2">' +
+                '<button type="button" data-close-modal class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
+                '<button id="btn-confirm-del-order-direct" type="button" class="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white">Delete</button>' +
+              '</div>' +
+            '</div>',
+            (cRoot) => {
+              cRoot.querySelector('#btn-confirm-del-order-direct').addEventListener('click', async () => {
+                closeModal();
+                await deleteDoc(doc(db, 'orders', ord.id));
+                showToast('Order deleted');
+              });
+            }
+          );
         });
       });
 
