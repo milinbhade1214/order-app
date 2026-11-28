@@ -255,6 +255,7 @@
       activeTab: 'leads',
       leadFilter: 'All',
       showDeprioritized: false,
+      showOrderedLeads: false,
       orderFilter: 'All',
       deliveryFilter: 'Today',
       deliveryViewMode: 'list',
@@ -363,14 +364,22 @@
       return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
     }
 
+    function isInOrdersTab(ord) {
+      return ord.deliveryStage === 'Order';
+    }
+
+    function isInDeliveriesTab(ord) {
+      return ord.deliveryStage !== 'Order';
+    }
+
     function isUpcomingOrder(ord) {
-      if (ord.deliveryStatus === 'Delivered') return false;
+      if (!isInDeliveriesTab(ord) || ord.deliveryStatus === 'Delivered') return false;
       const d = ord.deliveryDate || '';
       return !!(d && d > getLocalDateStr(0));
     }
 
     function isTodayOrDueOrder(ord) {
-      if (ord.deliveryStatus === 'Delivered') return false;
+      if (!isInDeliveriesTab(ord) || ord.deliveryStatus === 'Delivered') return false;
       const d = ord.deliveryDate || '';
       return !d || d <= getLocalDateStr(0);
     }
@@ -1026,7 +1035,7 @@
 
       const html =
         '<div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">' +
-          '<div><h2 class="text-base font-bold text-slate-900">' + (isEdit ? 'Edit Order' : 'Confirm Order') + '</h2><p class="text-xs text-slate-500">' + (isEdit ? 'Changes sync live to Father\'s delivery view' : 'Add one or more items — syncs live to Father\'s view') + '</p></div>' +
+          '<div><h2 class="text-base font-bold text-slate-900">' + (isEdit ? 'Edit Order' : 'Confirm Order') + '</h2><p class="text-xs text-slate-500">' + (isEdit ? 'Update order details' : 'Moves lead to Orders — send to Delivery when ready') + '</p></div>' +
           '<button type="button" data-close-modal class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
         '</div>' +
         '<form id="order-form" class="p-5 space-y-3.5 overflow-y-auto">' +
@@ -1076,7 +1085,7 @@
             (isEdit ? '<button type="button" id="btn-delete-order" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200">Delete Order</button>' : '<span></span>') +
             '<div class="flex items-center gap-2">' +
               '<button type="button" data-close-modal class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
-              '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">' + (isEdit ? 'Save Changes' : 'Confirm & Send') + '</button>' +
+              '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">' + (isEdit ? 'Save Changes' : 'Confirm Order') + '</button>' +
             '</div>' +
           '</div>' +
         '</form>';
@@ -1245,6 +1254,7 @@
             await addDoc(collection(db, 'orders'), {
               ...payload,
               leadId: fromLead ? fromLead.id : null,
+              deliveryStage: 'Order',
               deliveryStatus: 'Pending',
               createdAt: now,
               deliveredAt: null
@@ -1263,10 +1273,10 @@
               });
             }
 
-            state.activeTab = 'deliveries';
-            state.deliveryFilter = deliveryDate > getLocalDateStr(0) ? 'Upcoming' : 'Today';
+            state.activeTab = 'orders';
+            state.orderFilter = 'All';
             render();
-            showToast('Order confirmed & synced live');
+            showToast('Moved to Orders — tap "Create Delivery" when ready');
           }
         });
       });
@@ -1275,10 +1285,11 @@
     // Views
     function renderLeadsView() {
       const q = state.searchQuery.trim().toLowerCase();
-      const activeLeads = state.leads.filter((l) => !l.deprioritized);
+      const activeLeads = state.leads.filter((l) => !l.deprioritized && l.status !== 'Ordered');
+      const orderedLeads = state.leads.filter((l) => !l.deprioritized && l.status === 'Ordered');
       const deprioritizedLeads = state.leads.filter((l) => !!l.deprioritized);
 
-      const counts = { All: activeLeads.length, New: 0, Contacted: 0, Interested: 0, Ordered: 0, 'Not Interested': 0 };
+      const counts = { All: activeLeads.length, New: 0, Contacted: 0, Interested: 0, 'Not Interested': 0 };
       activeLeads.forEach((l) => { if (counts[l.status] !== undefined) counts[l.status]++; });
 
       const matchesSearch = (l) => {
@@ -1291,13 +1302,14 @@
         if (state.leadFilter !== 'All' && l.status !== state.leadFilter) return false;
         return matchesSearch(l);
       });
+      const filteredOrdered = orderedLeads.filter(matchesSearch);
       const filteredDep = deprioritizedLeads.filter(matchesSearch);
 
       const setupBanner = !state.settings.companyName
         ? '<div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i data-lucide="sparkles" class="w-4 h-4 text-[#14532d] shrink-0"></i><span class="text-xs font-medium text-emerald-950 truncate">One-time setup: add your company name &amp; logo</span></div><button type="button" id="btn-goto-setup" class="text-xs font-bold text-[#14532d] bg-white border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100 shrink-0">Set Up</button></div>'
         : '';
 
-      const filterPills = ['All', 'New', 'Contacted', 'Interested', 'Ordered', 'Not Interested'].map((st) => {
+      const filterPills = ['All', 'New', 'Contacted', 'Interested', 'Not Interested'].map((st) => {
         const active = state.leadFilter === st;
         return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') + '"><span>' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + counts[st] + '</span>' : '') + '</button>';
       }).join('');
@@ -1350,47 +1362,65 @@
           '</div>'
         : '';
 
+      const orderedSectionHtml = filteredOrdered.length > 0
+        ? '<div class="pt-2">' +
+            '<button id="btn-toggle-ordered-leads" type="button" class="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-bold transition">' +
+              '<span class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-700"></i> Past Ordered Customers (' + filteredOrdered.length + ')</span>' +
+              '<i data-lucide="' + (state.showOrderedLeads ? 'chevron-up' : 'chevron-down') + '" class="w-4 h-4"></i>' +
+            '</button>' +
+            (state.showOrderedLeads
+              ? '<div class="space-y-2 mt-2">' + filteredOrdered.map((lead) => {
+                  return '<div data-open-lead="' + lead.id + '" class="lead-card bg-white rounded-2xl border border-emerald-200/80 p-3 flex items-center justify-between gap-2.5 cursor-pointer hover:border-emerald-400 transition">' +
+                    '<div class="min-w-0 flex-1">' +
+                      '<h3 class="text-sm font-bold text-slate-800 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3>' +
+                      '<p class="text-xs text-slate-500 truncate mt-0.5">' + escapeHtml(lead.address || lead.phone) + '</p>' +
+                    '</div>' +
+                    '<button type="button" data-repeat-order="' + lead.id + '" data-stop-prop="true" class="repeat-order-btn px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0">+ New Order</button>' +
+                  '</div>';
+                }).join('') + '</div>'
+              : '') +
+          '</div>'
+        : '';
+
       return setupBanner +
         '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">' + filterPills + '</div>' +
-        '<p class="text-[11px] text-slate-400 px-1">Tip: Swipe left on any lead to deprioritize it.</p>' +
+        '<p class="text-[11px] text-slate-400 px-1">Tip: Swipe left on any lead to deprioritize it. Ordered leads move automatically to Orders.</p>' +
         '<div class="space-y-2.5">' + cardsHtml + '</div>' +
+        orderedSectionHtml +
         depSectionHtml;
     }
 
     function renderOrdersView() {
       const q = state.searchQuery.trim().toLowerCase();
-      const pendingCount = state.orders.filter((o) => o.deliveryStatus === 'Pending').length;
-      const collectCount = state.orders.filter((o) => o.paymentStatus === 'Collect').length;
-      const deliveredCount = state.orders.filter((o) => o.deliveryStatus === 'Delivered').length;
+      const stageOrders = state.orders.filter(isInOrdersTab);
+      const collectCount = stageOrders.filter((o) => o.paymentStatus === 'Collect').length;
+      const paidCount = stageOrders.filter((o) => o.paymentStatus === 'Paid').length;
 
-      const filtered = state.orders.filter((o) => {
-        if (state.orderFilter === 'Pending' && o.deliveryStatus !== 'Pending') return false;
+      const filtered = stageOrders.filter((o) => {
         if (state.orderFilter === 'Collect' && o.paymentStatus !== 'Collect') return false;
-        if (state.orderFilter === 'Delivered' && o.deliveryStatus !== 'Delivered') return false;
+        if (state.orderFilter === 'Paid' && o.paymentStatus !== 'Paid') return false;
         if (!q) return true;
-        return o.customerName.toLowerCase().includes(q) || o.fruit.toLowerCase().includes(q) || o.address.toLowerCase().includes(q) || (o.notes || '').toLowerCase().includes(q);
+        return o.customerName.toLowerCase().includes(q) || (o.fruit || '').toLowerCase().includes(q) || o.address.toLowerCase().includes(q) || (o.notes || '').toLowerCase().includes(q);
       });
 
       const pillsHtml = [
-        { id: 'All', label: 'All', count: state.orders.length },
-        { id: 'Pending', label: 'Pending Delivery', count: pendingCount },
+        { id: 'All', label: 'Ready to Dispatch', count: stageOrders.length },
         { id: 'Collect', label: 'Collect Payment', count: collectCount },
-        { id: 'Delivered', label: 'Delivered', count: deliveredCount }
+        { id: 'Paid', label: 'Paid', count: paidCount }
       ].map((f) => {
         const active = state.orderFilter === f.id;
         return '<button type="button" data-order-filter="' + f.id + '" class="order-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') + '"><span>' + f.label + '</span><span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + f.count + '</span></button>';
       }).join('');
 
       const cardsHtml = filtered.length === 0
-        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No orders in this filter</p></div>'
+        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No pending orders here</p><p class="text-xs text-slate-500 mt-1">Confirmed orders appear here until you tap <strong>Create Delivery</strong> to send them to your father.</p></div>'
         : filtered.map((ord) => {
             const isPaid = ord.paymentStatus === 'Paid';
-            const isDelivered = ord.deliveryStatus === 'Delivered';
             const items = getOrderItems(ord);
             const total = getOrderTotal(ord);
             const delCharge = Number(ord.deliveryCharge) || 0;
             const itemBadges = items.map((it) => '<span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-800 border border-orange-200">' + formatItemEmoji(it.name) + escapeHtml(it.quantityKg) + ' kg ' + escapeHtml(it.name) + (it.amount ? ' · ₹' + escapeHtml(it.amount) : '') + '</span>').join('');
-            return '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2.5">' +
+            return '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-3">' +
               '<div class="flex items-start justify-between gap-2">' +
                 '<div class="min-w-0">' +
                   '<h3 class="text-sm sm:text-[15px] font-bold text-slate-900">' + escapeHtml(ord.customerName) + '</h3>' +
@@ -1401,17 +1431,14 @@
               '</div>' +
               (ord.notes ? '<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100">' + escapeHtml(ord.notes) + '</p>' : '') +
               '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 flex-wrap">' +
+                '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-3 py-1 rounded-full border transition ' + (isPaid ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200') + '">' + (isPaid ? '✓ Paid' : '₹ Collect Payment') + '</button>' +
                 '<div class="flex items-center gap-1.5">' +
-                  '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-3 py-1 rounded-full border transition ' + (isPaid ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200') + '">' + (isPaid ? '✓ Paid' : '₹ Collect Payment') + '</button>' +
-                  '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn text-xs font-bold px-3 py-1 rounded-full border transition ' + (isDelivered ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200') + '">' + (isDelivered ? '✓ Delivered' : '● Pending Delivery') + '</button>' +
-                '</div>' +
-                '<div class="flex items-center gap-1.5">' +
-                  '<a href="' + escapeHtml(getOrderConfirmedWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Order Confirmed WhatsApp" class="px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-[11px] font-bold flex items-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span>Confirm</span></a>' +
-                  '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Out-for-Delivery WhatsApp" class="px-2 py-1 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100 text-[11px] font-bold flex items-center gap-1"><i data-lucide="truck" class="w-3.5 h-3.5"></i><span>Today</span></a>' +
+                  '<a href="' + escapeHtml(getOrderConfirmedWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Order Confirmed WhatsApp" class="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-[11px] font-bold flex items-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span>Confirm Msg</span></a>' +
                   '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
                   '<button type="button" data-delete-order="' + ord.id + '" title="Delete order" class="delete-order-btn p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
                 '</div>' +
               '</div>' +
+              '<button type="button" data-create-delivery="' + ord.id + '" class="create-delivery-btn w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="truck" class="w-4 h-4"></i> Create Delivery (Send to Deliveries)</button>' +
             '</div>';
           }).join('');
 
@@ -1422,7 +1449,7 @@
       const q = state.searchQuery.trim().toLowerCase();
       const todayOrders = state.orders.filter(isTodayOrDueOrder);
       const upcomingOrders = state.orders.filter(isUpcomingOrder);
-      const deliveredOrders = state.orders.filter((o) => o.deliveryStatus === 'Delivered');
+      const deliveredOrders = state.orders.filter((o) => isInDeliveriesTab(o) && o.deliveryStatus === 'Delivered');
       const baseList = state.deliveryFilter === 'Today'
         ? todayOrders
         : (state.deliveryFilter === 'Upcoming' ? upcomingOrders : deliveredOrders);
@@ -1632,8 +1659,8 @@
         : '<i data-lucide="package" class="w-5 h-5 text-emerald-100"></i>';
 
       const pendingDeliveries = state.orders.filter(isTodayOrDueOrder).length;
-      document.getElementById('count-leads-tab').textContent = state.leads.filter((l) => !l.deprioritized).length;
-      document.getElementById('count-orders-tab').textContent = state.orders.length;
+      document.getElementById('count-leads-tab').textContent = state.leads.filter((l) => !l.deprioritized && l.status !== 'Ordered').length;
+      document.getElementById('count-orders-tab').textContent = state.orders.filter(isInOrdersTab).length;
       document.getElementById('count-deliveries-tab').textContent = pendingDeliveries;
 
       const isFather = state.role === 'father' || state.lockedFather;
@@ -1720,6 +1747,31 @@
             card.style.transform = 'translateX(0px)';
           }
           dragging = false;
+        });
+      });
+
+      const toggleOrderedBtn = main.querySelector('#btn-toggle-ordered-leads');
+      if (toggleOrderedBtn) {
+        toggleOrderedBtn.addEventListener('click', () => {
+          state.showOrderedLeads = !state.showOrderedLeads;
+          render();
+        });
+      }
+
+      main.querySelectorAll('.repeat-order-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const lead = state.leads.find((l) => l.id === btn.getAttribute('data-repeat-order'));
+          if (lead) openOrderFormModal(lead, null);
+        });
+      });
+
+      main.querySelectorAll('.create-delivery-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-create-delivery');
+          const ord = state.orders.find((o) => o.id === id);
+          if (!ord) return;
+          await updateDoc(doc(db, 'orders', id), { deliveryStage: 'Delivery', deliveryStatus: 'Pending', updatedAt: Date.now() });
+          showToast('Delivery created for ' + ord.customerName);
         });
       });
 
