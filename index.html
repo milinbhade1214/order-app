@@ -1320,7 +1320,8 @@
             const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
             return '<div class="relative overflow-hidden rounded-2xl">' +
               '<div class="absolute inset-0 bg-amber-500 text-white flex items-center justify-end px-5 gap-2 text-xs font-bold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
-              '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card swipe-lead-card relative bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer flex items-center justify-between gap-3">' +
+              '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card swipe-lead-card relative bg-white rounded-2xl border border-slate-200/80 p-3.5 pt-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer flex items-center justify-between gap-3">' +
+                '<button type="button" data-toggle-welcome="' + lead.id + '" data-stop-prop="true" title="' + (lead.welcomeSent ? 'Welcome msg sent (tap to mark not sent)' : 'Welcome msg not sent (tap to mark sent)') + '" class="toggle-welcome-btn absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center transition ' + (lead.welcomeSent ? 'bg-emerald-100 text-emerald-600 hover:bg-emerald-200' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '"><i data-lucide="check-circle-2" class="w-4 h-4"></i></button>' +
                 '<div class="flex items-start gap-3 min-w-0 flex-1">' +
                   '<div class="w-11 h-11 rounded-full flex items-center justify-center font-bold text-base shrink-0 mt-0.5 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
                   '<div class="min-w-0 flex-1">' +
@@ -1335,7 +1336,7 @@
                 '<div class="flex items-center gap-1.5 shrink-0" data-stop-prop="true">' +
                   '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Address Form on WhatsApp" class="w-9 h-9 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition"><i data-lucide="map-pin" class="w-4 h-4"></i></a>' +
                   '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-9 h-9 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
-                  '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Welcome Msg on WhatsApp" class="w-9 h-9 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
+                  '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" data-mark-welcome="' + lead.id + '" title="Send Welcome Msg on WhatsApp" class="mark-welcome-link w-9 h-9 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
                 '</div>' +
               '</div>' +
             '</div>';
@@ -1782,6 +1783,27 @@
           render();
         });
       }
+
+      main.querySelectorAll('.toggle-welcome-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-toggle-welcome');
+          const lead = state.leads.find((l) => l.id === id);
+          if (!lead) return;
+          const next = !lead.welcomeSent;
+          await updateDoc(doc(db, 'leads', id), { welcomeSent: next });
+          showToast(next ? 'Marked welcome msg sent' : 'Marked welcome msg not sent');
+        });
+      });
+
+      main.querySelectorAll('.mark-welcome-link').forEach((link) => {
+        link.addEventListener('click', () => {
+          const id = link.getAttribute('data-mark-welcome');
+          const lead = state.leads.find((l) => l.id === id);
+          if (lead && !lead.welcomeSent) {
+            updateDoc(doc(db, 'leads', id), { welcomeSent: true }).catch(() => {});
+          }
+        });
+      });
 
       main.querySelectorAll('.restore-lead-btn').forEach((btn) => {
         btn.addEventListener('click', async () => {
