@@ -259,12 +259,23 @@
       activeTab: 'leads',
       leadFilter: 'All',
       orderFilter: 'All',
-      deliveryFilter: 'Pending',
+      deliveryFilter: 'Today',
       deliveryViewMode: 'list',
       fatherCoords: null,
       searchOpen: false,
       searchQuery: '',
       settings: { companyName: '', logoDataUrl: '' },
+      deliveryInfo: {
+        driverName: 'Narayan Bhade',
+        driverPhones: '9403248854, 9765620674',
+        vehicleNumber: ''
+      },
+      templates: {
+        welcome: '👋 नमस्कार {name}जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
+        address: '👋 नमस्कार {name}जी!\n\n{company} ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n{link}\n\n❤️ {company}',
+        confirmed: '✅ नमस्कार {name}जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
+        delivery: '🚚 नमस्कार {name}जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}'
+      },
       leads: [],
       orders: []
     };
@@ -322,17 +333,117 @@
       return baseUrl + '?address=' + encodeURIComponent(lead.id) + '&name=' + encodeURIComponent(lead.name || '');
     }
 
+    function getLocalDateStr(offsetDays) {
+      const d = new Date();
+      if (offsetDays) d.setDate(d.getDate() + offsetDays);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return y + '-' + m + '-' + day;
+    }
+
+    function formatDeliveryDateLabel(dateStr) {
+      if (!dateStr) return 'Today';
+      const today = getLocalDateStr(0);
+      const tomorrow = getLocalDateStr(1);
+      if (dateStr === today) return 'Today';
+      if (dateStr === tomorrow) return 'Tomorrow';
+      const parts = dateStr.split('-');
+      if (parts.length !== 3) return dateStr;
+      const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+      return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    }
+
+    function isUpcomingOrder(ord) {
+      if (ord.deliveryStatus === 'Delivered') return false;
+      const d = ord.deliveryDate || '';
+      return !!(d && d > getLocalDateStr(0));
+    }
+
+    function isTodayOrDueOrder(ord) {
+      if (ord.deliveryStatus === 'Delivered') return false;
+      const d = ord.deliveryDate || '';
+      return !d || d <= getLocalDateStr(0);
+    }
+
+    const DEFAULT_TEMPLATES = {
+      welcome: '👋 नमस्कार {name}जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
+      address: '👋 नमस्कार {name}जी!\n\n{company} ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n{link}\n\n❤️ {company}',
+      confirmed: '✅ नमस्कार {name}जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
+      delivery: '🚚 नमस्कार {name}जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}'
+    };
+
+    function fillTemplate(tpl, vars) {
+      let out = String(tpl || '');
+      Object.keys(vars).forEach((k) => {
+        const val = vars[k] === null || vars[k] === undefined ? '' : String(vars[k]);
+        out = out.replace(new RegExp('\\{' + k + '\\}', 'gi'), val);
+      });
+      return out.replace(/\n{3,}/g, '\n\n').trim();
+    }
+
     function getRequestAddressWhatsAppUrl(lead) {
-      const link = getAddressFormLink(lead);
-      const brand = (state.settings.companyName || '').trim();
-      const firstName = (lead.name || '').trim().split(' ')[0];
-      const greeting = firstName ? ('👋 नमस्कार ' + firstName + 'जी!') : '👋 नमस्कार!';
-      const thanks = brand
-        ? (brand + ' ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊')
-        : 'आपली ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊';
-      const footer = brand ? ('\n\n❤️ ' + brand) : '';
-      const msg = greeting + '\n\n' + thanks + '\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n' + link + footer;
+      const fullName = (lead.name || '').trim();
+      const firstName = fullName.split(' ')[0] || '';
+      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const msg = fillTemplate(state.templates.address || DEFAULT_TEMPLATES.address, {
+        name: firstName,
+        full_name: fullName,
+        company: brand,
+        link: getAddressFormLink(lead)
+      });
       return getWhatsAppUrl(lead.phone, msg);
+    }
+
+    function getWelcomeLeadWhatsAppUrl(lead) {
+      const fullName = (lead.name || '').trim();
+      const firstName = fullName.split(' ')[0] || '';
+      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const msg = fillTemplate(state.templates.welcome || DEFAULT_TEMPLATES.welcome, {
+        name: firstName,
+        full_name: fullName,
+        company: brand
+      });
+      return getWhatsAppUrl(lead.phone, msg);
+    }
+
+    function getOrderConfirmedWhatsAppUrl(ord) {
+      const fullName = (ord.customerName || '').trim();
+      const firstName = fullName.split(' ')[0] || '';
+      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const delCharge = Number(ord.deliveryCharge) || 0;
+      const total = getOrderTotal(ord);
+      const msg = fillTemplate(state.templates.confirmed || DEFAULT_TEMPLATES.confirmed, {
+        name: firstName,
+        full_name: fullName,
+        company: brand,
+        items: formatOrderSummaryText(ord),
+        date: formatDeliveryDateLabel(ord.deliveryDate || getLocalDateStr(0)),
+        total: total > 0 ? String(total) : '0',
+        delivery_charge: String(delCharge)
+      });
+      return getWhatsAppUrl(ord.phone, msg);
+    }
+
+    function getOutForDeliveryWhatsAppUrl(ord) {
+      const fullName = (ord.customerName || '').trim();
+      const firstName = fullName.split(' ')[0] || '';
+      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const driver = (state.deliveryInfo.driverName || 'Narayan Bhade').trim();
+      const driverPhone = (state.deliveryInfo.driverPhones || '9403248854, 9765620674').trim();
+      const vehicle = (state.deliveryInfo.vehicleNumber || '').trim();
+      const msg = fillTemplate(state.templates.delivery || DEFAULT_TEMPLATES.delivery, {
+        name: firstName,
+        full_name: fullName,
+        company: brand,
+        items: formatOrderSummaryText(ord),
+        total: String(getOrderTotal(ord)),
+        driver,
+        driver_phone: driverPhone,
+        vehicle,
+        vehicle_line: vehicle ? ('🚐 गाडी क्र.: ' + vehicle) : ''
+      });
+      return getWhatsAppUrl(ord.phone, msg);
     }
 
     function getMapsUrl(mapsUrl, address) {
@@ -516,6 +627,35 @@
         })
       );
 
+      unsubscribers.push(
+        onSnapshot(doc(db, 'settings', 'delivery'), (snap) => {
+          if (snap.exists()) {
+            const d = snap.data();
+            state.deliveryInfo = {
+              driverName: d.driverName || 'Narayan Bhade',
+              driverPhones: d.driverPhones || '9403248854, 9765620674',
+              vehicleNumber: d.vehicleNumber || ''
+            };
+            render();
+          }
+        })
+      );
+
+      unsubscribers.push(
+        onSnapshot(doc(db, 'settings', 'templates'), (snap) => {
+          if (snap.exists()) {
+            const d = snap.data();
+            state.templates = {
+              welcome: d.welcome || DEFAULT_TEMPLATES.welcome,
+              address: d.address || DEFAULT_TEMPLATES.address,
+              confirmed: d.confirmed || DEFAULT_TEMPLATES.confirmed,
+              delivery: d.delivery || DEFAULT_TEMPLATES.delivery
+            };
+            render();
+          }
+        })
+      );
+
       if (!state.lockedFather) {
         unsubscribers.push(
           onSnapshot(query(collection(db, 'leads'), orderBy('updatedAt', 'desc')), (snap) => {
@@ -578,6 +718,37 @@
     }
 
     // Modals
+    function openDriverInfoModal() {
+      const d = state.deliveryInfo;
+      const html =
+        '<div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">' +
+          '<div><h2 class="text-base font-bold text-slate-900">Delivery Contact &amp; Vehicle</h2><p class="text-xs text-slate-500">Used automatically in "Out for Delivery" WhatsApp messages</p></div>' +
+          '<button type="button" data-close-modal class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<form id="driver-info-form" class="p-5 space-y-3.5">' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Contact / Driver Name *</label><input name="driverName" required value="' + escapeHtml(d.driverName) + '" placeholder="e.g. Narayan Bhade" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Mobile Number(s) *</label><input name="driverPhones" required value="' + escapeHtml(d.driverPhones) + '" placeholder="e.g. 9403248854, 9765620674" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Vehicle Number (optional)</label><input name="vehicleNumber" value="' + escapeHtml(d.vehicleNumber) + '" placeholder="e.g. MH-31-AB-1234" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          '<div class="pt-2 flex items-center justify-end gap-2">' +
+            '<button type="button" data-close-modal class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
+            '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-[#14532d] hover:bg-[#114224] text-white shadow-sm">Save Contact Info</button>' +
+          '</div>' +
+        '</form>';
+
+      openModal(html, (root) => {
+        root.querySelector('#driver-info-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const driverName = String(fd.get('driverName') || '').trim() || 'Narayan Bhade';
+          const driverPhones = String(fd.get('driverPhones') || '').trim() || '9403248854, 9765620674';
+          const vehicleNumber = String(fd.get('vehicleNumber') || '').trim();
+          closeModal();
+          await setDoc(doc(db, 'settings', 'delivery'), { driverName, driverPhones, vehicleNumber }, { merge: true });
+          showToast('Delivery contact updated');
+        });
+      });
+    }
+
     function openLeadFormModal(existingLead) {
       const isEdit = !!existingLead;
       const lead = existingLead || { name: '', phone: '', address: '', mapsUrl: '', status: 'New' };
@@ -687,7 +858,7 @@
           '<div class="flex flex-wrap items-center justify-between gap-2">' +
             '<div class="flex items-center gap-2">' +
               '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 text-teal-800 text-xs font-semibold border border-teal-200 hover:bg-teal-100"><i data-lucide="phone" class="w-3.5 h-3.5"></i> Call</a>' +
-              '<a href="' + escapeHtml(getWhatsAppUrl(lead.phone)) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200 hover:bg-emerald-100"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> WhatsApp</a>' +
+              '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200 hover:bg-emerald-100"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Welcome Msg</a>' +
               (lead.address || lead.mapsUrl ? '<a href="' + escapeHtml(getMapsUrl(lead.mapsUrl, lead.address)) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-800 text-xs font-semibold border border-blue-200 hover:bg-blue-100"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i> Map</a>' : '') +
             '</div>' +
             '<select id="lead-detail-status" class="text-xs font-semibold px-2.5 py-1.5 rounded-xl border border-slate-200 bg-white">' +
@@ -800,6 +971,7 @@
       const initMaps = isEdit ? (existingOrder.mapsUrl || '') : (fromLead ? fromLead.mapsUrl : '');
       const initNotes = isEdit ? (existingOrder.notes || '') : '';
       const initDeliveryCharge = isEdit && existingOrder.deliveryCharge ? String(existingOrder.deliveryCharge) : '';
+      const initDeliveryDate = isEdit && existingOrder.deliveryDate ? existingOrder.deliveryDate : getLocalDateStr(0);
 
       const html =
         '<div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">' +
@@ -838,6 +1010,10 @@
             '</div>' +
           '</div>' +
 
+          '<div>' +
+            '<div class="flex items-center justify-between mb-1"><label class="text-xs font-semibold text-slate-700">Delivery Date *</label><div class="flex gap-1.5"><button type="button" id="btn-date-today" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200">Today</button><button type="button" id="btn-date-tomorrow" class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200">Tomorrow</button></div></div>' +
+            '<input id="order-delivery-date" name="deliveryDate" type="date" required value="' + escapeHtml(initDeliveryDate) + '" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-semibold bg-white" />' +
+          '</div>' +
           '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Payment Status</label><div class="grid grid-cols-2 gap-2">' +
             '<button type="button" data-payment="Collect" class="payment-btn py-2.5 px-3 rounded-xl font-semibold text-sm ' + (selectedPayment === 'Collect' ? 'border-2 border-rose-500 bg-rose-50 text-rose-900' : 'border border-slate-200 bg-white text-slate-700') + '">₹ Collect Payment</button>' +
             '<button type="button" data-payment="Paid" class="payment-btn py-2.5 px-3 rounded-xl font-semibold text-sm ' + (selectedPayment === 'Paid' ? 'border-2 border-emerald-600 bg-emerald-50 text-emerald-900' : 'border border-slate-200 bg-white text-slate-700') + '">✓ Paid</button>' +
@@ -919,6 +1095,8 @@
           renderItemRows();
         });
         delInput.addEventListener('input', recalcTotals);
+        root.querySelector('#btn-date-today').addEventListener('click', () => { root.querySelector('#order-delivery-date').value = getLocalDateStr(0); });
+        root.querySelector('#btn-date-tomorrow').addEventListener('click', () => { root.querySelector('#order-delivery-date').value = getLocalDateStr(1); });
 
         root.querySelectorAll('.payment-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
@@ -967,6 +1145,7 @@
           const mapsUrl = String(fd.get('mapsUrl') || '').trim();
           const notes = String(fd.get('notes') || '').trim();
           const deliveryCharge = parseFloat(delInput.value) || 0;
+          const deliveryDate = String(fd.get('deliveryDate') || getLocalDateStr(0));
 
           const cleanItems = itemsDraft
             .map((it) => ({
@@ -995,6 +1174,7 @@
             amount: totalAmount > 0 ? totalAmount : null,
             address,
             mapsUrl,
+            deliveryDate,
             paymentStatus: selectedPayment,
             notes,
             updatedAt: now
@@ -1025,7 +1205,7 @@
             }
 
             state.activeTab = 'deliveries';
-            state.deliveryFilter = 'Pending';
+            state.deliveryFilter = deliveryDate > getLocalDateStr(0) ? 'Upcoming' : 'Today';
             render();
             showToast('Order confirmed & synced live');
           }
@@ -1074,7 +1254,7 @@
               '<div class="flex items-center gap-1.5 shrink-0" data-stop-prop="true">' +
                 '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Address Form on WhatsApp" class="w-9 h-9 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition"><i data-lucide="map-pin" class="w-4 h-4"></i></a>' +
                 '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-9 h-9 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
-                '<a href="' + escapeHtml(getWhatsAppUrl(lead.phone)) + '" target="_blank" rel="noopener noreferrer" title="WhatsApp" class="w-9 h-9 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
+                '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Welcome Msg on WhatsApp" class="w-9 h-9 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
               '</div>' +
             '</div>';
           }).join('');
@@ -1119,7 +1299,7 @@
               '<div class="flex items-start justify-between gap-2">' +
                 '<div class="min-w-0">' +
                   '<h3 class="text-sm sm:text-[15px] font-bold text-slate-900">' + escapeHtml(ord.customerName) + '</h3>' +
-                  '<div class="flex items-center gap-1.5 flex-wrap mt-1">' + itemBadges + (delCharge > 0 ? '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">+ ₹' + escapeHtml(delCharge) + ' delivery</span>' : '') + '</div>' +
+                  '<div class="flex items-center gap-1.5 flex-wrap mt-1">' + itemBadges + (delCharge > 0 ? '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">+ ₹' + escapeHtml(delCharge) + ' delivery</span>' : '') + '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">📅 ' + escapeHtml(formatDeliveryDateLabel(ord.deliveryDate || getLocalDateStr(0))) + '</span></div>' +
                   '<p class="text-xs text-slate-500 mt-1.5 flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(ord.address) + '</span></p>' +
                 '</div>' +
                 (total > 0 ? '<div class="text-right shrink-0"><span class="text-sm font-extrabold text-slate-900">₹' + escapeHtml(total) + '</span></div>' : '') +
@@ -1131,10 +1311,10 @@
                   '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn text-xs font-bold px-3 py-1 rounded-full border transition ' + (isDelivered ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200') + '">' + (isDelivered ? '✓ Delivered' : '● Pending Delivery') + '</button>' +
                 '</div>' +
                 '<div class="flex items-center gap-1.5">' +
+                  '<a href="' + escapeHtml(getOrderConfirmedWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Order Confirmed WhatsApp" class="px-2 py-1 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-[11px] font-bold flex items-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span>Confirm</span></a>' +
+                  '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Out-for-Delivery WhatsApp" class="px-2 py-1 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100 text-[11px] font-bold flex items-center gap-1"><i data-lucide="truck" class="w-3.5 h-3.5"></i><span>Today</span></a>' +
                   '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
                   '<button type="button" data-delete-order="' + ord.id + '" title="Delete order" class="delete-order-btn p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
-                  '<a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" title="Call" class="p-1.5 rounded-lg border border-teal-200 bg-teal-50 text-teal-800 hover:bg-teal-100"><i data-lucide="phone" class="w-3.5 h-3.5"></i></a>' +
-                  '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" title="Navigate" class="p-1.5 rounded-lg border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100"><i data-lucide="navigation" class="w-3.5 h-3.5"></i></a>' +
                 '</div>' +
               '</div>' +
             '</div>';
@@ -1145,23 +1325,28 @@
 
     function renderDeliveriesView() {
       const q = state.searchQuery.trim().toLowerCase();
-      const pendingOrders = state.orders.filter((o) => o.deliveryStatus === 'Pending');
+      const todayOrders = state.orders.filter(isTodayOrDueOrder);
+      const upcomingOrders = state.orders.filter(isUpcomingOrder);
       const deliveredOrders = state.orders.filter((o) => o.deliveryStatus === 'Delivered');
-      const list = (state.deliveryFilter === 'Pending' ? pendingOrders : deliveredOrders).filter((o) => {
+      const baseList = state.deliveryFilter === 'Today'
+        ? todayOrders
+        : (state.deliveryFilter === 'Upcoming' ? upcomingOrders : deliveredOrders);
+      const list = baseList.filter((o) => {
         if (!q) return true;
-        return o.customerName.toLowerCase().includes(q) || o.address.toLowerCase().includes(q) || o.fruit.toLowerCase().includes(q);
+        return o.customerName.toLowerCase().includes(q) || o.address.toLowerCase().includes(q) || (o.fruit || '').toLowerCase().includes(q);
       });
 
       let pendingOrangeKg = 0;
       let pendingMosambiKg = 0;
-      pendingOrders.forEach((o) => {
+      const summarySource = state.deliveryFilter === 'Upcoming' ? upcomingOrders : todayOrders;
+      summarySource.forEach((o) => {
         getOrderItems(o).forEach((it) => {
           const n = String(it.name || '').toLowerCase();
           if (n.includes('orange')) pendingOrangeKg += Number(it.quantityKg) || 0;
           else if (n.includes('mosambi')) pendingMosambiKg += Number(it.quantityKg) || 0;
         });
       });
-      const pendingCollectAmt = pendingOrders.filter((o) => o.paymentStatus === 'Collect').reduce((s, o) => s + getOrderTotal(o), 0);
+      const pendingCollectAmt = summarySource.filter((o) => o.paymentStatus === 'Collect').reduce((s, o) => s + getOrderTotal(o), 0);
 
       const summaryHtml =
         '<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 grid grid-cols-3 gap-2 text-center shadow-[0_1px_3px_rgba(0,0,0,0.03)]">' +
@@ -1170,11 +1355,21 @@
           '<div class="' + (pendingCollectAmt > 0 ? 'bg-rose-50 border border-rose-200/80' : 'bg-emerald-50/80') + ' rounded-xl py-2 px-1"><p class="text-[11px] font-semibold ' + (pendingCollectAmt > 0 ? 'text-rose-700' : 'text-emerald-800') + '">To Collect</p><p class="text-base font-extrabold ' + (pendingCollectAmt > 0 ? 'text-rose-900' : 'text-emerald-950') + '">₹' + pendingCollectAmt + '</p></div>' +
         '</div>';
 
-      const toggleHtml =
-        '<div class="flex items-center gap-2">' +
-          '<div class="flex-1 grid grid-cols-2 gap-1.5 bg-slate-200/70 p-1 rounded-xl">' +
-            '<button type="button" data-delivery-filter="Pending" class="delivery-filter-btn py-2 rounded-lg text-xs sm:text-sm font-bold transition ' + (state.deliveryFilter === 'Pending' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-700') + '">Pending (' + pendingOrders.length + ')</button>' +
-            '<button type="button" data-delivery-filter="Delivered" class="delivery-filter-btn py-2 rounded-lg text-xs sm:text-sm font-bold transition ' + (state.deliveryFilter === 'Delivered' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-700') + '">Delivered (' + deliveredOrders.length + ')</button>' +
+      const driverBarHtml =
+        '<div class="bg-white rounded-2xl border border-slate-200/80 px-3.5 py-2.5 flex items-center justify-between gap-2">' +
+          '<div class="min-w-0 text-xs">' +
+            '<span class="font-bold text-slate-800">🚚 ' + escapeHtml(state.deliveryInfo.driverName) + '</span>' +
+            '<span class="text-slate-500"> · ' + escapeHtml(state.deliveryInfo.driverPhones) + (state.deliveryInfo.vehicleNumber ? ' · ' + escapeHtml(state.deliveryInfo.vehicleNumber) : '') + '</span>' +
+          '</div>' +
+          '<button id="btn-edit-driver-info" type="button" class="text-[11px] font-bold text-[#14532d] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg shrink-0">Edit</button>' +
+        '</div>';
+
+      const toggleHtml = driverBarHtml +
+        '<div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">' +
+          '<div class="flex-1 grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-xl min-w-[210px]">' +
+            '<button type="button" data-delivery-filter="Today" class="delivery-filter-btn py-2 rounded-lg text-xs font-bold transition ' + (state.deliveryFilter === 'Today' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-700') + '">Today (' + todayOrders.length + ')</button>' +
+            '<button type="button" data-delivery-filter="Upcoming" class="delivery-filter-btn py-2 rounded-lg text-xs font-bold transition ' + (state.deliveryFilter === 'Upcoming' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-700') + '">Upcoming (' + upcomingOrders.length + ')</button>' +
+            '<button type="button" data-delivery-filter="Delivered" class="delivery-filter-btn py-2 rounded-lg text-xs font-bold transition ' + (state.deliveryFilter === 'Delivered' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-700') + '">Done (' + deliveredOrders.length + ')</button>' +
           '</div>' +
           '<div class="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl shrink-0">' +
             '<button type="button" data-del-view="list" title="List view" class="del-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.deliveryViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i><span>List</span></button>' +
@@ -1240,8 +1435,9 @@
           routeListHtml + unpinnedHtml;
       }
 
+      const emptyMsg = state.deliveryFilter === 'Today' ? 'All of today\'s deliveries completed!' : (state.deliveryFilter === 'Upcoming' ? 'No upcoming advance orders' : 'No delivered orders yet');
       const cardsHtml = list.length === 0
-        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-base font-bold text-slate-800">' + (state.deliveryFilter === 'Pending' ? 'All deliveries completed!' : 'No delivered orders yet') + '</p></div>'
+        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-base font-bold text-slate-800">' + emptyMsg + '</p></div>'
         : list.map((ord) => {
             const isPaid = ord.paymentStatus === 'Paid';
             const isDelivered = ord.deliveryStatus === 'Delivered';
@@ -1264,9 +1460,10 @@
                   ? '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm">Mark Paid</button>'
                   : '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-[11px] font-semibold text-emerald-700 underline">Undo</button>') +
               '</div>' +
-              '<div class="grid grid-cols-2 gap-2.5">' +
-                '<a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="py-2.5 px-3 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-sm flex items-center justify-center gap-2 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
-                '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="navigation" class="w-4 h-4"></i> Navigate</a>' +
+              '<div class="grid grid-cols-3 gap-2">' +
+                '<a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
+                '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="message-circle" class="w-4 h-4 text-emerald-700"></i> Notify</a>' +
+                '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm transition"><i data-lucide="navigation" class="w-4 h-4"></i> Navigate</a>' +
               '</div>' +
               '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ' + (isDelivered ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm') + '"><i data-lucide="' + (isDelivered ? 'rotate-ccw' : 'check-circle') + '" class="w-4 h-4"></i>' + (isDelivered ? 'Move Back to Pending' : 'Mark Delivered') + '</button>' +
             '</div>';
@@ -1290,6 +1487,26 @@
         '</div>'
       ) : '';
 
+      const templatesCard = !state.lockedFather ? (
+        '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<div class="flex items-center gap-2"><i data-lucide="message-square-text" class="w-4 h-4 text-[#14532d]"></i><h2 class="text-sm font-bold text-slate-900">WhatsApp Message Templates</h2></div>' +
+            '<button id="btn-reset-templates" type="button" class="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline">Reset defaults</button>' +
+          '</div>' +
+          '<p class="text-xs text-slate-500">Edit wording anytime without touching GitHub. Placeholders auto-fill when sending:</p>' +
+          '<div class="flex flex-wrap gap-1 text-[11px] font-mono">' +
+            ['{name}', '{company}', '{link}', '{items}', '{date}', '{total}', '{driver}', '{driver_phone}', '{vehicle_line}'].map((p) => '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-emerald-800 border border-slate-200">' + p + '</span>').join('') +
+          '</div>' +
+          '<form id="templates-form" class="space-y-3">' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">1. Lead Welcome Message</label><textarea id="tpl-welcome" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.welcome) + '</textarea></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">2. Request Address Link Message</label><textarea id="tpl-address" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.address) + '</textarea></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">3. Order Confirmed Message</label><textarea id="tpl-confirmed" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.confirmed) + '</textarea></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">4. Out for Delivery Today Message</label><textarea id="tpl-delivery" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.delivery) + '</textarea></div>' +
+            '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Save All Templates</button>' +
+          '</form>' +
+        '</div>'
+      ) : '';
+
       const backupCard = !state.lockedFather ? (
         '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3">' +
           '<div class="flex items-center gap-2"><i data-lucide="download" class="w-4 h-4 text-[#14532d]"></i><h2 class="text-sm font-bold text-slate-900">Backup (CSV Export)</h2></div>' +
@@ -1306,7 +1523,7 @@
           '<button id="btn-sign-out" type="button" class="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold shrink-0">Sign Out</button>' +
         '</div>';
 
-      return '<div class="space-y-3">' + brandingCard + backupCard + accountCard + '</div>';
+      return '<div class="space-y-3">' + brandingCard + templatesCard + backupCard + accountCard + '</div>';
     }
 
     function render() {
@@ -1319,7 +1536,7 @@
         ? '<img src="' + escapeHtml(state.settings.logoDataUrl) + '" alt="' + escapeHtml(brandName) + '" class="w-full h-full object-cover" />'
         : '<i data-lucide="package" class="w-5 h-5 text-emerald-100"></i>';
 
-      const pendingDeliveries = state.orders.filter((o) => o.deliveryStatus === 'Pending').length;
+      const pendingDeliveries = state.orders.filter(isTodayOrDueOrder).length;
       document.getElementById('count-leads-tab').textContent = state.leads.length;
       document.getElementById('count-orders-tab').textContent = state.orders.length;
       document.getElementById('count-deliveries-tab').textContent = pendingDeliveries;
@@ -1385,6 +1602,9 @@
         render();
       }));
 
+      const editDriverBtn = main.querySelector('#btn-edit-driver-info');
+      if (editDriverBtn) editDriverBtn.addEventListener('click', openDriverInfoModal);
+
       const locateBtn = main.querySelector('#btn-locate-father');
       if (locateBtn) {
         locateBtn.addEventListener('click', () => {
@@ -1407,7 +1627,7 @@
 
       const mapContainer = main.querySelector('#delivery-map');
       if (mapContainer && window.L) {
-        const list = state.orders.filter((o) => o.deliveryStatus === state.deliveryFilter);
+        const list = state.deliveryFilter === 'Today' ? state.orders.filter(isTodayOrDueOrder) : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter((o) => o.deliveryStatus === 'Delivered'));
         const pinned = list.map((ord) => ({ ord, coords: extractLatLng(ord.mapsUrl) })).filter((p) => p.coords);
         const planned = planShortestRoute(state.fatherCoords, pinned);
 
@@ -1565,6 +1785,29 @@
         removeLogoBtn.addEventListener('click', async () => {
           await setDoc(doc(db, 'settings', 'company'), { logoDataUrl: '' }, { merge: true });
           showToast('Logo removed');
+        });
+      }
+
+      const templatesForm = main.querySelector('#templates-form');
+      if (templatesForm) {
+        templatesForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const payload = {
+            welcome: main.querySelector('#tpl-welcome').value.trim() || DEFAULT_TEMPLATES.welcome,
+            address: main.querySelector('#tpl-address').value.trim() || DEFAULT_TEMPLATES.address,
+            confirmed: main.querySelector('#tpl-confirmed').value.trim() || DEFAULT_TEMPLATES.confirmed,
+            delivery: main.querySelector('#tpl-delivery').value.trim() || DEFAULT_TEMPLATES.delivery
+          };
+          await setDoc(doc(db, 'settings', 'templates'), payload, { merge: true });
+          showToast('WhatsApp templates saved');
+        });
+      }
+
+      const resetTplBtn = main.querySelector('#btn-reset-templates');
+      if (resetTplBtn) {
+        resetTplBtn.addEventListener('click', async () => {
+          await setDoc(doc(db, 'settings', 'templates'), DEFAULT_TEMPLATES, { merge: true });
+          showToast('Templates reset to defaults');
         });
       }
 
