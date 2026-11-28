@@ -140,6 +140,9 @@
             <i data-lucide="truck" class="w-3.5 h-3.5"></i>
             <span id="role-switch-label">Father's View</span>
           </button>
+          <button id="btn-header-signout" type="button" title="Sign Out" class="hidden p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition" aria-label="Sign out">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+          </button>
         </div>
       </div>
 
@@ -153,15 +156,7 @@
         </div>
       </div>
 
-      <div id="father-mode-banner" class="hidden px-4 pb-3">
-        <div class="bg-emerald-950/40 border border-emerald-400/30 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 min-w-0">
-            <i data-lucide="truck" class="w-4 h-4 text-amber-300 shrink-0"></i>
-            <span class="text-xs font-medium text-emerald-100 truncate">Father's Delivery View — Confirmed orders only</span>
-          </div>
-          <span id="father-pending-badge" class="text-xs font-bold bg-amber-400 text-emerald-950 px-2 py-0.5 rounded-full shrink-0">0 pending</span>
-        </div>
-      </div>
+
     </header>
 
     <main id="main-content" class="flex-1 px-3.5 pt-3.5 pb-28 space-y-3"></main>
@@ -271,10 +266,10 @@
         vehicleNumber: ''
       },
       templates: {
-        welcome: '👋 नमस्कार {name}जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
-        address: '👋 नमस्कार {name}जी!\n\n{company} ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n{link}\n\n❤️ {company}',
-        confirmed: '✅ नमस्कार {name}जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
-        delivery: '🚚 नमस्कार {name}जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}'
+        welcome: '👋 नमस्कार {name} जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
+        address: '👋 नमस्कार {name} जी!\n\n{company} ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n{link}\n\n❤️ {company}',
+        confirmed: '✅ नमस्कार {name} जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
+        delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}'
       },
       leads: [],
       orders: []
@@ -319,6 +314,18 @@
 
     function cleanPhone(phone) {
       return String(phone || '').replace(/[^\d+]/g, '');
+    }
+
+    function normalizePhone10(phone) {
+      const digits = String(phone || '').replace(/\D/g, '');
+      return digits.length > 10 ? digits.slice(-10) : digits;
+    }
+
+    function sanitizePhoneInput(val) {
+      const raw = String(val || '').trim();
+      const hasPlus = raw.startsWith('+');
+      const digits = raw.replace(/\D/g, '');
+      return (hasPlus ? '+' : '') + digits;
     }
 
     function getWhatsAppUrl(phone, text) {
@@ -367,10 +374,10 @@
     }
 
     const DEFAULT_TEMPLATES = {
-      welcome: '👋 नमस्कार {name}जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
-      address: '👋 नमस्कार {name}जी!\n\n{company} ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n{link}\n\n❤️ {company}',
-      confirmed: '✅ नमस्कार {name}जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
-      delivery: '🚚 नमस्कार {name}जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}'
+      welcome: '👋 नमस्कार {name} जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
+      address: '👋 नमस्कार {name} जी!\n\n{company} ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n{link}\n\n❤️ {company}',
+      confirmed: '✅ नमस्कार {name} जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
+      delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}'
     };
 
     function fillTemplate(tpl, vars) {
@@ -387,7 +394,7 @@
       const firstName = fullName.split(' ')[0] || '';
       const brand = (state.settings.companyName || '').trim() || 'Order Desk';
       const msg = fillTemplate(state.templates.address || DEFAULT_TEMPLATES.address, {
-        name: firstName,
+        name: fullName,
         full_name: fullName,
         company: brand,
         link: getAddressFormLink(lead)
@@ -400,7 +407,7 @@
       const firstName = fullName.split(' ')[0] || '';
       const brand = (state.settings.companyName || '').trim() || 'Order Desk';
       const msg = fillTemplate(state.templates.welcome || DEFAULT_TEMPLATES.welcome, {
-        name: firstName,
+        name: fullName,
         full_name: fullName,
         company: brand
       });
@@ -414,7 +421,7 @@
       const delCharge = Number(ord.deliveryCharge) || 0;
       const total = getOrderTotal(ord);
       const msg = fillTemplate(state.templates.confirmed || DEFAULT_TEMPLATES.confirmed, {
-        name: firstName,
+        name: fullName,
         full_name: fullName,
         company: brand,
         items: formatOrderSummaryText(ord),
@@ -433,7 +440,7 @@
       const driverPhone = (state.deliveryInfo.driverPhones || '9403248854, 9765620674').trim();
       const vehicle = (state.deliveryInfo.vehicleNumber || '').trim();
       const msg = fillTemplate(state.templates.delivery || DEFAULT_TEMPLATES.delivery, {
-        name: firstName,
+        name: fullName,
         full_name: fullName,
         company: brand,
         items: formatOrderSummaryText(ord),
@@ -768,6 +775,10 @@
           '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Address <span class="font-normal text-slate-400">(optional — can add when order is confirmed)</span></label><textarea name="address" rows="2" placeholder="Leave blank until order is confirmed" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">' + escapeHtml(lead.address) + '</textarea></div>' +
           '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Google Maps Link (optional)</label><input name="mapsUrl" type="url" value="' + escapeHtml(lead.mapsUrl) + '" placeholder="https://maps.app.goo.gl/..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
           (!isEdit ? '<div><label class="block text-xs font-semibold text-slate-700 mb-1">First Enquiry Note (optional)</label><input name="initialNote" placeholder="e.g. Asked for 10 kg oranges on WhatsApp" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' : '') +
+          '<div id="lead-dup-warning" class="hidden rounded-xl bg-rose-50 border border-rose-200 p-3 flex items-center justify-between gap-2">' +
+            '<span id="lead-dup-text" class="text-xs font-semibold text-rose-800"></span>' +
+            '<button type="button" id="btn-open-dup-lead" class="text-xs font-bold text-rose-700 bg-white border border-rose-300 px-2.5 py-1 rounded-lg hover:bg-rose-100 shrink-0">Open Lead</button>' +
+          '</div>' +
           '<div class="pt-2 flex items-center justify-between gap-2">' +
             (isEdit ? '<button type="button" id="btn-delete-lead" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200">Delete Lead</button>' : '<span></span>') +
             '<div class="flex items-center gap-2">' +
@@ -778,6 +789,13 @@
         '</form>';
 
       openModal(html, (root) => {
+        const phoneInp = root.querySelector('input[name="phone"]');
+        if (phoneInp) {
+          phoneInp.addEventListener('input', () => {
+            const cleaned = sanitizePhoneInput(phoneInp.value);
+            if (phoneInp.value !== cleaned) phoneInp.value = cleaned;
+          });
+        }
         const delLeadBtn = root.querySelector('#btn-delete-lead');
         if (delLeadBtn && isEdit) {
           delLeadBtn.addEventListener('click', () => {
@@ -804,11 +822,25 @@
           e.preventDefault();
           const fd = new FormData(e.target);
           const name = String(fd.get('name') || '').trim();
-          const phone = String(fd.get('phone') || '').trim();
+          const phone = sanitizePhoneInput(fd.get('phone') || '');
           const address = String(fd.get('address') || '').trim();
           const mapsUrl = String(fd.get('mapsUrl') || '').trim();
           const status = String(fd.get('status') || 'New');
           if (!name || !phone) return;
+          const normPhone = normalizePhone10(phone);
+          const dupLead = state.leads.find((l) => {
+            if (isEdit && l.id === existingLead.id) return false;
+            return normPhone && normalizePhone10(l.phone) === normPhone;
+          });
+          if (dupLead) {
+            const warnEl = root.querySelector('#lead-dup-warning');
+            const warnText = root.querySelector('#lead-dup-text');
+            const openDupBtn = root.querySelector('#btn-open-dup-lead');
+            warnText.textContent = 'Number already saved under "' + dupLead.name + '".';
+            warnEl.classList.remove('hidden');
+            openDupBtn.onclick = () => openLeadDetailsModal(dupLead.id);
+            return;
+          }
           const now = Date.now();
           closeModal();
           try {
@@ -1031,6 +1063,13 @@
         '</form>';
 
       openModal(html, (root) => {
+        const orderPhoneInp = root.querySelector('input[name="phone"]');
+        if (orderPhoneInp) {
+          orderPhoneInp.addEventListener('input', () => {
+            const cleaned = sanitizePhoneInput(orderPhoneInp.value);
+            if (orderPhoneInp.value !== cleaned) orderPhoneInp.value = cleaned;
+          });
+        }
         const listEl = root.querySelector('#order-items-list');
         const delInput = root.querySelector('#order-delivery-charge');
         const subEl = root.querySelector('#order-items-subtotal');
@@ -1140,7 +1179,7 @@
           e.preventDefault();
           const fd = new FormData(e.target);
           const customerName = String(fd.get('customerName') || '').trim();
-          const phone = String(fd.get('phone') || '').trim();
+          const phone = sanitizePhoneInput(fd.get('phone') || '');
           const address = String(fd.get('address') || '').trim();
           const mapsUrl = String(fd.get('mapsUrl') || '').trim();
           const notes = String(fd.get('notes') || '').trim();
@@ -1540,21 +1579,21 @@
       document.getElementById('count-leads-tab').textContent = state.leads.length;
       document.getElementById('count-orders-tab').textContent = state.orders.length;
       document.getElementById('count-deliveries-tab').textContent = pendingDeliveries;
-      document.getElementById('father-pending-badge').textContent = pendingDeliveries + ' pending';
 
       const isFather = state.role === 'father' || state.lockedFather;
-      document.getElementById('header-subtitle').textContent = isFather ? 'Father\'s View • Live Sync' : 'Owner View • Live Sync';
+      document.getElementById('header-subtitle').textContent = isFather ? 'Live Sync' : 'Owner View • Live Sync';
       document.getElementById('btn-role-switch').classList.toggle('hidden', state.lockedFather);
       document.getElementById('role-switch-label').textContent = isFather ? 'Owner View' : 'Father\'s View';
-      document.getElementById('father-mode-banner').classList.toggle('hidden', !isFather);
       document.getElementById('search-bar-wrap').classList.toggle('hidden', !state.searchOpen);
       document.getElementById('btn-clear-search').classList.toggle('hidden', !state.searchQuery);
 
-      const navGrid = document.getElementById('bottom-nav-grid');
-      navGrid.className = isFather ? 'grid grid-cols-2 h-16' : 'grid grid-cols-4 h-16';
+      document.getElementById('btn-header-signout').classList.toggle('hidden', !state.lockedFather);
+      document.getElementById('bottom-nav').classList.toggle('hidden', isFather);
+      const mainEl = document.getElementById('main-content');
+      mainEl.classList.toggle('pb-28', !isFather);
+      mainEl.classList.toggle('pb-8', isFather);
       document.querySelectorAll('.bottom-nav-btn').forEach((btn) => {
         const tab = btn.getAttribute('data-tab');
-        btn.classList.toggle('hidden', isFather && (tab === 'leads' || tab === 'orders'));
         const active = state.activeTab === tab;
         btn.classList.toggle('text-[#14532d]', active);
         btn.classList.toggle('font-bold', active);
@@ -1574,7 +1613,7 @@
       const main = document.getElementById('main-content');
       if (state.activeTab === 'leads' && !isFather) main.innerHTML = renderLeadsView();
       else if (state.activeTab === 'orders' && !isFather) main.innerHTML = renderOrdersView();
-      else if (state.activeTab === 'more') main.innerHTML = renderMoreView();
+      else if (state.activeTab === 'more' && !isFather) main.innerHTML = renderMoreView();
       else main.innerHTML = renderDeliveriesView();
 
       bindDynamicEvents();
@@ -1856,6 +1895,12 @@
       }
     });
 
+    document.getElementById('btn-header-signout').addEventListener('click', async () => {
+      if (!auth) return;
+      stopSync();
+      await signOut(auth);
+    });
+
     document.getElementById('btn-role-switch').addEventListener('click', () => {
       if (state.lockedFather) return;
       state.role = state.role === 'owner' ? 'father' : 'owner';
@@ -1885,7 +1930,7 @@
     if (customerLeadId && db) {
       document.getElementById('customer-form-screen').classList.remove('hidden');
       if (customerNameParam) {
-        document.getElementById('cust-greeting-name').textContent = customerNameParam.split(' ')[0];
+        document.getElementById('cust-greeting-name').textContent = customerNameParam.trim();
       }
       if (window.lucide) window.lucide.createIcons();
 
