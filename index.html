@@ -387,7 +387,7 @@
         const val = vars[k] === null || vars[k] === undefined ? '' : String(vars[k]);
         out = out.replace(new RegExp('\\{' + k + '\\}', 'gi'), val);
       });
-      return out.replace(/\n{3,}/g, '\n\n').trim();
+      return out.replace(/ +/g, ' ').replace(/ \n/g, '\n').replace(/\n /g, '\n').replace(/\n{3,}/g, '\n\n').trim();
     }
 
     function getRequestAddressWhatsAppUrl(lead) {
@@ -458,6 +458,16 @@
       const trimmed = String(mapsUrl || '').trim();
       if (trimmed && /^https?:\/\//i.test(trimmed)) return trimmed;
       return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(address || '');
+    }
+
+    function getLeadDisplayName(lead) {
+      const n = String((lead && lead.name) || '').trim();
+      return n || String((lead && lead.phone) || 'Unknown');
+    }
+
+    function getLeadInitial(lead) {
+      const n = String((lead && lead.name) || '').trim();
+      return n ? n.charAt(0).toUpperCase() : '#';
     }
 
     function getAvatarStyle(name) {
@@ -766,7 +776,7 @@
           '<button type="button" data-close-modal class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
         '</div>' +
         '<form id="lead-form" class="p-5 space-y-3.5 overflow-y-auto">' +
-          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Customer Name *</label><input name="name" required value="' + escapeHtml(lead.name) + '" placeholder="e.g. Rahul Deshmukh" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Customer Name <span class="font-normal text-slate-400">(optional)</span></label><input name="name" value="' + escapeHtml(lead.name) + '" placeholder="Leave blank if not known yet" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number *</label><input name="phone" type="tel" required value="' + escapeHtml(lead.phone) + '" placeholder="10-digit mobile" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Status</label><select name="status" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">' +
@@ -803,7 +813,7 @@
             openModal(
               '<div class="p-5 space-y-4">' +
                 '<h2 class="text-base font-bold text-slate-900">Delete this lead?</h2>' +
-                '<p class="text-sm text-slate-600">Remove <strong>' + escapeHtml(existingLead.name) + '</strong> from Leads? Existing orders will stay intact.</p>' +
+                '<p class="text-sm text-slate-600">Remove <strong>' + escapeHtml(getLeadDisplayName(existingLead)) + '</strong> from Leads? Existing orders will stay intact.</p>' +
                 '<div class="flex justify-end gap-2">' +
                   '<button type="button" data-close-modal class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
                   '<button id="btn-confirm-del-lead" type="button" class="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white">Delete</button>' +
@@ -827,7 +837,7 @@
           const address = String(fd.get('address') || '').trim();
           const mapsUrl = String(fd.get('mapsUrl') || '').trim();
           const status = String(fd.get('status') || 'New');
-          if (!name || !phone) return;
+          if (!phone) return;
           const normPhone = normalizePhone10(phone);
           const dupLead = state.leads.find((l) => {
             if (isEdit && l.id === existingLead.id) return false;
@@ -837,7 +847,7 @@
             const warnEl = root.querySelector('#lead-dup-warning');
             const warnText = root.querySelector('#lead-dup-text');
             const openDupBtn = root.querySelector('#btn-open-dup-lead');
-            warnText.textContent = 'Number already saved under "' + dupLead.name + '".';
+            warnText.textContent = 'Number already saved under "' + getLeadDisplayName(dupLead) + '".';
             warnEl.classList.remove('hidden');
             openDupBtn.onclick = () => openLeadDetailsModal(dupLead.id);
             return;
@@ -847,7 +857,7 @@
           try {
             if (isEdit) {
               await updateDoc(doc(db, 'leads', existingLead.id), { name, phone, address, mapsUrl, status, updatedAt: now });
-              showToast('Updated ' + name);
+              showToast('Updated ' + (name || phone));
             } else {
               const initialNote = String(fd.get('initialNote') || '').trim();
               await addDoc(collection(db, 'leads'), {
@@ -860,7 +870,7 @@
                 updatedAt: now,
                 interactions: initialNote ? [{ id: uid('int'), type: 'WhatsApp', note: initialNote, createdAt: now }] : []
               });
-              showToast('Added lead: ' + name);
+              showToast('Added lead: ' + (name || phone));
             }
           } catch (err) {
             showToast('Could not save lead');
@@ -878,8 +888,8 @@
       const html =
         '<div class="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3">' +
           '<div class="flex items-center gap-3 min-w-0">' +
-            '<div class="w-11 h-11 rounded-full flex items-center justify-center font-bold text-base shrink-0 ' + getAvatarStyle(lead.name) + '">' + escapeHtml(lead.name.charAt(0).toUpperCase()) + '</div>' +
-            '<div class="min-w-0"><h2 class="text-base font-bold text-slate-900 truncate">' + escapeHtml(lead.name) + '</h2><p class="text-xs text-slate-500">' + escapeHtml(lead.phone) + '</p></div>' +
+            '<div class="w-11 h-11 rounded-full flex items-center justify-center font-bold text-base shrink-0 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
+            '<div class="min-w-0"><h2 class="text-base font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h2><p class="text-xs text-slate-500">' + escapeHtml(lead.phone) + '</p></div>' +
           '</div>' +
           '<div class="flex items-center gap-1 shrink-0">' +
             '<button id="btn-edit-this-lead" type="button" class="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100" title="Edit lead"><i data-lucide="pencil" class="w-4 h-4"></i></button>' +
@@ -939,7 +949,7 @@
           openModal(
             '<div class="p-5 space-y-4">' +
               '<h2 class="text-base font-bold text-slate-900">Delete this lead?</h2>' +
-              '<p class="text-sm text-slate-600">Remove <strong>' + escapeHtml(lead.name) + '</strong> from Leads? Existing orders will stay intact.</p>' +
+              '<p class="text-sm text-slate-600">Remove <strong>' + escapeHtml(getLeadDisplayName(lead)) + '</strong> from Leads? Existing orders will stay intact.</p>' +
               '<div class="flex justify-end gap-2">' +
                 '<button type="button" data-close-modal class="px-4 py-2 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
                 '<button id="btn-confirm-del-lead-direct" type="button" class="px-4 py-2 rounded-xl text-sm font-bold bg-rose-600 hover:bg-rose-700 text-white">Delete</button>' +
@@ -1236,6 +1246,7 @@
               const prevInts = Array.isArray(fromLead.interactions) ? fromLead.interactions : [];
               const summaryStr = cleanItems.map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
               await updateDoc(doc(db, 'leads', fromLead.id), {
+                name: (fromLead.name || '').trim() || customerName,
                 status: 'Ordered',
                 address,
                 mapsUrl: mapsUrl || fromLead.mapsUrl || '',
@@ -1263,7 +1274,7 @@
         if (state.leadFilter !== 'All' && l.status !== state.leadFilter) return false;
         if (!q) return true;
         const lastNote = l.interactions && l.interactions[0] ? l.interactions[0].note : '';
-        return l.name.toLowerCase().includes(q) || l.phone.toLowerCase().includes(q) || (l.address || '').toLowerCase().includes(q) || lastNote.toLowerCase().includes(q);
+        return (l.name || '').toLowerCase().includes(q) || (l.phone || '').toLowerCase().includes(q) || (l.address || '').toLowerCase().includes(q) || lastNote.toLowerCase().includes(q);
       });
 
       const setupBanner = !state.settings.companyName
@@ -1281,9 +1292,9 @@
             const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
             return '<div data-open-lead="' + lead.id + '" class="lead-card bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:border-emerald-300 transition cursor-pointer flex items-center justify-between gap-3">' +
               '<div class="flex items-start gap-3 min-w-0 flex-1">' +
-                '<div class="w-11 h-11 rounded-full flex items-center justify-center font-bold text-base shrink-0 mt-0.5 ' + getAvatarStyle(lead.name) + '">' + escapeHtml(lead.name.charAt(0).toUpperCase()) + '</div>' +
+                '<div class="w-11 h-11 rounded-full flex items-center justify-center font-bold text-base shrink-0 mt-0.5 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
                 '<div class="min-w-0 flex-1">' +
-                  '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-sm sm:text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(lead.name) + '</h3><span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span></div>' +
+                  '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-sm sm:text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span></div>' +
                   (lead.address
                     ? '<p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lead.address) + '</span></p>'
                     : '<p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="phone" class="w-3 h-3 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lead.phone) + '</span></p>') +
