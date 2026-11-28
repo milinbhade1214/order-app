@@ -254,6 +254,7 @@
       role: 'owner',
       activeTab: 'leads',
       leadFilter: 'All',
+      showDeprioritized: false,
       orderFilter: 'All',
       deliveryFilter: 'Today',
       deliveryViewMode: 'list',
@@ -892,6 +893,7 @@
             '<div class="min-w-0"><h2 class="text-base font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h2><p class="text-xs text-slate-500">' + escapeHtml(lead.phone) + '</p></div>' +
           '</div>' +
           '<div class="flex items-center gap-1 shrink-0">' +
+            '<button id="btn-deprioritize-this-lead" type="button" class="p-2 rounded-lg text-amber-700 hover:bg-amber-50" title="' + (lead.deprioritized ? 'Move back to active leads' : 'Deprioritize lead') + '"><i data-lucide="' + (lead.deprioritized ? 'archive-restore' : 'archive') + '" class="w-4 h-4"></i></button>' +
             '<button id="btn-edit-this-lead" type="button" class="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100" title="Edit lead"><i data-lucide="pencil" class="w-4 h-4"></i></button>' +
             '<button id="btn-delete-this-lead" type="button" class="p-2 rounded-lg text-rose-600 hover:text-rose-700 hover:bg-rose-50" title="Delete lead"><i data-lucide="trash-2" class="w-4 h-4"></i></button>' +
             '<button type="button" data-close-modal class="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
@@ -944,6 +946,12 @@
 
       openModal(html, (root) => {
         let selectedType = 'Call';
+        root.querySelector('#btn-deprioritize-this-lead').addEventListener('click', async () => {
+          const nextDep = !lead.deprioritized;
+          closeModal();
+          await updateDoc(doc(db, 'leads', lead.id), { deprioritized: nextDep, updatedAt: Date.now() });
+          showToast(nextDep ? 'Deprioritized ' + getLeadDisplayName(lead) : 'Restored ' + getLeadDisplayName(lead));
+        });
         root.querySelector('#btn-edit-this-lead').addEventListener('click', () => openLeadFormModal(lead));
         root.querySelector('#btn-delete-this-lead').addEventListener('click', () => {
           openModal(
@@ -1267,15 +1275,23 @@
     // Views
     function renderLeadsView() {
       const q = state.searchQuery.trim().toLowerCase();
-      const counts = { All: state.leads.length, New: 0, Contacted: 0, Interested: 0, Ordered: 0, 'Not Interested': 0 };
-      state.leads.forEach((l) => { if (counts[l.status] !== undefined) counts[l.status]++; });
+      const activeLeads = state.leads.filter((l) => !l.deprioritized);
+      const deprioritizedLeads = state.leads.filter((l) => !!l.deprioritized);
 
-      const filtered = state.leads.filter((l) => {
-        if (state.leadFilter !== 'All' && l.status !== state.leadFilter) return false;
+      const counts = { All: activeLeads.length, New: 0, Contacted: 0, Interested: 0, Ordered: 0, 'Not Interested': 0 };
+      activeLeads.forEach((l) => { if (counts[l.status] !== undefined) counts[l.status]++; });
+
+      const matchesSearch = (l) => {
         if (!q) return true;
         const lastNote = l.interactions && l.interactions[0] ? l.interactions[0].note : '';
         return (l.name || '').toLowerCase().includes(q) || (l.phone || '').toLowerCase().includes(q) || (l.address || '').toLowerCase().includes(q) || lastNote.toLowerCase().includes(q);
+      };
+
+      const filteredActive = activeLeads.filter((l) => {
+        if (state.leadFilter !== 'All' && l.status !== state.leadFilter) return false;
+        return matchesSearch(l);
       });
+      const filteredDep = deprioritizedLeads.filter(matchesSearch);
 
       const setupBanner = !state.settings.companyName
         ? '<div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i data-lucide="sparkles" class="w-4 h-4 text-[#14532d] shrink-0"></i><span class="text-xs font-medium text-emerald-950 truncate">One-time setup: add your company name &amp; logo</span></div><button type="button" id="btn-goto-setup" class="text-xs font-bold text-[#14532d] bg-white border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100 shrink-0">Set Up</button></div>'
@@ -1286,31 +1302,59 @@
         return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') + '"><span>' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + counts[st] + '</span>' : '') + '</button>';
       }).join('');
 
-      const cardsHtml = filtered.length === 0
-        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No leads yet</p><p class="text-xs text-slate-500 mt-1">Tap "+ Add Lead" to capture a new WhatsApp or call enquiry.</p></div>'
-        : filtered.map((lead) => {
+      const cardsHtml = filteredActive.length === 0
+        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No active leads here</p><p class="text-xs text-slate-500 mt-1">Tap "+ Add Lead" to capture a new WhatsApp or call enquiry.</p></div>'
+        : filteredActive.map((lead) => {
             const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
-            return '<div data-open-lead="' + lead.id + '" class="lead-card bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:border-emerald-300 transition cursor-pointer flex items-center justify-between gap-3">' +
-              '<div class="flex items-start gap-3 min-w-0 flex-1">' +
-                '<div class="w-11 h-11 rounded-full flex items-center justify-center font-bold text-base shrink-0 mt-0.5 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
-                '<div class="min-w-0 flex-1">' +
-                  '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-sm sm:text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span></div>' +
-                  (lead.address
-                    ? '<p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lead.address) + '</span></p>'
-                    : '<p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="phone" class="w-3 h-3 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lead.phone) + '</span></p>') +
-                  '<p class="text-xs text-slate-700 flex items-center gap-1 mt-1 truncate"><i data-lucide="message-square" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lastNote) + '</span></p>' +
-                  '<p class="text-[11px] text-slate-400 mt-1">' + escapeHtml(formatTimeAgo(lead.updatedAt)) + '</p>' +
+            return '<div class="relative overflow-hidden rounded-2xl">' +
+              '<div class="absolute inset-0 bg-amber-500 text-white flex items-center justify-end px-5 gap-2 text-xs font-bold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
+              '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card swipe-lead-card relative bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer flex items-center justify-between gap-3">' +
+                '<div class="flex items-start gap-3 min-w-0 flex-1">' +
+                  '<div class="w-11 h-11 rounded-full flex items-center justify-center font-bold text-base shrink-0 mt-0.5 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
+                  '<div class="min-w-0 flex-1">' +
+                    '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-sm sm:text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span></div>' +
+                    (lead.address
+                      ? '<p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lead.address) + '</span></p>'
+                      : '<p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="phone" class="w-3 h-3 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lead.phone) + '</span></p>') +
+                    '<p class="text-xs text-slate-700 flex items-center gap-1 mt-1 truncate"><i data-lucide="message-square" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lastNote) + '</span></p>' +
+                    '<p class="text-[11px] text-slate-400 mt-1">' + escapeHtml(formatTimeAgo(lead.updatedAt)) + '</p>' +
+                  '</div>' +
                 '</div>' +
-              '</div>' +
-              '<div class="flex items-center gap-1.5 shrink-0" data-stop-prop="true">' +
-                '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Address Form on WhatsApp" class="w-9 h-9 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition"><i data-lucide="map-pin" class="w-4 h-4"></i></a>' +
-                '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-9 h-9 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
-                '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Welcome Msg on WhatsApp" class="w-9 h-9 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
+                '<div class="flex items-center gap-1.5 shrink-0" data-stop-prop="true">' +
+                  '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Address Form on WhatsApp" class="w-9 h-9 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition"><i data-lucide="map-pin" class="w-4 h-4"></i></a>' +
+                  '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-9 h-9 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
+                  '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Welcome Msg on WhatsApp" class="w-9 h-9 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
+                '</div>' +
               '</div>' +
             '</div>';
           }).join('');
 
-      return setupBanner + '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">' + filterPills + '</div><div class="space-y-2.5">' + cardsHtml + '</div>';
+      const depSectionHtml = filteredDep.length > 0
+        ? '<div class="pt-2">' +
+            '<button id="btn-toggle-deprioritized" type="button" class="w-full bg-slate-200/75 hover:bg-slate-200 text-slate-700 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-bold transition">' +
+              '<span class="flex items-center gap-2"><i data-lucide="archive" class="w-4 h-4 text-slate-500"></i> Deprioritized Leads (' + filteredDep.length + ')</span>' +
+              '<i data-lucide="' + (state.showDeprioritized ? 'chevron-up' : 'chevron-down') + '" class="w-4 h-4"></i>' +
+            '</button>' +
+            (state.showDeprioritized
+              ? '<div class="space-y-2 mt-2">' + filteredDep.map((lead) => {
+                  const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'Deprioritized';
+                  return '<div data-open-lead="' + lead.id + '" class="lead-card bg-slate-50 rounded-2xl border border-slate-200 p-3 flex items-center justify-between gap-2.5 cursor-pointer opacity-85 hover:opacity-100 transition">' +
+                    '<div class="min-w-0 flex-1">' +
+                      '<div class="flex items-center gap-2"><h3 class="text-sm font-bold text-slate-700 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600">' + escapeHtml(lead.status) + '</span></div>' +
+                      '<p class="text-xs text-slate-500 truncate mt-0.5">' + escapeHtml(lastNote) + '</p>' +
+                    '</div>' +
+                    '<button type="button" data-restore-lead="' + lead.id + '" data-stop-prop="true" class="restore-lead-btn px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-emerald-50 hover:border-emerald-300 text-emerald-800 text-xs font-bold shrink-0">Restore</button>' +
+                  '</div>';
+                }).join('') + '</div>'
+              : '') +
+          '</div>'
+        : '';
+
+      return setupBanner +
+        '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">' + filterPills + '</div>' +
+        '<p class="text-[11px] text-slate-400 px-1">Tip: Swipe left on any lead to deprioritize it.</p>' +
+        '<div class="space-y-2.5">' + cardsHtml + '</div>' +
+        depSectionHtml;
     }
 
     function renderOrdersView() {
@@ -1588,7 +1632,7 @@
         : '<i data-lucide="package" class="w-5 h-5 text-emerald-100"></i>';
 
       const pendingDeliveries = state.orders.filter(isTodayOrDueOrder).length;
-      document.getElementById('count-leads-tab').textContent = state.leads.length;
+      document.getElementById('count-leads-tab').textContent = state.leads.filter((l) => !l.deprioritized).length;
       document.getElementById('count-orders-tab').textContent = state.orders.length;
       document.getElementById('count-deliveries-tab').textContent = pendingDeliveries;
 
@@ -1635,7 +1679,66 @@
     function bindDynamicEvents() {
       const main = document.getElementById('main-content');
       main.querySelectorAll('.lead-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.leadFilter = btn.getAttribute('data-lead-filter'); render(); }));
-      main.querySelectorAll('.lead-card').forEach((card) => card.addEventListener('click', (e) => { if (!e.target.closest('[data-stop-prop="true"]')) openLeadDetailsModal(card.getAttribute('data-open-lead')); }));
+      main.querySelectorAll('.lead-card').forEach((card) => card.addEventListener('click', (e) => {
+        if (card.dataset.swiped === '1') { card.dataset.swiped = '0'; return; }
+        if (!e.target.closest('[data-stop-prop="true"]')) openLeadDetailsModal(card.getAttribute('data-open-lead'));
+      }));
+
+      // Touch swipe-left to deprioritize lead
+      main.querySelectorAll('.swipe-lead-card').forEach((card) => {
+        let startX = 0, startY = 0, currentDx = 0, dragging = false;
+        card.addEventListener('touchstart', (e) => {
+          if (!e.touches || e.touches.length !== 1) return;
+          startX = e.touches[0].clientX;
+          startY = e.touches[0].clientY;
+          currentDx = 0;
+          dragging = false;
+          card.style.transition = 'none';
+        }, { passive: true });
+        card.addEventListener('touchmove', (e) => {
+          if (!e.touches || e.touches.length !== 1) return;
+          const dx = e.touches[0].clientX - startX;
+          const dy = e.touches[0].clientY - startY;
+          if (!dragging && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.2 && dx < 0) {
+            dragging = true;
+          }
+          if (dragging) {
+            currentDx = Math.max(-130, Math.min(0, dx));
+            card.style.transform = 'translateX(' + currentDx + 'px)';
+          }
+        }, { passive: true });
+        card.addEventListener('touchend', async () => {
+          card.style.transition = 'transform 0.18s ease-out';
+          if (dragging && currentDx < -80) {
+            card.dataset.swiped = '1';
+            card.style.transform = 'translateX(-100%)';
+            const id = card.getAttribute('data-swipe-lead');
+            const lead = state.leads.find((l) => l.id === id);
+            await updateDoc(doc(db, 'leads', id), { deprioritized: true, updatedAt: Date.now() });
+            showToast('Deprioritized ' + (lead ? getLeadDisplayName(lead) : 'lead'));
+          } else {
+            card.style.transform = 'translateX(0px)';
+          }
+          dragging = false;
+        });
+      });
+
+      const toggleDepBtn = main.querySelector('#btn-toggle-deprioritized');
+      if (toggleDepBtn) {
+        toggleDepBtn.addEventListener('click', () => {
+          state.showDeprioritized = !state.showDeprioritized;
+          render();
+        });
+      }
+
+      main.querySelectorAll('.restore-lead-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-restore-lead');
+          const lead = state.leads.find((l) => l.id === id);
+          await updateDoc(doc(db, 'leads', id), { deprioritized: false, updatedAt: Date.now() });
+          showToast('Restored ' + (lead ? getLeadDisplayName(lead) : 'lead'));
+        });
+      });
       main.querySelectorAll('.order-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.orderFilter = btn.getAttribute('data-order-filter'); render(); }));
       main.querySelectorAll('.delivery-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.deliveryFilter = btn.getAttribute('data-delivery-filter'); render(); }));
       main.querySelectorAll('.del-view-btn').forEach((btn) => btn.addEventListener('click', () => {
