@@ -286,7 +286,10 @@
         delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}'
       },
       leads: [],
-      orders: []
+      orders: [],
+      teamUsers: [],
+      deliveryPasses: [],
+      activePassToken: null
     };
 
     let unsubscribers = [];
@@ -303,6 +306,20 @@
 
     function uid(prefix) {
       return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    }
+
+    function generateSecureToken() {
+      const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
+      const arr = new Uint8Array(24);
+      if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(arr);
+      else for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+      let out = 'dp_';
+      for (let i = 0; i < arr.length; i++) out += chars[arr[i] % chars.length];
+      return out;
+    }
+
+    function getDriverPassLink(token) {
+      return window.location.origin + window.location.pathname + '?pass=' + encodeURIComponent(token);
     }
 
     function formatTimeAgo(ts) {
@@ -696,6 +713,41 @@
       );
 
       if (!state.lockedFather) {
+        unsubscribers.push(
+          onSnapshot(collection(db, 'delivery_passes'), (snap) => {
+            state.deliveryPasses = snap.docs
+              .map((d) => ({ id: d.id, ...d.data() }))
+              .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            // Sync any payment/delivery updates marked by a temp driver back to main orders
+            state.deliveryPasses.forEach((p) => {
+              if (!Array.isArray(p.orders)) return;
+              p.orders.forEach((po) => {
+                const live = state.orders.find((o) => o.id === po.id);
+                if (!live) return;
+                const updates = {};
+                if (po.paymentStatus && po.paymentStatus !== live.paymentStatus) updates.paymentStatus = po.paymentStatus;
+                if (po.deliveryStatus && po.deliveryStatus !== live.deliveryStatus) {
+                  updates.deliveryStatus = po.deliveryStatus;
+                  updates.deliveredAt = po.deliveredAt || (po.deliveryStatus === 'Delivered' ? Date.now() : null);
+                }
+                if (Object.keys(updates).length > 0) {
+                  updateDoc(doc(db, 'orders', live.id), updates).catch(() => {});
+                }
+              });
+            });
+            render();
+          })
+        );
+
+        unsubscribers.push(
+          onSnapshot(collection(db, 'authorized_users'), (snap) => {
+            state.teamUsers = snap.docs
+              .map((d) => ({ id: d.id, ...d.data() }))
+              .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
+            render();
+          })
+        );
+
         unsubscribers.push(
           onSnapshot(query(collection(db, 'leads'), orderBy('updatedAt', 'desc')), (snap) => {
             state.leads = snap.docs.map((d) => ({ id: d.id, interactions: [], ...d.data() }));
@@ -1652,6 +1704,78 @@
         '</div>'
       ) : '';
 
+      const teamCard = !state.lockedFather ? (
+        '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">' +
+          '<div class="flex items-center gap-2"><i data-lucide="user-plus" class="w-4 h-4 text-[#14532d]"></i><h2 class="text-sm font-bold text-slate-900">Team &amp; Temporary Access</h2></div>' +
+          '<p class="text-xs text-slate-500">Grant permanent or temporary Google login access to a delivery person or family member. Revoke anytime.</p>' +
+          '<form id="team-access-form" class="space-y-2.5">' +
+            '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
+              '<input id="team-email" type="email" required placeholder="Gmail address (e.g. driver@gmail.com)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />' +
+              '<input id="team-name" type="text" placeholder="Name / Label (optional)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />' +
+            '</div>' +
+            '<div class="grid grid-cols-2 gap-2">' +
+              '<select id="team-role" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' +
+                '<option value="delivery">Delivery View Only</option>' +
+                '<option value="owner">Full Owner View</option>' +
+              '</select>' +
+              '<select id="team-duration" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold">' +
+                '<option value="permanent">Permanent</option>' +
+                '<option value="24h">Temporary — 24 Hours</option>' +
+                '<option value="3d">Temporary — 3 Days</option>' +
+                '<option value="7d">Temporary — 7 Days</option>' +
+              '</select>' +
+            '</div>' +
+            '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Grant Access</button>' +
+          '</form>' +
+          '<div class="space-y-2 pt-1">' +
+            '<div class="text-[11px] text-slate-500 bg-slate-50 rounded-xl p-2.5 border border-slate-100 flex items-center justify-between"><span><strong>milinbhade1214@gmail.com</strong> · Primary Owner</span><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">Permanent</span></div>' +
+            '<div class="text-[11px] text-slate-500 bg-slate-50 rounded-xl p-2.5 border border-slate-100 flex items-center justify-between"><span><strong>narayanbhade68@gmail.com</strong> · Delivery</span><span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 font-bold">Permanent</span></div>' +
+            state.teamUsers.map((u) => {
+              const now = Date.now();
+              const expired = u.expiresAt && now >= u.expiresAt;
+              const expLabel = !u.expiresAt
+                ? 'Permanent'
+                : (expired ? 'Expired' : 'Until ' + new Date(u.expiresAt).toLocaleDateString([], { day: 'numeric', month: 'short' }));
+              return '<div class="text-xs bg-white rounded-xl p-2.5 border border-slate-200 flex items-center justify-between gap-2">' +
+                '<div class="min-w-0">' +
+                  '<p class="font-bold text-slate-800 truncate">' + escapeHtml(u.name || u.email) + '</p>' +
+                  '<p class="text-[11px] text-slate-500 truncate">' + escapeHtml(u.email) + ' · <span class="font-semibold">' + (u.role === 'owner' ? 'Owner View' : 'Delivery View') + '</span> · <span class="' + (expired ? 'text-rose-600 font-bold' : 'text-emerald-700 font-semibold') + '">' + escapeHtml(expLabel) + '</span></p>' +
+                '</div>' +
+                '<button type="button" data-revoke-user="' + escapeHtml(u.id) + '" class="revoke-user-btn px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold shrink-0">Revoke</button>' +
+              '</div>';
+            }).join('') +
+          '</div>' +
+
+          '<div class="pt-3 border-t border-slate-100 space-y-2.5">' +
+            '<div class="flex items-center gap-2"><i data-lucide="link" class="w-4 h-4 text-blue-600"></i><h3 class="text-xs font-bold text-slate-900">1-Tap Temporary Delivery Link (No Login Needed)</h3></div>' +
+            '<p class="text-[11px] text-slate-500">Create a private link with today\'s deliveries to send a driver on WhatsApp—no Gmail or OTP needed.</p>' +
+            '<form id="driver-pass-form" class="grid grid-cols-12 gap-2">' +
+              '<input id="pass-label" type="text" placeholder="Driver name (optional)" class="col-span-5 px-2.5 py-2 rounded-xl border border-slate-200 text-xs" />' +
+              '<select id="pass-duration" class="col-span-3 px-2 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold"><option value="24h">24 Hrs</option><option value="3d">3 Days</option></select>' +
+              '<button type="submit" class="col-span-4 py-2 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm">Create Link</button>' +
+            '</form>' +
+            (state.deliveryPasses.length > 0
+              ? '<div class="space-y-2">' + state.deliveryPasses.map((p) => {
+                  const expired = p.expiresAt && Date.now() >= p.expiresAt;
+                  const link = getDriverPassLink(p.id);
+                  const waHref = 'https://wa.me/?text=' + encodeURIComponent('🚚 Today\'s Delivery List' + (p.label ? ' (' + p.label + ')' : '') + ':\n' + link);
+                  return '<div class="text-xs bg-blue-50/60 rounded-xl p-2.5 border border-blue-200 flex items-center justify-between gap-2">' +
+                    '<div class="min-w-0">' +
+                      '<p class="font-bold text-slate-800 truncate">' + escapeHtml(p.label || 'Delivery Link') + ' (' + (Array.isArray(p.orders) ? p.orders.length : 0) + ' stops)</p>' +
+                      '<p class="text-[11px] ' + (expired ? 'text-rose-600 font-bold' : 'text-blue-700 font-semibold') + '">' + (expired ? 'Expired' : 'Active until ' + new Date(p.expiresAt).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })) + '</p>' +
+                    '</div>' +
+                    '<div class="flex items-center gap-1 shrink-0">' +
+                      '<button type="button" data-copy-pass="' + escapeHtml(link) + '" class="copy-pass-btn px-2 py-1 rounded-lg bg-white border border-blue-200 text-blue-700 text-[11px] font-bold">Copy</button>' +
+                      '<a href="' + escapeHtml(waHref) + '" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">WhatsApp</a>' +
+                      '<button type="button" data-revoke-pass="' + escapeHtml(p.id) + '" class="revoke-pass-btn px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold">Revoke</button>' +
+                    '</div>' +
+                  '</div>';
+                }).join('') + '</div>'
+              : '') +
+          '</div>' +
+        '</div>'
+      ) : '';
+
       const templatesCard = !state.lockedFather ? (
         '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">' +
           '<div class="flex items-center justify-between gap-2">' +
@@ -1688,7 +1812,7 @@
           '<button id="btn-sign-out" type="button" class="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold shrink-0">Sign Out</button>' +
         '</div>';
 
-      return '<div class="space-y-3">' + brandingCard + templatesCard + backupCard + accountCard + '</div>';
+      return '<div class="space-y-3">' + brandingCard + teamCard + templatesCard + backupCard + accountCard + '</div>';
     }
 
     function render() {
@@ -1997,7 +2121,13 @@
           const ord = state.orders.find((o) => o.id === btn.getAttribute('data-toggle-payment'));
           if (!ord) return;
           const next = ord.paymentStatus === 'Paid' ? 'Collect' : 'Paid';
-          await updateDoc(doc(db, 'orders', ord.id), { paymentStatus: next });
+          if (state.activePassToken) {
+            ord.paymentStatus = next;
+            await updateDoc(doc(db, 'delivery_passes', state.activePassToken), { orders: state.orders, updatedAt: Date.now() });
+            render();
+          } else {
+            await updateDoc(doc(db, 'orders', ord.id), { paymentStatus: next });
+          }
           showToast(ord.customerName + ': marked ' + next);
         });
       });
@@ -2007,7 +2137,15 @@
           const ord = state.orders.find((o) => o.id === btn.getAttribute('data-toggle-delivery'));
           if (!ord) return;
           const next = ord.deliveryStatus === 'Delivered' ? 'Pending' : 'Delivered';
-          await updateDoc(doc(db, 'orders', ord.id), { deliveryStatus: next, deliveredAt: next === 'Delivered' ? Date.now() : null });
+          const deliveredAt = next === 'Delivered' ? Date.now() : null;
+          if (state.activePassToken) {
+            ord.deliveryStatus = next;
+            ord.deliveredAt = deliveredAt;
+            await updateDoc(doc(db, 'delivery_passes', state.activePassToken), { orders: state.orders, updatedAt: Date.now() });
+            render();
+          } else {
+            await updateDoc(doc(db, 'orders', ord.id), { deliveryStatus: next, deliveredAt });
+          }
           showToast(next === 'Delivered' ? 'Marked delivered: ' + ord.customerName : 'Moved back to pending');
         });
       });
@@ -2057,6 +2195,78 @@
           showToast('Logo removed');
         });
       }
+
+      const teamForm = main.querySelector('#team-access-form');
+      if (teamForm) {
+        teamForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const email = main.querySelector('#team-email').value.trim().toLowerCase();
+          const name = main.querySelector('#team-name').value.trim();
+          const role = main.querySelector('#team-role').value;
+          const dur = main.querySelector('#team-duration').value;
+          if (!email) return;
+          const hr = 60 * 60 * 1000;
+          let expiresAt = null;
+          if (dur === '24h') expiresAt = Date.now() + 24 * hr;
+          else if (dur === '3d') expiresAt = Date.now() + 3 * 24 * hr;
+          else if (dur === '7d') expiresAt = Date.now() + 7 * 24 * hr;
+          await setDoc(doc(db, 'authorized_users', email), {
+            email,
+            name,
+            role,
+            expiresAt,
+            addedAt: Date.now()
+          });
+          showToast('Access granted to ' + email);
+        });
+      }
+
+      main.querySelectorAll('.revoke-user-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const emailId = btn.getAttribute('data-revoke-user');
+          await deleteDoc(doc(db, 'authorized_users', emailId));
+          showToast('Revoked access for ' + emailId);
+        });
+      });
+
+      const passForm = main.querySelector('#driver-pass-form');
+      if (passForm) {
+        passForm.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const label = main.querySelector('#pass-label').value.trim();
+          const dur = main.querySelector('#pass-duration').value;
+          const hr = 60 * 60 * 1000;
+          const expiresAt = Date.now() + (dur === '3d' ? 72 * hr : 24 * hr);
+          const token = generateSecureToken();
+          const activeDeliveries = state.orders.filter((o) => isInDeliveriesTab(o) && o.deliveryStatus === 'Pending');
+          await setDoc(doc(db, 'delivery_passes', token), {
+            label,
+            expiresAt,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+            orders: activeDeliveries
+          });
+          const link = getDriverPassLink(token);
+          try { await navigator.clipboard.writeText(link); showToast('Delivery link created & copied!'); }
+          catch (err) { showToast('Delivery link created!'); }
+        });
+      }
+
+      main.querySelectorAll('.copy-pass-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const link = btn.getAttribute('data-copy-pass');
+          try { await navigator.clipboard.writeText(link); showToast('Link copied'); }
+          catch (err) { showToast('Copy failed — use WhatsApp button'); }
+        });
+      });
+
+      main.querySelectorAll('.revoke-pass-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const token = btn.getAttribute('data-revoke-pass');
+          await deleteDoc(doc(db, 'delivery_passes', token));
+          showToast('Delivery link revoked');
+        });
+      });
 
       const templatesForm = main.querySelector('#templates-form');
       if (templatesForm) {
@@ -2157,8 +2367,40 @@
     const urlParams = new URLSearchParams(window.location.search);
     const customerLeadId = urlParams.get('address');
     const customerNameParam = urlParams.get('name') || '';
+    const driverPassToken = urlParams.get('pass');
 
-    if (customerLeadId && db) {
+    if (driverPassToken && db) {
+      state.activePassToken = driverPassToken;
+      state.lockedFather = true;
+      state.role = 'father';
+      state.activeTab = 'deliveries';
+      state.user = { email: 'temp-driver' };
+      document.getElementById('auth-screen').classList.add('hidden');
+      const appEl = document.getElementById('app');
+      appEl.classList.remove('hidden');
+      appEl.classList.add('flex');
+
+      getDoc(doc(db, 'settings', 'company')).then((snap) => {
+        if (snap.exists()) {
+          const d = snap.data();
+          state.settings = { companyName: d.companyName || '', logoDataUrl: d.logoDataUrl || '' };
+          render();
+        }
+      }).catch(() => {});
+
+      getDoc(doc(db, 'delivery_passes', driverPassToken)).then((snap) => {
+        if (!snap.exists()) {
+          document.getElementById('main-content').innerHTML = '<div class="bg-white rounded-2xl border border-rose-200 p-8 text-center space-y-2"><p class="text-base font-bold text-rose-700">Delivery link expired or revoked</p><p class="text-xs text-slate-500">Ask the owner for a fresh delivery link.</p></div>';
+          return;
+        }
+        const p = snap.data();
+        state.orders = Array.isArray(p.orders) ? p.orders : [];
+        render();
+        document.getElementById('btn-header-signout').classList.add('hidden');
+      }).catch(() => {
+        document.getElementById('main-content').innerHTML = '<div class="bg-white rounded-2xl border border-rose-200 p-8 text-center space-y-2"><p class="text-base font-bold text-rose-700">Delivery link expired or revoked</p><p class="text-xs text-slate-500">Ask the owner for a fresh delivery link.</p></div>';
+      });
+    } else if (customerLeadId && db) {
       document.getElementById('customer-form-screen').classList.remove('hidden');
       if (customerNameParam) {
         document.getElementById('cust-greeting-name').textContent = customerNameParam.trim();
@@ -2255,15 +2497,36 @@
       onAuthStateChanged(auth, async (user) => {
         if (user) {
           const email = (user.email || '').toLowerCase();
-          if (Array.isArray(ALLOWED_EMAILS) && ALLOWED_EMAILS.length > 0 && !ALLOWED_EMAILS.includes(email)) {
+          let resolvedRole = null;
+          if (email === 'milinbhade1214@gmail.com') {
+            resolvedRole = 'owner';
+          } else if (FATHER_EMAIL && email === FATHER_EMAIL.toLowerCase()) {
+            resolvedRole = 'delivery';
+          } else {
+            try {
+              const accessSnap = await getDoc(doc(db, 'authorized_users', email));
+              if (accessSnap.exists()) {
+                const a = accessSnap.data();
+                const notExpired = !a.expiresAt || Date.now() < a.expiresAt;
+                if (notExpired) {
+                  resolvedRole = a.role === 'owner' ? 'owner' : 'delivery';
+                }
+              }
+            } catch (e) {
+              // Unauthorized or expired
+            }
+          }
+
+          if (!resolvedRole) {
             await signOut(auth);
             const errEl = document.getElementById('login-error');
-            errEl.textContent = 'Access denied for ' + email + '. Please sign in with an authorized account.';
+            errEl.textContent = 'Access denied or expired for ' + email + '. Ask the owner to grant access in Settings.';
             errEl.classList.remove('hidden');
             return;
           }
+
           state.user = user;
-          state.lockedFather = !!(FATHER_EMAIL && email === FATHER_EMAIL.toLowerCase());
+          state.lockedFather = resolvedRole !== 'owner';
           state.role = state.lockedFather ? 'father' : 'owner';
           state.activeTab = state.lockedFather ? 'deliveries' : 'leads';
           document.getElementById('auth-screen').classList.add('hidden');
