@@ -16,10 +16,13 @@
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
     body {
       font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background-color: #f3f5f4;
-      color: #111827;
+      background-color: #f6f7f6;
+      color: #0f172a;
       -webkit-tap-highlight-color: transparent;
     }
+    details > summary { list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+    details[open] .acc-chevron { transform: rotate(180deg); }
     .no-scrollbar::-webkit-scrollbar { display: none; }
     .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
     .modal-backdrop { animation: fadeIn 0.16s ease-out; }
@@ -131,7 +134,7 @@
   </div>
 
   <!-- Main App Shell -->
-  <div id="app" class="hidden w-full max-w-2xl mx-auto min-h-screen flex-col bg-[#f3f5f4] shadow-sm relative">
+  <div id="app" class="hidden w-full max-w-2xl mx-auto min-h-screen flex-col bg-[#f6f7f6] relative">
     <header class="bg-[#144d29] text-white sticky top-0 z-30 shadow-md">
       <div class="px-4 pt-3.5 pb-3 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -1641,23 +1644,27 @@
             const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
             return '<div class="relative overflow-hidden rounded-2xl">' +
               '<div class="absolute inset-0 bg-amber-500 text-white flex items-center justify-end px-5 gap-2 text-xs font-bold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
-              '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card swipe-lead-card relative bg-white rounded-2xl border border-slate-200/80 p-3.5 pt-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer flex items-center justify-between gap-3">' +
-                '<button type="button" data-toggle-welcome="' + lead.id + '" data-stop-prop="true" title="' + (lead.welcomeSent ? 'Welcome msg sent (tap to mark not sent)' : 'Welcome msg not sent (tap to mark sent)') + '" class="toggle-welcome-btn absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center transition ' + (lead.welcomeSent ? 'bg-emerald-100 text-emerald-600 hover:bg-emerald-200' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '"><i data-lucide="check-circle-2" class="w-4 h-4"></i></button>' +
-                '<div class="flex items-start gap-3 min-w-0 flex-1">' +
-                  '<div class="w-11 h-11 rounded-full flex items-center justify-center font-bold text-base shrink-0 mt-0.5 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
-                  '<div class="min-w-0 flex-1">' +
-                    '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-sm sm:text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span></div>' +
-                    (lead.address
-                      ? '<p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lead.address) + '</span></p>'
-                      : '<p class="text-xs text-slate-500 flex items-center gap-1 mt-0.5 truncate"><i data-lucide="phone" class="w-3 h-3 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lead.phone) + '</span></p>') +
-                    '<p class="text-xs text-slate-700 flex items-center gap-1 mt-1 truncate"><i data-lucide="message-square" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(lastNote) + '</span></p>' +
-                    '<p class="text-[11px] text-slate-400 mt-1">' + escapeHtml(formatTimeAgo(lead.updatedAt)) + '</p>' +
+              '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card swipe-lead-card relative bg-white rounded-2xl border border-slate-200/70 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer space-y-2.5">' +
+                '<div class="flex items-start justify-between gap-2.5">' +
+                  '<div class="flex items-start gap-3 min-w-0 flex-1">' +
+                    '<div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
+                    '<div class="min-w-0 flex-1">' +
+                      '<div class="flex items-center gap-2"><h3 class="text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span></div>' +
+                      '<p class="text-xs text-slate-500 mt-0.5 truncate">' + escapeHtml(lead.address || lead.phone) + '</p>' +
+                    '</div>' +
                   '</div>' +
+                  '<button type="button" data-toggle-welcome="' + lead.id + '" data-stop-prop="true" title="' + (lead.welcomeSent ? 'Welcome msg sent (tap to undo)' : 'Mark welcome msg sent') + '" class="toggle-welcome-btn w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition ' + (lead.welcomeSent ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '"><i data-lucide="check-circle-2" class="w-4 h-4"></i></button>' +
                 '</div>' +
-                '<div class="flex items-center gap-1.5 shrink-0" data-stop-prop="true">' +
-                  '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Address Form on WhatsApp" class="w-9 h-9 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition"><i data-lucide="map-pin" class="w-4 h-4"></i></a>' +
-                  '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-9 h-9 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
-                  '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" data-mark-welcome="' + lead.id + '" title="Send Welcome Msg on WhatsApp" class="mark-welcome-link w-9 h-9 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
+                '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
+                  '<div class="min-w-0 flex-1">' +
+                    '<p class="text-xs text-slate-600 truncate">' + escapeHtml(lastNote) + '</p>' +
+                    '<p class="text-[10px] text-slate-400 mt-0.5">' + escapeHtml(formatTimeAgo(lead.updatedAt)) + '</p>' +
+                  '</div>' +
+                  '<div class="flex items-center gap-1.5 shrink-0" data-stop-prop="true">' +
+                    '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Address Form" class="w-8 h-8 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition"><i data-lucide="map-pin" class="w-4 h-4"></i></a>' +
+                    '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-8 h-8 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
+                    '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" data-mark-welcome="' + lead.id + '" title="Send Welcome Msg" class="mark-welcome-link w-8 h-8 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
+                  '</div>' +
                 '</div>' +
               '</div>' +
             '</div>';
@@ -1705,8 +1712,7 @@
         : '';
 
       return setupBanner +
-        '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">' + filterPills + '</div>' +
-        '<p class="text-[11px] text-slate-400 px-1">Tip: Swipe left on any lead to deprioritize it. Ordered leads move automatically to Orders.</p>' +
+        '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' + filterPills + '</div>' +
         '<div class="space-y-2.5">' + cardsHtml + '</div>' +
         orderedSectionHtml +
         depSectionHtml;
@@ -1744,34 +1750,36 @@
       const dateLabel = state.orderDateFilter === 'All' ? 'All Dates' : formatDeliveryDateLabel(state.orderDateFilter);
       const farmWaUrl = buildFarmSummaryWhatsAppUrl(dateScopedOrders, dateLabel);
 
-      const farmWidgetHtml =
-        '<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2.5">' +
-          '<div class="grid grid-cols-3 gap-2 text-center">' +
-            '<div class="bg-orange-50/70 rounded-xl py-2 px-1"><p class="text-[11px] font-medium text-orange-800">Total Oranges</p><p class="text-base font-extrabold text-orange-950">' + totalOrangeKg + ' kg</p></div>' +
-            '<div class="bg-lime-50/80 rounded-xl py-2 px-1"><p class="text-[11px] font-medium text-lime-800">Total Mosambi</p><p class="text-base font-extrabold text-lime-950">' + totalMosambiKg + ' kg</p></div>' +
-            '<div class="bg-emerald-50/80 rounded-xl py-2 px-1"><p class="text-[11px] font-medium text-emerald-800">Pending Orders</p><p class="text-base font-extrabold text-emerald-950">' + dateScopedOrders.length + '</p></div>' +
-          '</div>' +
-          (otherKeys.length > 0
-            ? '<div class="flex flex-wrap gap-1.5 text-[11px]">' + otherKeys.map((k) => '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">📦 ' + escapeHtml(k) + ': ' + otherItemsMap[k] + ' kg</span>').join('') + '</div>'
-            : '') +
-          '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">' +
-            '<span class="text-[11px] text-slate-500 truncate">' + (state.deliveryInfo.farmPhone ? ('🌾 Farm: ' + escapeHtml(state.deliveryInfo.farmPhone)) : '🌾 Set Farm WhatsApp in Settings') + '</span>' +
-            (dateScopedOrders.length > 0
-              ? '<a href="' + escapeHtml(farmWaUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shrink-0"><i data-lucide="send" class="w-3.5 h-3.5"></i> Send to Farm</a>'
-              : '<span class="text-[11px] text-slate-400 font-semibold">No orders to send</span>') +
-          '</div>' +
-        '</div>';
-
-      const datePillsHtml = uniqueDates.length > 0
-        ? '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">' +
-            '<button type="button" data-order-date="All" class="order-date-btn shrink-0 px-3 py-1 rounded-full text-[11px] font-bold transition ' + (state.orderDateFilter === 'All' ? 'bg-sky-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200') + '">All Dates (' + stageOrders.length + ')</button>' +
+      const datePillsInline = uniqueDates.length > 1
+        ? '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">' +
+            '<button type="button" data-order-date="All" class="order-date-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ' + (state.orderDateFilter === 'All' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600') + '">All Dates</button>' +
             uniqueDates.map((dk) => {
               const cnt = stageOrders.filter((o) => (o.deliveryDate || getLocalDateStr(0)) === dk).length;
               const active = state.orderDateFilter === dk;
-              return '<button type="button" data-order-date="' + dk + '" class="order-date-btn shrink-0 px-3 py-1 rounded-full text-[11px] font-bold transition ' + (active ? 'bg-sky-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200') + '">📅 ' + escapeHtml(formatDeliveryDateLabel(dk)) + ' (' + cnt + ')</button>';
+              return '<button type="button" data-order-date="' + dk + '" class="order-date-btn shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ' + (active ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600') + '">' + escapeHtml(formatDeliveryDateLabel(dk)) + ' (' + cnt + ')</button>';
             }).join('') +
           '</div>'
         : '';
+
+      const farmWidgetHtml =
+        '<div class="bg-white rounded-2xl border border-slate-200/70 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-2.5">' +
+          '<div class="grid grid-cols-3 divide-x divide-slate-100 text-center">' +
+            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">Oranges</p><p class="text-base font-extrabold text-orange-700">' + totalOrangeKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">Mosambi</p><p class="text-base font-extrabold text-lime-700">' + totalMosambiKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">Orders</p><p class="text-base font-extrabold text-slate-900">' + dateScopedOrders.length + '</p></div>' +
+          '</div>' +
+          (otherKeys.length > 0
+            ? '<div class="flex flex-wrap gap-1.5 text-[11px] justify-center">' + otherKeys.map((k) => '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">' + escapeHtml(k) + ': ' + otherItemsMap[k] + ' kg</span>').join('') + '</div>'
+            : '') +
+          datePillsInline +
+          (dateScopedOrders.length > 0
+            ? '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
+                '<span class="text-[11px] text-slate-500 truncate">' + (state.deliveryInfo.farmPhone ? ('Farm: ' + escapeHtml(state.deliveryInfo.farmPhone)) : 'Farm summary ready') + '</span>' +
+                '<a href="' + escapeHtml(farmWaUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold flex items-center gap-1.5 shrink-0"><i data-lucide="send" class="w-3.5 h-3.5"></i> Send to Farm</a>' +
+              '</div>'
+            : '') +
+        '</div>';
+      const datePillsHtml = '';
 
       const collectCount = dateScopedOrders.filter((o) => o.paymentStatus === 'Collect').length;
       const paidCount = dateScopedOrders.filter((o) => o.paymentStatus === 'Paid').length;
@@ -1851,22 +1859,19 @@
       const pendingCollectAmt = summarySource.filter((o) => o.paymentStatus === 'Collect').reduce((s, o) => s + getOrderTotal(o), 0);
 
       const summaryHtml =
-        '<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 grid grid-cols-3 gap-2 text-center shadow-[0_1px_3px_rgba(0,0,0,0.03)]">' +
-          '<div class="bg-orange-50/70 rounded-xl py-2 px-1"><p class="text-[11px] font-medium text-orange-800">Oranges Left</p><p class="text-base font-extrabold text-orange-950">' + pendingOrangeKg + ' kg</p></div>' +
-          '<div class="bg-lime-50/80 rounded-xl py-2 px-1"><p class="text-[11px] font-medium text-lime-800">Mosambi Left</p><p class="text-base font-extrabold text-lime-950">' + pendingMosambiKg + ' kg</p></div>' +
-          '<div class="' + (pendingCollectAmt > 0 ? 'bg-rose-50 border border-rose-200/80' : 'bg-emerald-50/80') + ' rounded-xl py-2 px-1"><p class="text-[11px] font-semibold ' + (pendingCollectAmt > 0 ? 'text-rose-700' : 'text-emerald-800') + '">To Collect</p><p class="text-base font-extrabold ' + (pendingCollectAmt > 0 ? 'text-rose-900' : 'text-emerald-950') + '">₹' + pendingCollectAmt + '</p></div>' +
-        '</div>';
-
-      const driverBarHtml =
-        '<div class="bg-white rounded-2xl border border-slate-200/80 px-3.5 py-2.5 flex items-center justify-between gap-2">' +
-          '<div class="min-w-0 text-xs">' +
-            '<span class="font-bold text-slate-800">🚚 ' + escapeHtml(state.deliveryInfo.driverName) + '</span>' +
-            '<span class="text-slate-500"> · ' + escapeHtml(state.deliveryInfo.driverPhones) + (state.deliveryInfo.vehicleNumber ? ' · ' + escapeHtml(state.deliveryInfo.vehicleNumber) : '') + '</span>' +
+        '<div class="bg-white rounded-2xl border border-slate-200/70 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-2.5">' +
+          '<div class="grid grid-cols-3 divide-x divide-slate-100 text-center">' +
+            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">Oranges Left</p><p class="text-base font-extrabold text-orange-700">' + pendingOrangeKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">Mosambi Left</p><p class="text-base font-extrabold text-lime-700">' + pendingMosambiKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">To Collect</p><p class="text-base font-extrabold ' + (pendingCollectAmt > 0 ? 'text-rose-600' : 'text-emerald-700') + '">₹' + pendingCollectAmt + '</p></div>' +
           '</div>' +
-          '<button id="btn-edit-driver-info" type="button" class="text-[11px] font-bold text-[#14532d] bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg shrink-0">Edit</button>' +
+          '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
+            '<span class="text-[11px] text-slate-500 truncate"><strong class="text-slate-700">' + escapeHtml(state.deliveryInfo.driverName) + '</strong> · ' + escapeHtml(state.deliveryInfo.driverPhones) + (state.deliveryInfo.vehicleNumber ? ' · ' + escapeHtml(state.deliveryInfo.vehicleNumber) : '') + '</span>' +
+            '<button id="btn-edit-driver-info" type="button" class="text-[11px] font-semibold text-emerald-800 hover:underline shrink-0">Edit</button>' +
+          '</div>' +
         '</div>';
 
-      const toggleHtml = driverBarHtml +
+      const toggleHtml =
         '<div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">' +
           '<div class="flex-1 grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-xl min-w-[210px]">' +
             '<button type="button" data-delivery-filter="Today" class="delivery-filter-btn py-2 rounded-lg text-xs font-bold transition ' + (state.deliveryFilter === 'Today' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-700') + '">Today (' + todayOrders.length + ')</button>' +
@@ -2017,22 +2022,24 @@
       const companyName = state.settings.companyName || '';
       const logoUrl = state.settings.logoDataUrl || '';
       const brandingCard = !state.lockedFather ? (
-        '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">' +
-          '<div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2"><i data-lucide="store" class="w-4 h-4 text-[#14532d]"></i><h2 class="text-sm font-bold text-slate-900">Business Setup (One-Time)</h2></div>' + (companyName ? '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Saved</span>' : '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Not set</span>') + '</div>' +
-          '<p class="text-xs text-slate-500">Saved in Firestore so both your phone and your father\'s phone show your company name and logo automatically.</p>' +
+        '<details open class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
+          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="store" class="w-4 h-4 text-[#14532d]"></i><span class="text-sm font-bold text-slate-900">Business &amp; Farm Setup</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
+          '<div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">' +
           '<form id="business-setup-form" class="space-y-3">' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Company Name</label><input id="input-company-name" type="text" value="' + escapeHtml(companyName) + '" placeholder="Your business name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Company Logo</label><div class="flex items-center gap-3"><div class="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">' + (logoUrl ? '<img src="' + escapeHtml(logoUrl) + '" alt="Logo" class="w-full h-full object-cover" />' : '<i data-lucide="image" class="w-5 h-5 text-slate-400"></i>') + '</div><div class="flex-1 flex flex-wrap items-center gap-2"><label class="cursor-pointer px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"><i data-lucide="upload" class="w-3.5 h-3.5"></i> ' + (logoUrl ? 'Change Logo' : 'Upload Logo') + '<input id="input-company-logo" type="file" accept="image/*" class="hidden" /></label>' + (logoUrl ? '<button type="button" id="btn-remove-logo" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Remove</button>' : '') + '</div></div></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Farm Contact WhatsApp Number <span class="font-normal text-slate-400">(for 1-click daily harvest totals)</span></label><input id="input-farm-phone" type="tel" value="' + escapeHtml(state.deliveryInfo.farmPhone || '') + '" placeholder="e.g. 9822104511" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
             '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Save Business &amp; Farm Settings</button>' +
           '</form>' +
-        '</div>'
+          '</div>' +
+        '</details>'
       ) : '';
 
       const teamCard = !state.lockedFather ? (
-        '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">' +
-          '<div class="flex items-center gap-2"><i data-lucide="user-plus" class="w-4 h-4 text-[#14532d]"></i><h2 class="text-sm font-bold text-slate-900">Team &amp; Temporary Access</h2></div>' +
-          '<p class="text-xs text-slate-500">Grant permanent or temporary Google login access to a delivery person or family member. Revoke anytime.</p>' +
+        '<details class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
+          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="user-plus" class="w-4 h-4 text-[#14532d]"></i><span class="text-sm font-bold text-slate-900">Team &amp; Temporary Access</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
+          '<div class="px-4 pb-4 space-y-3.5 border-t border-slate-100 pt-3">' +
+          '<p class="text-xs text-slate-500">Grant permanent or temporary Google login access, or create a 1-tap driver link.</p>' +
           '<form id="team-access-form" class="space-y-2.5">' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
               '<input id="team-email" type="email" required placeholder="Gmail address (e.g. driver@gmail.com)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />' +
@@ -2098,15 +2105,15 @@
                 }).join('') + '</div>'
               : '') +
           '</div>' +
-        '</div>'
+          '</div>' +
+        '</details>'
       ) : '';
 
       const templatesCard = !state.lockedFather ? (
-        '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">' +
-          '<div class="flex items-center justify-between gap-2">' +
-            '<div class="flex items-center gap-2"><i data-lucide="message-square-text" class="w-4 h-4 text-[#14532d]"></i><h2 class="text-sm font-bold text-slate-900">WhatsApp Message Templates</h2></div>' +
-            '<button id="btn-reset-templates" type="button" class="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline">Reset defaults</button>' +
-          '</div>' +
+        '<details class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
+          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="message-square-text" class="w-4 h-4 text-[#14532d]"></i><span class="text-sm font-bold text-slate-900">WhatsApp Message Templates (5)</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
+          '<div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">' +
+          '<div class="flex items-center justify-end"><button id="btn-reset-templates" type="button" class="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline">Reset defaults</button></div>' +
           '<p class="text-xs text-slate-500">Edit wording anytime without touching GitHub. Placeholders auto-fill when sending:</p>' +
           '<div class="flex flex-wrap gap-1 text-[11px] font-mono">' +
             ['{name}', '{company}', '{link}', '{items}', '{date}', '{total}', '{driver}', '{driver_phone}', '{vehicle_line}', '{group_link}'].map((p) => '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-emerald-800 border border-slate-200">' + p + '</span>').join('') +
@@ -2120,7 +2127,8 @@
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">5. After Delivered — Feedback &amp; Group Invite</label><textarea id="tpl-feedback" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.feedback || DEFAULT_TEMPLATES.feedback) + '</textarea></div>' +
             '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Save All Templates</button>' +
           '</form>' +
-        '</div>'
+          '</div>' +
+        '</details>'
       ) : '';
 
       const backupCard = !state.lockedFather ? (
