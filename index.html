@@ -283,7 +283,9 @@
         welcome: '👋 नमस्कार {name} जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
         address: '👋 नमस्कार {name} जी!\n\n{company} ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n{link}\n\n❤️ {company}',
         confirmed: '✅ नमस्कार {name} जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
-        delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}'
+        delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}',
+        groupLink: 'https://chat.whatsapp.com/K2UMhSEDoMnAGFswuxa4gM',
+        feedback: 'Hi {name} Ji! 😊\n\nHope you liked the product from {company}! Please share your feedback — it will really help us improve.\n\nFor future updates regarding availability and new products, please join our WhatsApp group:\n{group_link}\n\nThank you! ❤️\n{company}'
       },
       leads: [],
       orders: [],
@@ -416,7 +418,9 @@
       welcome: '👋 नमस्कार {name} जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
       address: '👋 नमस्कार {name} जी!\n\n{company} ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n{link}\n\n❤️ {company}',
       confirmed: '✅ नमस्कार {name} जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
-      delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}'
+      delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}',
+      groupLink: 'https://chat.whatsapp.com/K2UMhSEDoMnAGFswuxa4gM',
+      feedback: 'Hi {name} Ji! 😊\n\nHope you liked the product from {company}! Please share your feedback — it will really help us improve.\n\nFor future updates regarding availability and new products, please join our WhatsApp group:\n{group_link}\n\nThank you! ❤️\n{company}'
     };
 
     function fillTemplate(tpl, vars) {
@@ -488,6 +492,20 @@
         driver_phone: driverPhone,
         vehicle,
         vehicle_line: vehicle ? ('🚐 गाडी क्र.: ' + vehicle) : ''
+      });
+      return getWhatsAppUrl(ord.phone, msg);
+    }
+
+    function getFeedbackWhatsAppUrl(ord) {
+      const fullName = (ord.customerName || '').trim();
+      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const groupLink = (state.templates.groupLink || DEFAULT_TEMPLATES.groupLink).trim();
+      const msg = fillTemplate(state.templates.feedback || DEFAULT_TEMPLATES.feedback, {
+        name: fullName,
+        full_name: fullName,
+        company: brand,
+        items: formatOrderSummaryText(ord),
+        group_link: groupLink
       });
       return getWhatsAppUrl(ord.phone, msg);
     }
@@ -705,7 +723,9 @@
               welcome: d.welcome || DEFAULT_TEMPLATES.welcome,
               address: d.address || DEFAULT_TEMPLATES.address,
               confirmed: d.confirmed || DEFAULT_TEMPLATES.confirmed,
-              delivery: d.delivery || DEFAULT_TEMPLATES.delivery
+              delivery: d.delivery || DEFAULT_TEMPLATES.delivery,
+              groupLink: d.groupLink || DEFAULT_TEMPLATES.groupLink,
+              feedback: d.feedback || DEFAULT_TEMPLATES.feedback
             };
             render();
           }
@@ -1677,11 +1697,17 @@
                   ? '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm">Mark Paid</button>'
                   : '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-[11px] font-semibold text-emerald-700 underline">Undo</button>') +
               '</div>' +
-              '<div class="grid grid-cols-3 gap-2">' +
-                '<a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
-                '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="message-circle" class="w-4 h-4 text-emerald-700"></i> Notify</a>' +
-                '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm transition"><i data-lucide="navigation" class="w-4 h-4"></i> Navigate</a>' +
-              '</div>' +
+              (isDelivered
+                ? '<div class="grid grid-cols-2 gap-2">' +
+                    '<a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
+                    '<a href="' + escapeHtml(getFeedbackWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" data-mark-feedback="' + ord.id + '" class="mark-feedback-link py-2.5 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm transition ' + (ord.feedbackSent ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white') + '"><i data-lucide="message-circle" class="w-4 h-4"></i> ' + (ord.feedbackSent ? 'Feedback Sent ✓' : 'Send Feedback Msg') + '</a>' +
+                  '</div>'
+                : '<div class="grid grid-cols-3 gap-2">' +
+                    '<a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
+                    '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="message-circle" class="w-4 h-4 text-emerald-700"></i> Notify</a>' +
+                    '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm transition"><i data-lucide="navigation" class="w-4 h-4"></i> Navigate</a>' +
+                  '</div>'
+              ) +
               '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ' + (isDelivered ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm') + '"><i data-lucide="' + (isDelivered ? 'rotate-ccw' : 'check-circle') + '" class="w-4 h-4"></i>' + (isDelivered ? 'Move Back to Pending' : 'Mark Delivered') + '</button>' +
             '</div>';
           }).join('');
@@ -1784,13 +1810,15 @@
           '</div>' +
           '<p class="text-xs text-slate-500">Edit wording anytime without touching GitHub. Placeholders auto-fill when sending:</p>' +
           '<div class="flex flex-wrap gap-1 text-[11px] font-mono">' +
-            ['{name}', '{company}', '{link}', '{items}', '{date}', '{total}', '{driver}', '{driver_phone}', '{vehicle_line}'].map((p) => '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-emerald-800 border border-slate-200">' + p + '</span>').join('') +
+            ['{name}', '{company}', '{link}', '{items}', '{date}', '{total}', '{driver}', '{driver_phone}', '{vehicle_line}', '{group_link}'].map((p) => '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-emerald-800 border border-slate-200">' + p + '</span>').join('') +
           '</div>' +
           '<form id="templates-form" class="space-y-3">' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">1. Lead Welcome Message</label><textarea id="tpl-welcome" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.welcome) + '</textarea></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">2. Request Address Link Message</label><textarea id="tpl-address" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.address) + '</textarea></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">3. Order Confirmed Message</label><textarea id="tpl-confirmed" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.confirmed) + '</textarea></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">4. Out for Delivery Today Message</label><textarea id="tpl-delivery" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.delivery) + '</textarea></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">WhatsApp Group Invite Link (used by {group_link})</label><input id="tpl-group-link" type="url" value="' + escapeHtml(state.templates.groupLink || DEFAULT_TEMPLATES.groupLink) + '" placeholder="https://chat.whatsapp.com/..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" /></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">5. After Delivered — Feedback &amp; Group Invite</label><textarea id="tpl-feedback" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.feedback || DEFAULT_TEMPLATES.feedback) + '</textarea></div>' +
             '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Save All Templates</button>' +
           '</form>' +
         '</div>'
@@ -1958,6 +1986,16 @@
           const next = !lead.welcomeSent;
           await updateDoc(doc(db, 'leads', id), { welcomeSent: next });
           showToast(next ? 'Marked welcome msg sent' : 'Marked welcome msg not sent');
+        });
+      });
+
+      main.querySelectorAll('.mark-feedback-link').forEach((link) => {
+        link.addEventListener('click', () => {
+          const id = link.getAttribute('data-mark-feedback');
+          const ord = state.orders.find((o) => o.id === id);
+          if (ord && !ord.feedbackSent && !state.activePassToken) {
+            updateDoc(doc(db, 'orders', id), { feedbackSent: true }).catch(() => {});
+          }
         });
       });
 
@@ -2276,7 +2314,9 @@
             welcome: main.querySelector('#tpl-welcome').value.trim() || DEFAULT_TEMPLATES.welcome,
             address: main.querySelector('#tpl-address').value.trim() || DEFAULT_TEMPLATES.address,
             confirmed: main.querySelector('#tpl-confirmed').value.trim() || DEFAULT_TEMPLATES.confirmed,
-            delivery: main.querySelector('#tpl-delivery').value.trim() || DEFAULT_TEMPLATES.delivery
+            delivery: main.querySelector('#tpl-delivery').value.trim() || DEFAULT_TEMPLATES.delivery,
+            groupLink: main.querySelector('#tpl-group-link').value.trim() || DEFAULT_TEMPLATES.groupLink,
+            feedback: main.querySelector('#tpl-feedback').value.trim() || DEFAULT_TEMPLATES.feedback
           };
           await setDoc(doc(db, 'settings', 'templates'), payload, { merge: true });
           showToast('WhatsApp templates saved');
