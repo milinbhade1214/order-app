@@ -271,6 +271,8 @@
       deliveryFilter: 'Today',
       deliveryViewMode: 'list',
       fatherCoords: null,
+      routeReturnToStart: false,
+      customRouteIds: null,
       searchOpen: false,
       searchQuery: '',
       settings: { companyName: '', logoDataUrl: '' },
@@ -576,13 +578,23 @@
       return getOrderItems(ord).map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
     }
 
-    function extractLatLng(mapsUrl) {
-      const str = String(mapsUrl || '');
+    const resolvedCoordsCache = {};
+    const resolvingUrls = new Set();
+
+    function extractLatLng(mapsUrl, cachedCoords) {
+      if (cachedCoords && typeof cachedCoords.lat === 'number' && typeof cachedCoords.lng === 'number') {
+        return cachedCoords;
+      }
+      const str = String(mapsUrl || '').trim();
+      if (!str) return null;
+      if (resolvedCoordsCache[str]) return resolvedCoordsCache[str];
       const patterns = [
-        /[?&]q=(-?\d+\.\d+),\s*(-?\d+\.\d+)/,
-        /[?&]ll=(-?\d+\.\d+),\s*(-?\d+\.\d+)/,
+        /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
         /@(-?\d+\.\d+),(-?\d+\.\d+)/,
-        /place\/(-?\d+\.\d+),(-?\d+\.\d+)/
+        /[?&]q=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i,
+        /[?&]ll=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i,
+        /\/search\/(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/,
+        /place\/(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/
       ];
       for (const re of patterns) {
         const m = str.match(re);
@@ -597,6 +609,37 @@
       return null;
     }
 
+    async function resolveShortMapLinks(ordersList) {
+      let updatedAny = false;
+      for (const ord of ordersList) {
+        const url = String(ord.mapsUrl || '').trim();
+        if (!url || !/^https:\/\//i.test(url)) continue;
+        if (extractLatLng(url, ord.coords)) continue;
+        if (resolvingUrls.has(url)) continue;
+        resolvingUrls.add(url);
+        try {
+          const resp = await fetch('/api/resolve-map?url=' + encodeURIComponent(url));
+          if (resp.ok) {
+            const data = await resp.json();
+            if (data && data.ok && typeof data.lat === 'number' && typeof data.lng === 'number') {
+              const coords = { lat: data.lat, lng: data.lng };
+              resolvedCoordsCache[url] = coords;
+              ord.coords = coords;
+              updatedAny = true;
+              if (!state.activePassToken && db) {
+                updateDoc(doc(db, 'orders', ord.id), { coords }).catch(() => {});
+              }
+            }
+          }
+        } catch (e) {
+          // Ignore network errors cleanly
+        }
+      }
+      if (updatedAny && state.deliveryViewMode === 'map') {
+        render();
+      }
+    }
+
     function haversineKm(a, b) {
       const toRad = (deg) => (deg * Math.PI) / 180;
       const R = 6371;
@@ -606,34 +649,150 @@
       return 2 * R * Math.asin(Math.sqrt(h));
     }
 
-    function planShortestRoute(startCoords, pinnedOrders) {
-      if (pinnedOrders.length <= 1) return pinnedOrders.slice();
-      const remaining = pinnedOrders.slice();
-      const ordered = [];
-      let current = startCoords || remaining[0].coords;
-      while (remaining.length > 0) {
-        let bestIdx = 0;
-        let bestDist = Infinity;
-        for (let i = 0; i < remaining.length; i++) {
-          const d = haversineKm(current, remaining[i].coords);
-          if (d < bestDist) {
-            bestDist = d;
-            bestIdx = i;
-          }
-        }
-        const next = remaining.splice(bestIdx, 1)[0];
-        ordered.push({ ...next, legKm: bestDist });
-        current = next.coords;
-      }
-      return ordered;
+    function estimateRoadLeg(a, b) {
+      if (!a || !b) return { roadKm: 0, mins: 0 };
+      const straight = haversineKm(a, b);
+      // City road factor ~1.3x straight-line, avg city 2W/van speed ~22 km/h
+      const roadKm = straight * 1.3;
+      const mins = roadKm < 0.1 ? 1 : Math.max(2, Math.round((roadKm / 22) * 60));
+      return { roadKm, mins };
     }
 
-    function buildMultiStopGoogleMapsUrl(startCoords, routeStops) {
+    function attachLegMetrics(startCoords, stops, returnToStart) {
+      let prev = startCoords || (stops[0] ? stops[0].coords : null);
+      let totalRoadKm = 0;
+      let totalMins = 0;
+      const enriched = stops.map((stop, idx) => {
+        const leg = (idx === 0 && !startCoords) ? { roadKm: 0, mins: 0 } : estimateRoadLeg(prev, stop.coords);
+        totalRoadKm += leg.roadKm;
+        totalMins += leg.mins;
+        prev = stop.coords;
+        return { ...stop, legKm: leg.roadKm, legMins: leg.mins };
+      });
+      let returnLeg = null;
+      if (returnToStart && startCoords && enriched.length > 0) {
+        returnLeg = estimateRoadLeg(enriched[enriched.length - 1].coords, startCoords);
+        totalRoadKm += returnLeg.roadKm;
+        totalMins += returnLeg.mins;
+      }
+      return { stops: enriched, totalRoadKm, totalMins, returnLeg };
+    }
+
+    function solveExactShortestOrder(startCoords, pinnedOrders, returnToStart) {
+      const n = pinnedOrders.length;
+      if (n <= 1) return pinnedOrders.slice();
+
+      // Exact Held-Karp DP for up to 11 stops (runs in <5ms, guaranteed mathematically shortest!)
+      if (n <= 11) {
+        const dist = Array.from({ length: n }, (_, i) =>
+          Array.from({ length: n }, (_, j) => haversineKm(pinnedOrders[i].coords, pinnedOrders[j].coords))
+        );
+        const startDist = pinnedOrders.map((p) => (startCoords ? haversineKm(startCoords, p.coords) : 0));
+        const size = 1 << n;
+        const dp = new Float64Array(size * n).fill(Infinity);
+        const parent = new Int8Array(size * n).fill(-1);
+
+        for (let i = 0; i < n; i++) {
+          dp[(1 << i) * n + i] = startDist[i];
+        }
+
+        for (let mask = 1; mask < size; mask++) {
+          for (let last = 0; last < n; last++) {
+            if (!(mask & (1 << last))) continue;
+            const cur = dp[mask * n + last];
+            if (cur === Infinity) continue;
+            for (let nxt = 0; nxt < n; nxt++) {
+              if (mask & (1 << nxt)) continue;
+              const nmask = mask | (1 << nxt);
+              const cand = cur + dist[last][nxt];
+              const idx = nmask * n + nxt;
+              if (cand < dp[idx]) {
+                dp[idx] = cand;
+                parent[idx] = last;
+              }
+            }
+          }
+        }
+
+        const fullMask = size - 1;
+        let bestLast = 0;
+        let bestTotal = Infinity;
+        for (let i = 0; i < n; i++) {
+          const total = dp[fullMask * n + i] + (returnToStart && startCoords ? startDist[i] : 0);
+          if (total < bestTotal) {
+            bestTotal = total;
+            bestLast = i;
+          }
+        }
+
+        const orderIdx = [];
+        let curMask = fullMask;
+        let curNode = bestLast;
+        while (curNode !== -1) {
+          orderIdx.push(curNode);
+          const p = parent[curMask * n + curNode];
+          curMask ^= (1 << curNode);
+          curNode = p;
+        }
+        orderIdx.reverse();
+        return orderIdx.map((i) => pinnedOrders[i]);
+      }
+
+      // Fallback for >11 stops: Nearest-neighbor + 2-opt refinement
+      const rem = pinnedOrders.slice();
+      const route = [];
+      let cur = startCoords || rem[0].coords;
+      while (rem.length > 0) {
+        let best = 0, bestD = Infinity;
+        for (let i = 0; i < rem.length; i++) {
+          const d = haversineKm(cur, rem[i].coords);
+          if (d < bestD) { bestD = d; best = i; }
+        }
+        const nxt = rem.splice(best, 1)[0];
+        route.push(nxt);
+        cur = nxt.coords;
+      }
+      let improved = true;
+      while (improved) {
+        improved = false;
+        for (let i = 0; i < route.length - 1; i++) {
+          for (let j = i + 1; j < route.length; j++) {
+            const a = i === 0 ? (startCoords || route[0].coords) : route[i - 1].coords;
+            const b = route[i].coords;
+            const c = route[j].coords;
+            const d = j + 1 < route.length ? route[j + 1].coords : (returnToStart && startCoords ? startCoords : null);
+            const curD = (i === 0 && !startCoords ? 0 : haversineKm(a, b)) + (d ? haversineKm(c, d) : 0);
+            const newD = (i === 0 && !startCoords ? 0 : haversineKm(a, c)) + (d ? haversineKm(b, d) : 0);
+            if (newD + 1e-6 < curD) {
+              const seg = route.slice(i, j + 1).reverse();
+              route.splice(i, j - i + 1, ...seg);
+              improved = true;
+            }
+          }
+        }
+      }
+      return route;
+    }
+
+    function planShortestRoute(startCoords, pinnedOrders) {
+      let ordered;
+      if (Array.isArray(state.customRouteIds) && state.customRouteIds.length > 0) {
+        const byId = new Map(pinnedOrders.map((p) => [p.ord.id, p]));
+        ordered = state.customRouteIds.map((id) => byId.get(id)).filter(Boolean);
+        pinnedOrders.forEach((p) => { if (!state.customRouteIds.includes(p.ord.id)) ordered.push(p); });
+      } else {
+        ordered = solveExactShortestOrder(startCoords, pinnedOrders, state.routeReturnToStart);
+      }
+      return attachLegMetrics(startCoords, ordered, state.routeReturnToStart);
+    }
+
+    function buildMultiStopGoogleMapsUrl(startCoords, routeStops, returnToStart) {
       if (routeStops.length === 0) return '#';
       const coordsStr = (c) => c.lat.toFixed(6) + ',' + c.lng.toFixed(6);
-      const last = routeStops[routeStops.length - 1];
-      const waypoints = routeStops.slice(0, -1).map((s) => coordsStr(s.coords));
-      let url = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(coordsStr(last.coords));
+      const dest = (returnToStart && startCoords) ? startCoords : routeStops[routeStops.length - 1].coords;
+      const wpList = (returnToStart && startCoords) ? routeStops : routeStops.slice(0, -1);
+      const waypoints = wpList.map((s) => coordsStr(s.coords));
+      let url = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(coordsStr(dest));
       if (startCoords) url += '&origin=' + encodeURIComponent(coordsStr(startCoords));
       if (waypoints.length > 0) url += '&waypoints=' + encodeURIComponent(waypoints.join('|'));
       return url;
@@ -1610,39 +1769,61 @@
         const pinned = [];
         const unpinned = [];
         list.forEach((ord) => {
-          const coords = extractLatLng(ord.mapsUrl);
+          const coords = extractLatLng(ord.mapsUrl, ord.coords);
           if (coords) pinned.push({ ord, coords });
           else unpinned.push(ord);
         });
-        const planned = planShortestRoute(state.fatherCoords, pinned);
-        const totalKm = planned.reduce((s, p) => s + (p.legKm || 0), 0);
-        const multiStopUrl = buildMultiStopGoogleMapsUrl(state.fatherCoords, planned);
+        const plan = planShortestRoute(state.fatherCoords, pinned);
+        const planned = plan.stops;
+        const multiStopUrl = buildMultiStopGoogleMapsUrl(state.fatherCoords, planned, state.routeReturnToStart);
+        const totalHrs = Math.floor(plan.totalMins / 60);
+        const remMins = plan.totalMins % 60;
+        const totalTimeText = totalHrs > 0 ? (totalHrs + 'h ' + remMins + 'm') : (plan.totalMins + ' min');
 
         const routeListHtml = planned.length === 0
-          ? '<div class="bg-white rounded-2xl border border-slate-200 p-5 text-center text-xs text-slate-500">No GPS pins found in these deliveries yet. Ask customers to tap <strong>Use My Current GPS Location</strong> in the WhatsApp address link so they appear on the map automatically.</div>'
+          ? '<div class="bg-white rounded-2xl border border-slate-200 p-5 text-center text-xs text-slate-500">No GPS pins found in these deliveries yet. Paste a Google Maps link or use the WhatsApp address link so stops appear here automatically.</div>'
           : '<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 space-y-2.5">' +
-              '<div class="flex items-center justify-between gap-2 flex-wrap">' +
-                '<div><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Suggested Shortest Order (' + planned.length + ' stops)</h3>' +
-                (state.fatherCoords ? '<p class="text-[11px] text-emerald-700 font-semibold">Sorted from your live GPS • ~' + totalKm.toFixed(1) + ' km straight-line</p>' : '<p class="text-[11px] text-slate-400">Tap "Locate Me" above to sort from your current spot</p>') +
+              '<div class="flex items-start justify-between gap-2 flex-wrap">' +
+                '<div>' +
+                  '<h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">' + (state.customRouteIds ? 'Custom Stop Order' : 'Shortest Route') + ' (' + planned.length + ' stops)</h3>' +
+                  '<p class="text-xs text-emerald-700 font-bold mt-0.5">~' + plan.totalRoadKm.toFixed(1) + ' km · ~' + totalTimeText + ' driving est.</p>' +
+                  (!state.fatherCoords ? '<p class="text-[11px] text-slate-400">Tap "Locate Me" above to start from your live GPS</p>' : '') +
                 '</div>' +
                 '<a href="' + escapeHtml(multiStopUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"><i data-lucide="navigation" class="w-3.5 h-3.5"></i> Start Full Route</a>' +
               '</div>' +
-              '<div class="space-y-2">' +
+              '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px]">' +
+                '<label class="inline-flex items-center gap-1.5 font-semibold text-slate-600 cursor-pointer"><input id="chk-return-start" type="checkbox"' + (state.routeReturnToStart ? ' checked' : '') + ' class="rounded border-slate-300 text-emerald-700" /> Return to start (round trip)</label>' +
+                (state.customRouteIds ? '<button id="btn-reset-shortest" type="button" class="font-bold text-blue-700 underline">Auto Shortest</button>' : '') +
+              '</div>' +
+              '<div class="space-y-1.5">' +
                 planned.map((stop, idx) => {
                   const ord = stop.ord;
                   const total = getOrderTotal(ord);
                   const isPaid = ord.paymentStatus === 'Paid';
-                  return '<div class="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">' +
-                    '<div class="flex items-center gap-2.5 min-w-0">' +
-                      '<span class="w-7 h-7 rounded-full bg-[#144d29] text-white text-xs font-extrabold flex items-center justify-center shrink-0">' + (idx + 1) + '</span>' +
-                      '<div class="min-w-0">' +
-                        '<p class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + '</p>' +
-                        '<p class="text-xs text-slate-600 truncate">' + escapeHtml(formatOrderSummaryText(ord)) + ' · <span class="font-bold ' + (isPaid ? 'text-emerald-700' : 'text-rose-700') + '">' + (isPaid ? 'Paid' : ('Collect' + (total ? ' ₹' + total : ''))) + '</span></p>' +
+                  const legBadge = (idx === 0 && !state.fatherCoords)
+                    ? '<span class="text-[10px] font-semibold text-slate-400">Start here</span>'
+                    : '<span class="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-md">↓ ~' + stop.legKm.toFixed(1) + ' km · ~' + stop.legMins + ' min' + (idx === 0 ? ' from you' : ' from #' + idx) + '</span>';
+                  return '<div class="space-y-1">' +
+                    '<div class="pl-3">' + legBadge + '</div>' +
+                    '<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">' +
+                      '<div class="flex items-center gap-2.5 min-w-0">' +
+                        '<span class="w-7 h-7 rounded-full ' + (isPaid ? 'bg-emerald-600' : 'bg-rose-600') + ' text-white text-xs font-extrabold flex items-center justify-center shrink-0">' + (idx + 1) + '</span>' +
+                        '<div class="min-w-0">' +
+                          '<p class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + '</p>' +
+                          '<p class="text-xs text-slate-600 truncate">' + escapeHtml(formatOrderSummaryText(ord)) + ' · <span class="font-bold ' + (isPaid ? 'text-emerald-700' : 'text-rose-700') + '">' + (isPaid ? 'Paid' : ('Collect' + (total ? ' ₹' + total : ''))) + '</span></p>' +
+                        '</div>' +
+                      '</div>' +
+                      '<div class="flex items-center gap-1 shrink-0">' +
+                        (idx > 0 ? '<button type="button" data-move-stop="' + idx + '" data-move-dir="-1" title="Move up" class="move-stop-btn w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold">↑</button>' : '') +
+                        (idx < planned.length - 1 ? '<button type="button" data-move-stop="' + idx + '" data-move-dir="1" title="Move down" class="move-stop-btn w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold">↓</button>' : '') +
+                        '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">Go</a>' +
                       '</div>' +
                     '</div>' +
-                    '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0">Go</a>' +
                   '</div>';
                 }).join('') +
+                (plan.returnLeg
+                  ? '<div class="pl-3 pt-1"><span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">↩ Return to start: ~' + plan.returnLeg.roadKm.toFixed(1) + ' km · ~' + plan.returnLeg.mins + ' min</span></div>'
+                  : '') +
               '</div>' +
             '</div>';
 
@@ -2037,6 +2218,40 @@
       const editDriverBtn = main.querySelector('#btn-edit-driver-info');
       if (editDriverBtn) editDriverBtn.addEventListener('click', openDriverInfoModal);
 
+      const returnChk = main.querySelector('#chk-return-start');
+      if (returnChk) {
+        returnChk.addEventListener('change', () => {
+          state.routeReturnToStart = returnChk.checked;
+          render();
+        });
+      }
+
+      const resetShortestBtn = main.querySelector('#btn-reset-shortest');
+      if (resetShortestBtn) {
+        resetShortestBtn.addEventListener('click', () => {
+          state.customRouteIds = null;
+          render();
+          showToast('Reset to shortest route');
+        });
+      }
+
+      main.querySelectorAll('.move-stop-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const list = state.deliveryFilter === 'Today' ? state.orders.filter(isTodayOrDueOrder) : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter((o) => isInDeliveriesTab(o) && o.deliveryStatus === 'Delivered'));
+          const pinned = list.map((ord) => ({ ord, coords: extractLatLng(ord.mapsUrl, ord.coords) })).filter((p) => p.coords);
+          const curOrder = planShortestRoute(state.fatherCoords, pinned).stops.map((s) => s.ord.id);
+          const idx = parseInt(btn.getAttribute('data-move-stop'), 10);
+          const dir = parseInt(btn.getAttribute('data-move-dir'), 10);
+          const swapIdx = idx + dir;
+          if (swapIdx < 0 || swapIdx >= curOrder.length) return;
+          const tmp = curOrder[idx];
+          curOrder[idx] = curOrder[swapIdx];
+          curOrder[swapIdx] = tmp;
+          state.customRouteIds = curOrder;
+          render();
+        });
+      });
+
       const locateBtn = main.querySelector('#btn-locate-father');
       if (locateBtn) {
         locateBtn.addEventListener('click', () => {
@@ -2060,8 +2275,9 @@
       const mapContainer = main.querySelector('#delivery-map');
       if (mapContainer && window.L) {
         const list = state.deliveryFilter === 'Today' ? state.orders.filter(isTodayOrDueOrder) : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter((o) => o.deliveryStatus === 'Delivered'));
-        const pinned = list.map((ord) => ({ ord, coords: extractLatLng(ord.mapsUrl) })).filter((p) => p.coords);
-        const planned = planShortestRoute(state.fatherCoords, pinned);
+        resolveShortMapLinks(list);
+        const pinned = list.map((ord) => ({ ord, coords: extractLatLng(ord.mapsUrl, ord.coords) })).filter((p) => p.coords);
+        const planned = planShortestRoute(state.fatherCoords, pinned).stops;
 
         const defaultCenter = state.fatherCoords
           ? [state.fatherCoords.lat, state.fatherCoords.lng]
@@ -2097,11 +2313,15 @@
           const total = getOrderTotal(ord);
           const isPaid = ord.paymentStatus === 'Paid';
           const pinBg = isPaid ? '#16a34a' : '#e11d48';
+          const shortName = escapeHtml((ord.customerName || 'Customer').trim().slice(0, 18));
           const numIcon = window.L.divIcon({
             className: '',
-            html: '<div style="width:28px;height:28px;border-radius:9999px;background:' + pinBg + ';color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);">' + (idx + 1) + '</div>',
-            iconSize: [28, 28],
-            iconAnchor: [14, 14]
+            html: '<div style="display:inline-flex;align-items:center;gap:4px;background:' + pinBg + ';color:#fff;font-family:Inter,sans-serif;font-weight:700;font-size:11px;padding:3px 8px 3px 4px;border-radius:9999px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.28);white-space:nowrap;transform:translate(-50%,-50%);">' +
+              '<span style="width:18px;height:18px;border-radius:9999px;background:rgba(255,255,255,0.25);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:10px;">' + (idx + 1) + '</span>' +
+              '<span>' + shortName + '</span>' +
+            '</div>',
+            iconSize: [0, 0],
+            iconAnchor: [0, 0]
           });
           const popupHtml =
             '<div style="min-width:170px;font-family:Inter,sans-serif;">' +
@@ -2113,6 +2333,9 @@
           window.L.marker(pt, { icon: numIcon }).addTo(map).bindPopup(popupHtml);
         });
 
+        if (state.routeReturnToStart && state.fatherCoords && routeLine.length > 1) {
+          routeLine.push([state.fatherCoords.lat, state.fatherCoords.lng]);
+        }
         if (routeLine.length > 1) {
           window.L.polyline(routeLine, { color: '#14532d', weight: 3.5, dashArray: '6, 6', opacity: 0.85 }).addTo(map);
         }
