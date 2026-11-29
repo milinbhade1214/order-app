@@ -1,3 +1,6 @@
+// Cloudflare Pages Function: resolves Google Maps short links (maps.app.goo.gl, share.google, etc.)
+// AND falls back to free OpenStreetMap Nominatim geocoding for text addresses
+
 const ALLOWED_HOSTS = new Set([
   'maps.app.goo.gl',
   'goo.gl',
@@ -34,75 +37,88 @@ function parseCoords(text) {
   return null;
 }
 
+async function geocodeAddress(address) {
+  const raw = String(address || '').trim();
+  if (!raw) return null;
+  const queryText = /nagpur/i.test(raw) ? raw : (raw + ', Nagpur, Maharashtra, India');
+  try {
+    const nomUrl = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=' + encodeURIComponent(queryText);
+    const r = await fetch(nomUrl, {
+      headers: { 'User-Agent': 'OrderDeskApp/1.0 (local-delivery-planner)' }
+    });
+    if (!r.ok) return null;
+    const arr = await r.json();
+    if (Array.isArray(arr) && arr[0] && arr[0].lat && arr[0].lon) {
+      const lat = parseFloat(arr[0].lat);
+      const lng = parseFloat(arr[0].lon);
+      if (!isNaN(lat) && !isNaN(lng)) return { lat, lng, approx: true };
+    }
+  } catch (e) {}
+  return null;
+}
+
 export async function onRequestGet(context) {
   const reqUrl = new URL(context.request.url);
   let target = (reqUrl.searchParams.get('url') || '').trim();
-  if (!target) return Response.json({ ok: false, error: 'Missing url parameter' }, { status: 400 });
+  const address = (reqUrl.searchParams.get('address') || '').trim();
 
-  target = target.replace(/^https:\/\//i, 'https://');
+  if (target) {
+    target = target.replace(/^https:\/\//i, 'https://');
+    let parsedTarget = null;
+    try { parsedTarget = new URL(target); } catch (e) {}
 
-  let parsedTarget;
-  try {
-    parsedTarget = new URL(target);
-  } catch (e) {
-    return Response.json({ ok: false, error: 'Invalid URL' }, { status: 400 });
-  }
+    if (parsedTarget && parsedTarget.protocol === 'https:' && ALLOWED_HOSTS.has(parsedTarget.hostname.toLowerCase())) {
+      const direct = parseCoords(target);
+      if (direct) return Response.json({ ok: true, lat: direct.lat, lng: direct.lng, resolvedUrl: target });
 
-  if (parsedTarget.protocol !== 'https:' || !ALLOWED_HOSTS.has(parsedTarget.hostname.toLowerCase())) {
-    return Response.json({ ok: false, error: 'Only Google Maps URLs are supported' }, { status: 400 });
-  }
+      try {
+        let currentUrl = target;
+        let lastRes = null;
 
-  const direct = parseCoords(target);
-  if (direct) return Response.json({ ok: true, lat: direct.lat, lng: direct.lng, resolvedUrl: target });
-
-  try {
-    let currentUrl = target;
-    let lastRes = null;
-
-    for (let hop = 0; hop < 6; hop++) {
-      const res = await fetch(currentUrl, {
-        method: 'GET',
-        redirect: 'manual',
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-          'Accept-Language': 'en-US,en;q=0.9'
-        }
-      });
-      lastRes = res;
-
-      const loc = res.headers.get('location');
-      if (loc) {
-        const nextUrl = new URL(loc, currentUrl).toString();
-        const fromLoc = parseCoords(nextUrl);
-        if (fromLoc) {
-          return Response.json({ ok: true, lat: fromLoc.lat, lng: fromLoc.lng, resolvedUrl: nextUrl });
-        }
-        try {
-          const u = new URL(nextUrl);
-          const cont = u.searchParams.get('continue');
-          if (cont) {
-            const fromCont = parseCoords(decodeURIComponent(cont));
-            if (fromCont) {
-              return Response.json({ ok: true, lat: fromCont.lat, lng: fromCont.lng, resolvedUrl: cont });
+        for (let hop = 0; hop < 6; hop++) {
+          const res = await fetch(currentUrl, {
+            method: 'GET',
+            redirect: 'manual',
+            headers: {
+              'User-Agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+              'Accept-Language': 'en-US,en;q=0.9'
             }
+          });
+          lastRes = res;
+
+          const loc = res.headers.get('location');
+          if (loc) {
+            const nextUrl = new URL(loc, currentUrl).toString();
+            const fromLoc = parseCoords(nextUrl);
+            if (fromLoc) return Response.json({ ok: true, lat: fromLoc.lat, lng: fromLoc.lng, resolvedUrl: nextUrl });
+            try {
+              const u = new URL(nextUrl);
+              const cont = u.searchParams.get('continue');
+              if (cont) {
+                const fromCont = parseCoords(decodeURIComponent(cont));
+                if (fromCont) return Response.json({ ok: true, lat: fromCont.lat, lng: fromCont.lng, resolvedUrl: cont });
+              }
+            } catch (e) {}
+            currentUrl = nextUrl;
+            continue;
           }
-        } catch (e) {}
-        currentUrl = nextUrl;
-        continue;
-      }
-      break;
-    }
+          break;
+        }
 
-    if (lastRes) {
-      const body = await lastRes.text();
-      const fromBody = parseCoords(body);
-      if (fromBody) {
-        return Response.json({ ok: true, lat: fromBody.lat, lng: fromBody.lng, resolvedUrl: currentUrl });
-      }
+        if (lastRes) {
+          const body = await lastRes.text();
+          const fromBody = parseCoords(body);
+          if (fromBody) return Response.json({ ok: true, lat: fromBody.lat, lng: fromBody.lng, resolvedUrl: currentUrl });
+        }
+      } catch (e) {}
     }
-
-    return Response.json({ ok: false, error: 'No coordinates found in link', resolvedUrl: currentUrl });
-  } catch (err) {
-    return Response.json({ ok: false, error: 'Failed to resolve link' }, { status: 502 });
   }
+
+  // Fallback: geocode text address cleanly if link had no coordinates (e.g. share.google)
+  if (address) {
+    const geo = await geocodeAddress(address);
+    if (geo) return Response.json({ ok: true, lat: geo.lat, lng: geo.lng, approx: true });
+  }
+
+  return Response.json({ ok: false, error: 'No coordinates found' });
 }
