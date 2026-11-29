@@ -268,6 +268,7 @@
       showDeprioritized: false,
       showOrderedLeads: false,
       orderFilter: 'All',
+      orderDateFilter: 'All', 
       deliveryFilter: 'Today',
       deliveryViewMode: 'list',
       fatherCoords: null,
@@ -279,7 +280,8 @@
       deliveryInfo: {
         driverName: 'Narayan Bhade',
         driverPhones: '9403248854, 9765620674',
-        vehicleNumber: ''
+        vehicleNumber: '',
+        farmPhone: ''
       },
       templates: {
         welcome: '👋 नमस्कार {name} जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
@@ -510,6 +512,59 @@
         group_link: groupLink
       });
       return getWhatsAppUrl(ord.phone, msg);
+    }
+
+    function buildFarmSummaryWhatsAppUrl(ordersList, dateFilterLabel) {
+      const brand = (state.settings.companyName || '').trim();
+      const byDate = {};
+      const grandItems = {};
+      let grandKg = 0;
+
+      ordersList.forEach((ord) => {
+        const dk = ord.deliveryDate || getLocalDateStr(0);
+        if (!byDate[dk]) byDate[dk] = { count: 0, items: {} };
+        byDate[dk].count += 1;
+        getOrderItems(ord).forEach((it) => {
+          const name = String(it.name || 'Item').trim();
+          const qty = Number(it.quantityKg) || 0;
+          if (!name || qty <= 0) return;
+          byDate[dk].items[name] = (byDate[dk].items[name] || 0) + qty;
+          grandItems[name] = (grandItems[name] || 0) + qty;
+          grandKg += qty;
+        });
+      });
+
+      const dateKeys = Object.keys(byDate).sort();
+      const lines = [];
+      lines.push('🌾 ' + (brand ? brand + ' — ' : '') + 'Farm Requirement (' + dateFilterLabel + ')');
+      lines.push('');
+
+      if (dateKeys.length > 1) {
+        dateKeys.forEach((dk) => {
+          const lbl = formatDeliveryDateLabel(dk) + ' (' + dk + ')';
+          lines.push('📅 ' + lbl + ' — ' + byDate[dk].count + ' order(s):');
+          Object.keys(byDate[dk].items).sort().forEach((name) => {
+            lines.push('  ' + formatItemEmoji(name) + name + ': ' + byDate[dk].items[name] + ' kg');
+          });
+          lines.push('');
+        });
+        lines.push('📊 Combined Total (' + ordersList.length + ' orders · ' + grandKg + ' kg):');
+      }
+
+      Object.keys(grandItems).sort().forEach((name) => {
+        lines.push(formatItemEmoji(name) + name + ': ' + grandItems[name] + ' kg');
+      });
+
+      if (dateKeys.length <= 1) {
+        lines.push('');
+        lines.push('📦 Total Orders: ' + ordersList.length + ' · Total Weight: ' + grandKg + ' kg');
+      }
+
+      const msg = lines.join('\n');
+      const farmPhone = (state.deliveryInfo.farmPhone || '').trim();
+      return farmPhone
+        ? getWhatsAppUrl(farmPhone, msg)
+        : ('https://wa.me/?text=' + encodeURIComponent(msg));
     }
 
     function getMapsUrl(mapsUrl, address) {
@@ -867,7 +922,8 @@
             state.deliveryInfo = {
               driverName: d.driverName || 'Narayan Bhade',
               driverPhones: d.driverPhones || '9403248854, 9765620674',
-              vehicleNumber: d.vehicleNumber || ''
+              vehicleNumber: d.vehicleNumber || '',
+              farmPhone: d.farmPhone || ''
             };
             render();
           }
@@ -1659,10 +1715,68 @@
     function renderOrdersView() {
       const q = state.searchQuery.trim().toLowerCase();
       const stageOrders = state.orders.filter(isInOrdersTab);
-      const collectCount = stageOrders.filter((o) => o.paymentStatus === 'Collect').length;
-      const paidCount = stageOrders.filter((o) => o.paymentStatus === 'Paid').length;
 
-      const filtered = stageOrders.filter((o) => {
+      // Collect distinct delivery dates present in Orders for multi-day planning
+      const uniqueDates = Array.from(new Set(stageOrders.map((o) => o.deliveryDate || getLocalDateStr(0)))).sort();
+      if (state.orderDateFilter !== 'All' && !uniqueDates.includes(state.orderDateFilter)) {
+        state.orderDateFilter = 'All';
+      }
+
+      const dateScopedOrders = state.orderDateFilter === 'All'
+        ? stageOrders
+        : stageOrders.filter((o) => (o.deliveryDate || getLocalDateStr(0)) === state.orderDateFilter);
+
+      // Totals for widget (only orders still in Orders tab; reduces automatically when Create Delivery is tapped)
+      let totalOrangeKg = 0;
+      let totalMosambiKg = 0;
+      let otherItemsMap = {};
+      dateScopedOrders.forEach((o) => {
+        getOrderItems(o).forEach((it) => {
+          const n = String(it.name || '').trim();
+          const low = n.toLowerCase();
+          const qty = Number(it.quantityKg) || 0;
+          if (low.includes('orange')) totalOrangeKg += qty;
+          else if (low.includes('mosambi')) totalMosambiKg += qty;
+          else if (n && qty > 0) otherItemsMap[n] = (otherItemsMap[n] || 0) + qty;
+        });
+      });
+      const otherKeys = Object.keys(otherItemsMap);
+      const dateLabel = state.orderDateFilter === 'All' ? 'All Dates' : formatDeliveryDateLabel(state.orderDateFilter);
+      const farmWaUrl = buildFarmSummaryWhatsAppUrl(dateScopedOrders, dateLabel);
+
+      const farmWidgetHtml =
+        '<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2.5">' +
+          '<div class="grid grid-cols-3 gap-2 text-center">' +
+            '<div class="bg-orange-50/70 rounded-xl py-2 px-1"><p class="text-[11px] font-medium text-orange-800">Total Oranges</p><p class="text-base font-extrabold text-orange-950">' + totalOrangeKg + ' kg</p></div>' +
+            '<div class="bg-lime-50/80 rounded-xl py-2 px-1"><p class="text-[11px] font-medium text-lime-800">Total Mosambi</p><p class="text-base font-extrabold text-lime-950">' + totalMosambiKg + ' kg</p></div>' +
+            '<div class="bg-emerald-50/80 rounded-xl py-2 px-1"><p class="text-[11px] font-medium text-emerald-800">Pending Orders</p><p class="text-base font-extrabold text-emerald-950">' + dateScopedOrders.length + '</p></div>' +
+          '</div>' +
+          (otherKeys.length > 0
+            ? '<div class="flex flex-wrap gap-1.5 text-[11px]">' + otherKeys.map((k) => '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">📦 ' + escapeHtml(k) + ': ' + otherItemsMap[k] + ' kg</span>').join('') + '</div>'
+            : '') +
+          '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">' +
+            '<span class="text-[11px] text-slate-500 truncate">' + (state.deliveryInfo.farmPhone ? ('🌾 Farm: ' + escapeHtml(state.deliveryInfo.farmPhone)) : '🌾 Set Farm WhatsApp in Settings') + '</span>' +
+            (dateScopedOrders.length > 0
+              ? '<a href="' + escapeHtml(farmWaUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shrink-0"><i data-lucide="send" class="w-3.5 h-3.5"></i> Send to Farm</a>'
+              : '<span class="text-[11px] text-slate-400 font-semibold">No orders to send</span>') +
+          '</div>' +
+        '</div>';
+
+      const datePillsHtml = uniqueDates.length > 0
+        ? '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">' +
+            '<button type="button" data-order-date="All" class="order-date-btn shrink-0 px-3 py-1 rounded-full text-[11px] font-bold transition ' + (state.orderDateFilter === 'All' ? 'bg-sky-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200') + '">All Dates (' + stageOrders.length + ')</button>' +
+            uniqueDates.map((dk) => {
+              const cnt = stageOrders.filter((o) => (o.deliveryDate || getLocalDateStr(0)) === dk).length;
+              const active = state.orderDateFilter === dk;
+              return '<button type="button" data-order-date="' + dk + '" class="order-date-btn shrink-0 px-3 py-1 rounded-full text-[11px] font-bold transition ' + (active ? 'bg-sky-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200') + '">📅 ' + escapeHtml(formatDeliveryDateLabel(dk)) + ' (' + cnt + ')</button>';
+            }).join('') +
+          '</div>'
+        : '';
+
+      const collectCount = dateScopedOrders.filter((o) => o.paymentStatus === 'Collect').length;
+      const paidCount = dateScopedOrders.filter((o) => o.paymentStatus === 'Paid').length;
+
+      const filtered = dateScopedOrders.filter((o) => {
         if (state.orderFilter === 'Collect' && o.paymentStatus !== 'Collect') return false;
         if (state.orderFilter === 'Paid' && o.paymentStatus !== 'Paid') return false;
         if (!q) return true;
@@ -1670,7 +1784,7 @@
       });
 
       const pillsHtml = [
-        { id: 'All', label: 'Ready to Dispatch', count: stageOrders.length },
+        { id: 'All', label: 'Ready to Dispatch', count: dateScopedOrders.length },
         { id: 'Collect', label: 'Collect Payment', count: collectCount },
         { id: 'Paid', label: 'Paid', count: paidCount }
       ].map((f) => {
@@ -1708,7 +1822,7 @@
             '</div>';
           }).join('');
 
-      return '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">' + pillsHtml + '</div><div class="space-y-2.5">' + cardsHtml + '</div>';
+      return farmWidgetHtml + datePillsHtml + '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">' + pillsHtml + '</div><div class="space-y-2.5">' + cardsHtml + '</div>';
     }
 
     function renderDeliveriesView() {
@@ -1858,7 +1972,7 @@
             return '<div class="bg-white rounded-2xl border-2 ' + (isDelivered ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200') + ' p-4 shadow-sm space-y-3">' +
               '<div class="space-y-2">' +
                 '<div class="flex items-start justify-between gap-2">' +
-                  '<div class="min-w-0"><h3 class="text-base font-extrabold text-slate-900">' + escapeHtml(ord.customerName) + '</h3><p class="text-xs font-medium text-slate-500 mt-0.5">' + escapeHtml(ord.phone) + '</p></div>' +
+                  '<div class="min-w-0"><h3 class="text-base font-extrabold text-slate-900">' + escapeHtml(ord.customerName) + '</h3><a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="text-xs font-medium text-slate-500 hover:text-teal-700 underline decoration-slate-300 mt-0.5 inline-block">' + escapeHtml(ord.phone) + '</a></div>' +
                   (!state.lockedFather && state.role !== 'father' ? '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 shrink-0"><i data-lucide="pencil" class="w-4 h-4"></i></button>' : '') +
                 '</div>' +
                 '<div class="flex flex-wrap gap-1.5">' + itemsHtml + (delCharge > 0 ? '<span class="inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700">+ ₹' + escapeHtml(delCharge) + ' delivery</span>' : '') + '</div>' +
@@ -1880,15 +1994,18 @@
               '</div>' +
               (isDelivered
                 ? '<div class="grid grid-cols-2 gap-2">' +
-                    '<a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
+                    '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> ' + (ord.receiverPhone ? 'Call Receiver' : 'Call') + '</a>' +
                     '<a href="' + escapeHtml(getFeedbackWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" data-mark-feedback="' + ord.id + '" class="mark-feedback-link py-2.5 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm transition ' + (ord.feedbackSent ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white') + '"><i data-lucide="message-circle" class="w-4 h-4"></i> ' + (ord.feedbackSent ? 'Feedback Sent ✓' : 'Send Feedback Msg') + '</a>' +
                   '</div>'
                 : '<div class="grid grid-cols-3 gap-2">' +
-                    '<a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
+                    '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> ' + (ord.receiverPhone ? 'Call Receiver' : 'Call') + '</a>' +
                     '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="message-circle" class="w-4 h-4 text-emerald-700"></i> Notify</a>' +
                     '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm transition"><i data-lucide="navigation" class="w-4 h-4"></i> Navigate</a>' +
                   '</div>'
               ) +
+              (state.deliveryFilter === 'Upcoming' && !state.lockedFather && state.role !== 'father'
+                ? '<button type="button" data-move-to-orders="' + ord.id + '" class="move-to-orders-btn w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 flex items-center justify-center gap-2 transition"><i data-lucide="arrow-left-circle" class="w-4 h-4"></i> Move Back to Orders</button>'
+                : '') +
               '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ' + (isDelivered ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm') + '"><i data-lucide="' + (isDelivered ? 'rotate-ccw' : 'check-circle') + '" class="w-4 h-4"></i>' + (isDelivered ? 'Move Back to Pending' : 'Mark Delivered') + '</button>' +
             '</div>';
           }).join('');
@@ -1906,7 +2023,8 @@
           '<form id="business-setup-form" class="space-y-3">' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Company Name</label><input id="input-company-name" type="text" value="' + escapeHtml(companyName) + '" placeholder="Your business name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Company Logo</label><div class="flex items-center gap-3"><div class="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">' + (logoUrl ? '<img src="' + escapeHtml(logoUrl) + '" alt="Logo" class="w-full h-full object-cover" />' : '<i data-lucide="image" class="w-5 h-5 text-slate-400"></i>') + '</div><div class="flex-1 flex flex-wrap items-center gap-2"><label class="cursor-pointer px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"><i data-lucide="upload" class="w-3.5 h-3.5"></i> ' + (logoUrl ? 'Change Logo' : 'Upload Logo') + '<input id="input-company-logo" type="file" accept="image/*" class="hidden" /></label>' + (logoUrl ? '<button type="button" id="btn-remove-logo" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Remove</button>' : '') + '</div></div></div>' +
-            '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Save Company Branding</button>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Farm Contact WhatsApp Number <span class="font-normal text-slate-400">(for 1-click daily harvest totals)</span></label><input id="input-farm-phone" type="tel" value="' + escapeHtml(state.deliveryInfo.farmPhone || '') + '" placeholder="e.g. 9822104511" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+            '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Save Business &amp; Farm Settings</button>' +
           '</form>' +
         '</div>'
       ) : '';
@@ -2141,6 +2259,16 @@
         });
       });
 
+      main.querySelectorAll('.move-to-orders-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-move-to-orders');
+          const ord = state.orders.find((o) => o.id === id);
+          if (!ord) return;
+          await updateDoc(doc(db, 'orders', id), { deliveryStage: 'Order', deliveryStatus: 'Pending', updatedAt: Date.now() });
+          showToast('Moved ' + ord.customerName + ' back to Orders');
+        });
+      });
+
       main.querySelectorAll('.create-delivery-btn').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = btn.getAttribute('data-create-delivery');
@@ -2198,6 +2326,7 @@
           showToast('Restored ' + (lead ? getLeadDisplayName(lead) : 'lead'));
         });
       });
+      main.querySelectorAll('.order-date-btn').forEach((btn) => btn.addEventListener('click', () => { state.orderDateFilter = btn.getAttribute('data-order-date'); render(); }));
       main.querySelectorAll('.order-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.orderFilter = btn.getAttribute('data-order-filter'); render(); }));
       main.querySelectorAll('.delivery-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.deliveryFilter = btn.getAttribute('data-delivery-filter'); render(); }));
       main.querySelectorAll('.del-view-btn').forEach((btn) => btn.addEventListener('click', () => {
@@ -2419,8 +2548,10 @@
         setupForm.addEventListener('submit', async (e) => {
           e.preventDefault();
           const companyName = main.querySelector('#input-company-name').value.trim();
+          const farmPhone = sanitizePhoneInput(main.querySelector('#input-farm-phone').value);
           await setDoc(doc(db, 'settings', 'company'), { companyName, logoDataUrl: state.settings.logoDataUrl || '' }, { merge: true });
-          showToast('Saved company branding');
+          await setDoc(doc(db, 'settings', 'delivery'), { farmPhone }, { merge: true });
+          showToast('Saved business & farm settings');
         });
       }
 
