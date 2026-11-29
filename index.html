@@ -1908,7 +1908,10 @@
                   '<p class="text-xs text-emerald-700 font-bold mt-0.5">~' + plan.totalRoadKm.toFixed(1) + ' km · ~' + totalTimeText + ' driving est.</p>' +
                   (!state.fatherCoords ? '<p class="text-[11px] text-slate-400">Tap "Locate Me" above to start from your live GPS</p>' : '') +
                 '</div>' +
-                '<a href="' + escapeHtml(multiStopUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"><i data-lucide="navigation" class="w-3.5 h-3.5"></i> Start Full Route</a>' +
+                '<div class="flex items-center gap-1.5">' +
+                  '<a href="https://wa.me/?text=' + encodeURIComponent('🚚 Delivery Route (' + planned.length + ' stops · ~' + plan.totalRoadKm.toFixed(1) + ' km · ~' + totalTimeText + '):\n' + planned.map((st, i) => (i + 1) + '. ' + st.ord.customerName + ' — ' + formatOrderSummaryText(st.ord)).join('\n') + '\n\n🗺️ Open Multi-Stop Google Maps:\n' + multiStopUrl) + '" target="_blank" rel="noopener noreferrer" title="Share route on WhatsApp" class="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm"><i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share</a>' +
+                  '<a href="' + escapeHtml(multiStopUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"><i data-lucide="navigation" class="w-3.5 h-3.5"></i> Start Route</a>' +
+                '</div>' +
               '</div>' +
               '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px]">' +
                 '<label class="inline-flex items-center gap-1.5 font-semibold text-slate-600 cursor-pointer"><input id="chk-return-start" type="checkbox"' + (state.routeReturnToStart ? ' checked' : '') + ' class="rounded border-slate-300 text-emerald-700" /> Return to start (round trip)</label>' +
@@ -1954,14 +1957,16 @@
           : '';
 
         return summaryHtml + toggleHtml +
-          '<div class="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm">' +
-            '<div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">' +
-              '<span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-blue-600"></i> Delivery Map (' + pinned.length + ' pinned)</span>' +
-              '<button id="btn-locate-father" type="button" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold flex items-center gap-1.5"><i data-lucide="crosshair" class="w-3.5 h-3.5"></i> ' + (state.fatherCoords ? 'Update My GPS' : 'Locate Me & Sort') + '</button>' +
+          '<div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">' +
+            '<div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm lg:sticky lg:top-20">' +
+              '<div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">' +
+                '<span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-blue-600"></i> Delivery Map (' + pinned.length + ' pinned)</span>' +
+                '<button id="btn-locate-father" type="button" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold flex items-center gap-1.5"><i data-lucide="crosshair" class="w-3.5 h-3.5"></i> ' + (state.fatherCoords ? 'Update My GPS' : 'Locate Me & Sort') + '</button>' +
+              '</div>' +
+              '<div id="delivery-map" class="h-[340px] lg:h-[560px] w-full" style="z-index: 1;"></div>' +
             '</div>' +
-            '<div id="delivery-map" style="height: 320px; width: 100%; z-index: 1;"></div>' +
-          '</div>' +
-          routeListHtml + unpinnedHtml;
+            '<div class="lg:col-span-5 space-y-3">' + routeListHtml + unpinnedHtml + '</div>' +
+          '</div>';
       }
 
       const emptyMsg = state.deliveryFilter === 'Today' ? 'All of today\'s deliveries completed!' : (state.deliveryFilter === 'Upcoming' ? 'No upcoming advance orders' : 'No delivered orders yet');
@@ -2166,6 +2171,10 @@
       document.getElementById('count-deliveries-tab').textContent = pendingDeliveries;
 
       const isFather = state.role === 'father' || state.lockedFather;
+      const isWideMap = (state.activeTab === 'deliveries' || isFather) && state.deliveryViewMode === 'map';
+      const appContainer = document.getElementById('app');
+      appContainer.classList.toggle('max-w-6xl', isWideMap);
+      appContainer.classList.toggle('max-w-2xl', !isWideMap);
       document.getElementById('header-subtitle').textContent = isFather ? 'Live Sync' : 'Owner View • Live Sync';
       document.getElementById('btn-role-switch').classList.toggle('hidden', state.lockedFather);
       document.getElementById('role-switch-label').textContent = isFather ? 'Owner View' : 'Father\'s View';
