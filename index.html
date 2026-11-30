@@ -1367,8 +1367,10 @@
         let selectedType = 'Call';
         root.querySelector('#btn-deprioritize-this-lead').addEventListener('click', async () => {
           const nextDep = !lead.deprioritized;
+          const updates = { deprioritized: nextDep, updatedAt: Date.now() };
+          if (!nextDep && lead.status === 'Not Interested') updates.status = 'Contacted';
           closeModal();
-          await updateDoc(doc(db, 'leads', lead.id), { deprioritized: nextDep, updatedAt: Date.now() });
+          await updateDoc(doc(db, 'leads', lead.id), updates);
           showToast(nextDep ? 'Deprioritized ' + getLeadDisplayName(lead) : 'Restored ' + getLeadDisplayName(lead));
         });
         root.querySelector('#btn-edit-this-lead').addEventListener('click', () => openLeadFormModal(lead));
@@ -1644,12 +1646,16 @@
             }))
             .filter((it) => it.name && it.quantityKg > 0);
 
-          if (!customerName || !phone || !address || cleanItems.length === 0) return;
+          if (!customerName || !phone || !address || cleanItems.length === 0) {
+            showToast('Please fill customer name, phone, address, and item');
+            return;
+          }
 
           const itemsSubtotal = cleanItems.reduce((sum, it) => sum + it.amount, 0);
           const totalAmount = itemsSubtotal + deliveryCharge;
           const now = Date.now();
-          closeModal();
+          const submitBtn = root.querySelector('button[type="submit"]');
+          if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = 'Saving...'; }
 
           const payload = {
             customerName,
@@ -1672,36 +1678,44 @@
             updatedAt: now
           };
 
-          if (isEdit) {
-            await updateDoc(doc(db, 'orders', existingOrder.id), payload);
-            showToast('Order updated & synced');
-          } else {
-            await addDoc(collection(db, 'orders'), {
-              ...payload,
-              leadId: fromLead ? fromLead.id : null,
-              deliveryStage: 'Order',
-              deliveryStatus: 'Pending',
-              createdAt: now,
-              deliveredAt: null
-            });
-
-            if (fromLead) {
-              const prevInts = Array.isArray(fromLead.interactions) ? fromLead.interactions : [];
-              const summaryStr = cleanItems.map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
-              await updateDoc(doc(db, 'leads', fromLead.id), {
-                name: (fromLead.name || '').trim() || customerName,
-                status: 'Ordered',
-                address,
-                mapsUrl: mapsUrl || fromLead.mapsUrl || '',
-                updatedAt: now,
-                interactions: [{ id: uid('int'), type: 'Other', note: 'Confirmed order: ' + summaryStr + (totalAmount > 0 ? ' (₹' + totalAmount + ', ' + selectedPayment + ')' : ' (' + selectedPayment + ')'), createdAt: now }, ...prevInts]
+          try {
+            if (isEdit) {
+              await updateDoc(doc(db, 'orders', existingOrder.id), payload);
+              closeModal();
+              showToast('Order updated & synced');
+            } else {
+              await addDoc(collection(db, 'orders'), {
+                ...payload,
+                leadId: fromLead ? fromLead.id : null,
+                deliveryStage: 'Order',
+                deliveryStatus: 'Pending',
+                createdAt: now,
+                deliveredAt: null
               });
-            }
 
-            state.activeTab = 'orders';
-            state.orderFilter = 'All';
-            render();
-            showToast('Moved to Orders — tap "Create Delivery" when ready');
+              if (fromLead) {
+                const prevInts = Array.isArray(fromLead.interactions) ? fromLead.interactions : [];
+                const summaryStr = cleanItems.map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
+                await updateDoc(doc(db, 'leads', fromLead.id), {
+                  name: (fromLead.name || '').trim() || customerName,
+                  status: 'Ordered',
+                  deprioritized: false,
+                  address,
+                  mapsUrl: mapsUrl || fromLead.mapsUrl || '',
+                  updatedAt: now,
+                  interactions: [{ id: uid('int'), type: 'Other', note: 'Confirmed order: ' + summaryStr + (totalAmount > 0 ? ' (₹' + totalAmount + ', ' + selectedPayment + ')' : ' (' + selectedPayment + ')'), createdAt: now }, ...prevInts]
+                });
+              }
+
+              closeModal();
+              state.activeTab = 'orders';
+              state.orderFilter = 'All';
+              render();
+              showToast('Moved to Orders — tap "Create Delivery" when ready');
+            }
+          } catch (err) {
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = isEdit ? 'Save Changes' : 'Confirm Order'; }
+            showToast('Error saving order: ' + (err && err.message ? err.message : 'Please try again'));
           }
         });
       });
@@ -2442,7 +2456,8 @@
         btn.addEventListener('click', async () => {
           const id = btn.getAttribute('data-restore-lead');
           const lead = state.leads.find((l) => l.id === id);
-          await updateDoc(doc(db, 'leads', id), { deprioritized: false, updatedAt: Date.now() });
+          const nextStatus = (lead && lead.status === 'Not Interested') ? 'Contacted' : (lead ? lead.status : 'Contacted');
+          await updateDoc(doc(db, 'leads', id), { deprioritized: false, status: nextStatus, updatedAt: Date.now() });
           showToast('Restored ' + (lead ? getLeadDisplayName(lead) : 'lead'));
         });
       });
