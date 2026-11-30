@@ -1644,6 +1644,7 @@
           const fd = new FormData(e.target);
           const customerName = String(fd.get('customerName') || '').trim();
           const phone = sanitizePhoneInput(fd.get('phone') || '');
+          const area = String(fd.get('area') || '').trim();
           const address = String(fd.get('address') || '').trim();
           const mapsUrl = String(fd.get('mapsUrl') || '').trim();
           const notes = String(fd.get('notes') || '').trim();
