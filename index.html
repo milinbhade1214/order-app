@@ -262,6 +262,20 @@
       if (window.lucide) window.lucide.createIcons();
     }
 
+    const appLogs = [];
+    function logEvent(level, msg) {
+      const ts = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      appLogs.unshift('[' + ts + '] ' + level + ': ' + msg);
+      if (appLogs.length > 40) appLogs.length = 40;
+    }
+
+    function withTimeout(promise, ms, label) {
+      return Promise.race([
+        promise,
+        new Promise((_, reject) => setTimeout(() => reject(new Error(label + ' timed out after ' + (ms / 1000) + 's')), ms))
+      ]);
+    }
+
     const state = {
       user: null,
       lockedFather: false,
@@ -1679,24 +1693,27 @@
           };
 
           try {
+            logEvent('INFO', (isEdit ? 'Updating' : 'Creating') + ' order for ' + customerName + ' (fromLead=' + (fromLead ? fromLead.id : 'none') + ')');
             if (isEdit) {
-              await updateDoc(doc(db, 'orders', existingOrder.id), payload);
+              await withTimeout(updateDoc(doc(db, 'orders', existingOrder.id), payload), 8000, 'Update order');
+              logEvent('OK', 'Order updated: ' + existingOrder.id);
               closeModal();
               showToast('Order updated & synced');
             } else {
-              await addDoc(collection(db, 'orders'), {
+              const newRef = await withTimeout(addDoc(collection(db, 'orders'), {
                 ...payload,
                 leadId: fromLead ? fromLead.id : null,
                 deliveryStage: 'Order',
                 deliveryStatus: 'Pending',
                 createdAt: now,
                 deliveredAt: null
-              });
+              }), 8000, 'Create order');
+              logEvent('OK', 'Order created: ' + newRef.id);
 
               if (fromLead) {
                 const prevInts = Array.isArray(fromLead.interactions) ? fromLead.interactions : [];
                 const summaryStr = cleanItems.map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
-                await updateDoc(doc(db, 'leads', fromLead.id), {
+                await withTimeout(updateDoc(doc(db, 'leads', fromLead.id), {
                   name: (fromLead.name || '').trim() || customerName,
                   status: 'Ordered',
                   deprioritized: false,
@@ -1704,7 +1721,8 @@
                   mapsUrl: mapsUrl || fromLead.mapsUrl || '',
                   updatedAt: now,
                   interactions: [{ id: uid('int'), type: 'Other', note: 'Confirmed order: ' + summaryStr + (totalAmount > 0 ? ' (₹' + totalAmount + ', ' + selectedPayment + ')' : ' (' + selectedPayment + ')'), createdAt: now }, ...prevInts]
-                });
+                }), 8000, 'Update lead');
+                logEvent('OK', 'Lead updated to Ordered: ' + fromLead.id);
               }
 
               closeModal();
@@ -1714,8 +1732,10 @@
               showToast('Moved to Orders — tap "Create Delivery" when ready');
             }
           } catch (err) {
+            const errMsg = (err && err.code ? err.code + ': ' : '') + (err && err.message ? err.message : String(err));
+            logEvent('ERROR', errMsg);
             if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = isEdit ? 'Save Changes' : 'Confirm Order'; }
-            showToast('Error saving order: ' + (err && err.message ? err.message : 'Please try again'));
+            showToast('Error: ' + errMsg);
           }
         });
       });
@@ -2269,7 +2289,17 @@
           '<button id="btn-sign-out" type="button" class="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold shrink-0">Sign Out</button>' +
         '</div>';
 
-      return '<div class="space-y-3">' + brandingCard + teamCard + templatesCard + backupCard + accountCard + '</div>';
+      const debugCard = !state.lockedFather ? (
+        '<details class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
+          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="terminal" class="w-4 h-4 text-slate-600"></i><span class="text-sm font-bold text-slate-900">Debug Log (' + appLogs.length + ')</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
+          '<div class="px-4 pb-4 space-y-2.5 border-t border-slate-100 pt-3">' +
+            '<div class="flex items-center justify-between gap-2"><span class="text-[11px] text-slate-500">Recent app &amp; save events</span><button id="btn-copy-logs" type="button" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold">Copy Log</button></div>' +
+            '<pre class="bg-slate-900 text-emerald-300 text-[10px] leading-relaxed p-3 rounded-xl overflow-x-auto max-h-48">' + escapeHtml(appLogs.length ? appLogs.join('\n') : 'No events logged yet.') + '</pre>' +
+          '</div>' +
+        '</details>'
+      ) : '';
+
+      return '<div class="space-y-3">' + brandingCard + teamCard + templatesCard + backupCard + debugCard + accountCard + '</div>';
     }
 
     function render() {
@@ -2843,6 +2873,15 @@
         });
       }
 
+      const copyLogsBtn = main.querySelector('#btn-copy-logs');
+      if (copyLogsBtn) {
+        copyLogsBtn.addEventListener('click', async () => {
+          const text = appLogs.join('\n') || 'No logs';
+          try { await navigator.clipboard.writeText(text); showToast('Copied debug log'); }
+          catch (e) { showToast('Select & copy text from box'); }
+        });
+      }
+
       const signOutBtn = main.querySelector('#btn-sign-out');
       if (signOutBtn) {
         signOutBtn.addEventListener('click', async () => {
@@ -3033,6 +3072,7 @@
       onAuthStateChanged(auth, async (user) => {
         if (user) {
           const email = (user.email || '').toLowerCase();
+          logEvent('AUTH', 'Signed in as ' + email + ' (verified=' + user.emailVerified + ')');
           let resolvedRole = null;
           if (email === 'milinbhade1214@gmail.com') {
             resolvedRole = 'owner';
