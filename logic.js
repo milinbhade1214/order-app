@@ -32,8 +32,12 @@ export function getWhatsAppDigits(phone) {
   return digits;
 }
 
-export function getLocalDateStr(offsetDays = 0, now = new Date()) {
-  const d = new Date(now.getTime());
+function asDate(now) {
+  return now instanceof Date ? now : new Date();
+}
+
+export function getLocalDateStr(offsetDays = 0, now) {
+  const d = new Date(asDate(now).getTime());
   if (offsetDays) d.setDate(d.getDate() + offsetDays);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -41,10 +45,11 @@ export function getLocalDateStr(offsetDays = 0, now = new Date()) {
   return y + '-' + m + '-' + day;
 }
 
-export function formatDeliveryDateLabel(dateStr, now = new Date()) {
+export function formatDeliveryDateLabel(dateStr, now) {
   if (!dateStr) return 'Today';
-  const today = getLocalDateStr(0, now);
-  const tomorrow = getLocalDateStr(1, now);
+  const ref = asDate(now);
+  const today = getLocalDateStr(0, ref);
+  const tomorrow = getLocalDateStr(1, ref);
   if (dateStr === today) return 'Today';
   if (dateStr === tomorrow) return 'Tomorrow';
   const parts = dateStr.split('-');
@@ -66,16 +71,18 @@ export function isInDeliveriesTab(ord) {
   return !!(ord && !isInOrdersTab(ord));
 }
 
-export function isUpcomingOrder(ord, now = new Date()) {
+export function isUpcomingOrder(ord, now) {
+  // NOTE: safe with Array#filter — ignores numeric index passed as 2nd arg
   if (!isInDeliveriesTab(ord) || ord.deliveryStatus === 'Delivered') return false;
   const d = ord.deliveryDate || '';
-  return !!(d && d > getLocalDateStr(0, now));
+  return !!(d && d > getLocalDateStr(0, asDate(now)));
 }
 
-export function isTodayOrDueOrder(ord, now = new Date()) {
+export function isTodayOrDueOrder(ord, now) {
+  // NOTE: safe with Array#filter — ignores numeric index passed as 2nd arg
   if (!isInDeliveriesTab(ord) || ord.deliveryStatus === 'Delivered') return false;
   const d = ord.deliveryDate || '';
-  return !d || d <= getLocalDateStr(0, now);
+  return !d || d <= getLocalDateStr(0, asDate(now));
 }
 
 export function isDeliveredInDeliveries(ord) {

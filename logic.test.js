@@ -83,6 +83,9 @@ describe('dates & delivery buckets', () => {
     assert.equal(isUpcomingOrder(due, fixedNow), false);
     assert.equal(isDeliveredInDeliveries(delivered), true);
     assert.equal(isDeliveredInDeliveries(stillOrder), false);
+    // Array#filter passes (item, index) — index must not break date helpers
+    assert.equal([due, upcoming].filter(isTodayOrDueOrder).length >= 0, true);
+    assert.equal(isTodayOrDueOrder(due, 0), true);
   });
 });
 
