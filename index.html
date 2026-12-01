@@ -266,7 +266,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=12';
+    } from './logic.js?v=13';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -318,6 +318,7 @@
       leadFilter: 'All',
       showDeprioritized: false,
       showOrderedLeads: false,
+      showFollowUps: false,
       orderFilter: 'All',
       orderDateFilter: 'All', 
       deliveryFilter: 'Today',
@@ -1563,9 +1564,10 @@
       const deprioritizedLeads = state.leads.filter((l) => !!l.deprioritized);
       const followUpLeads = getActiveFollowUpLeads(activeLeads);
       const todayFollowUpCount = countTodayFollowUps(activeLeads);
+      const remainingLeads = activeLeads.filter((l) => !hasFollowUp(l));
 
-      const counts = { All: activeLeads.length, New: 0, Contacted: 0, Interested: 0, 'Not Interested': 0, Followups: followUpLeads.length };
-      activeLeads.forEach((l) => { if (counts[l.status] !== undefined) counts[l.status]++; });
+      const counts = { All: remainingLeads.length, New: 0, Contacted: 0, Interested: 0, 'Not Interested': 0, Followups: followUpLeads.length };
+      remainingLeads.forEach((l) => { if (counts[l.status] !== undefined) counts[l.status]++; });
 
       const matchesSearch = (l) => {
         if (!q) return true;
@@ -1574,14 +1576,14 @@
         return (l.name || '').toLowerCase().includes(q) || (l.phone || '').toLowerCase().includes(q) || (l.address || '').toLowerCase().includes(q) || lastNote.toLowerCase().includes(q) || fuNote.toLowerCase().includes(q);
       };
 
-      const filteredActive = activeLeads.filter((l) => {
-        if (state.leadFilter === 'Followups') return hasFollowUp(l) && matchesSearch(l);
-        if (state.leadFilter !== 'All' && l.status !== state.leadFilter) return false;
-        return matchesSearch(l);
-      }).sort((a, b) => {
-        if (state.leadFilter !== 'Followups') return 0;
-        return String(a.followUpDate).localeCompare(String(b.followUpDate)) || (a.updatedAt || 0) - (b.updatedAt || 0);
-      });
+      const viewingFollowups = state.leadFilter === 'Followups';
+      const filteredFollowUps = followUpLeads.filter(matchesSearch);
+      const filteredActive = viewingFollowups
+        ? filteredFollowUps
+        : remainingLeads.filter((l) => {
+            if (state.leadFilter !== 'All' && l.status !== state.leadFilter) return false;
+            return matchesSearch(l);
+          });
       const filteredOrdered = orderedLeads.filter(matchesSearch);
       const filteredDep = deprioritizedLeads.filter(matchesSearch);
 
@@ -1589,16 +1591,16 @@
         ? '<div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i data-lucide="sparkles" class="w-4 h-4 text-[#14532d] shrink-0"></i><span class="text-xs font-medium text-emerald-950 truncate">One-time setup: add your company name &amp; logo</span></div><button type="button" id="btn-goto-setup" class="text-xs font-bold text-[#14532d] bg-white border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100 shrink-0">Set Up</button></div>'
         : '';
 
-      const followUpAlert = todayFollowUpCount > 0
-        ? '<button type="button" id="btn-goto-followups" class="w-full bg-amber-50 border border-amber-300 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-amber-100/80 transition">' +
+      const followUpAlert = todayFollowUpCount > 0 && !viewingFollowups
+        ? '<button type="button" id="btn-expand-followups" class="w-full bg-amber-50 border border-amber-300 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-amber-100/80 transition">' +
             '<div class="flex items-center gap-2 min-w-0">' +
               '<span class="w-8 h-8 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0"><i data-lucide="bell" class="w-4 h-4"></i></span>' +
               '<div class="min-w-0">' +
                 '<p class="text-sm font-bold text-amber-950">' + todayFollowUpCount + ' follow-up' + (todayFollowUpCount === 1 ? '' : 's') + ' due today</p>' +
-                '<p class="text-[11px] text-amber-800/80 truncate">Tap to open Followups</p>' +
+                '<p class="text-[11px] text-amber-800/80 truncate">Tap to expand Follow-ups</p>' +
               '</div>' +
             '</div>' +
-            '<i data-lucide="chevron-right" class="w-4 h-4 text-amber-700 shrink-0"></i>' +
+            '<i data-lucide="chevron-down" class="w-4 h-4 text-amber-700 shrink-0"></i>' +
           '</button>'
         : '';
 
@@ -1615,49 +1617,69 @@
         return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ' + activeCls + '"><span>' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 rounded-full ' + badgeCls + '">' + badgeVal + '</span>' : '') + '</button>';
       }).join('');
 
-      const cardsHtml = filteredActive.length === 0
-        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">' + (state.leadFilter === 'Followups' ? 'No follow-ups set' : 'No active leads here') + '</p><p class="text-xs text-slate-500 mt-1">' + (state.leadFilter === 'Followups' ? 'Open a lead and use Set Follow-up for a reminder call.' : 'Tap "+ Add Lead" to capture a new WhatsApp or call enquiry.') + '</p></div>'
-        : filteredActive.map((lead) => {
-            const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
-            const fuDue = isFollowUpDue(lead);
-            const fuLabel = hasFollowUp(lead) ? formatFollowUpLabel(lead.followUpDate) : '';
-            const cardBorder = fuDue
-              ? 'border-amber-300 ring-1 ring-amber-200'
-              : (hasFollowUp(lead) ? 'border-amber-200/80' : 'border-slate-200/70');
-            const subtitle = hasFollowUp(lead) && lead.followUpNote
-              ? lead.followUpNote
-              : lastNote;
-            return '<div class="relative overflow-hidden rounded-2xl">' +
-              '<div class="absolute inset-0 bg-amber-500 text-white flex items-center justify-end px-5 gap-2 text-xs font-bold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
-              '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card swipe-lead-card relative bg-white rounded-2xl border ' + cardBorder + ' p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer space-y-2.5">' +
-                '<div class="flex items-start justify-between gap-2.5">' +
-                  '<div class="flex items-start gap-3 min-w-0 flex-1">' +
-                    '<div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
-                    '<div class="min-w-0 flex-1">' +
-                      '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span>' +
-                        (hasFollowUp(lead)
-                          ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 inline-flex items-center gap-1 ' + (fuDue ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-900 border border-amber-200') + '"><i data-lucide="bell" class="w-3 h-3"></i>' + escapeHtml(fuLabel) + '</span>'
-                          : '') +
+      const renderFollowUpRow = (lead) => {
+        const fuDue = isFollowUpDue(lead);
+        const fuLabel = formatFollowUpLabel(lead.followUpDate);
+        const note = lead.followUpNote || (lead.interactions && lead.interactions[0] ? lead.interactions[0].note : '');
+        return '<div data-open-lead="' + lead.id + '" class="lead-card bg-white rounded-2xl border ' + (fuDue ? 'border-amber-300 ring-1 ring-amber-200' : 'border-amber-200/80') + ' p-3 flex items-center justify-between gap-2.5 cursor-pointer hover:border-amber-400 transition">' +
+          '<div class="min-w-0 flex-1">' +
+            '<div class="flex items-center gap-2 flex-wrap">' +
+              '<h3 class="text-sm font-bold text-slate-800 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3>' +
+              '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 inline-flex items-center gap-1 ' + (fuDue ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-900 border border-amber-200') + '"><i data-lucide="bell" class="w-3 h-3"></i>' + escapeHtml(fuLabel) + '</span>' +
+            '</div>' +
+            '<p class="text-xs text-slate-500 truncate mt-0.5">' + escapeHtml(note || lead.phone) + '</p>' +
+          '</div>' +
+          '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" data-stop-prop="true" title="Call" class="w-8 h-8 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition shrink-0"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
+        '</div>';
+      };
+
+      const followUpsSectionHtml = (!viewingFollowups && filteredFollowUps.length > 0)
+        ? '<div>' +
+            '<button id="btn-toggle-followups" type="button" class="w-full ' + (todayFollowUpCount > 0 ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300' : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200') + ' rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-bold transition">' +
+              '<span class="flex items-center gap-2"><i data-lucide="bell" class="w-4 h-4 text-amber-700"></i> Follow-ups (' + filteredFollowUps.length + ')' + (todayFollowUpCount > 0 ? ' · ' + todayFollowUpCount + ' due today' : '') + '</span>' +
+              '<i data-lucide="' + (state.showFollowUps ? 'chevron-up' : 'chevron-down') + '" class="w-4 h-4"></i>' +
+            '</button>' +
+            (state.showFollowUps
+              ? '<div class="space-y-2 mt-2">' + filteredFollowUps.map(renderFollowUpRow).join('') + '</div>'
+              : '') +
+          '</div>'
+        : '';
+
+      const cardsHtml = viewingFollowups
+        ? (filteredActive.length === 0
+            ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No follow-ups set</p><p class="text-xs text-slate-500 mt-1">Open a lead and use Set Follow-up for a reminder call.</p></div>'
+            : '<div class="space-y-2">' + filteredActive.map(renderFollowUpRow).join('') + '</div>')
+        : (filteredActive.length === 0
+            ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No active leads here</p><p class="text-xs text-slate-500 mt-1">' + (followUpLeads.length > 0 ? 'Remaining leads are clear — expand Follow-ups above when needed.' : 'Tap "+ Add Lead" to capture a new WhatsApp or call enquiry.') + '</p></div>'
+            : filteredActive.map((lead) => {
+                const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
+                return '<div class="relative overflow-hidden rounded-2xl">' +
+                  '<div class="absolute inset-0 bg-amber-500 text-white flex items-center justify-end px-5 gap-2 text-xs font-bold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
+                  '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card swipe-lead-card relative bg-white rounded-2xl border border-slate-200/70 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer space-y-2.5">' +
+                    '<div class="flex items-start justify-between gap-2.5">' +
+                      '<div class="flex items-start gap-3 min-w-0 flex-1">' +
+                        '<div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
+                        '<div class="min-w-0 flex-1">' +
+                          '<div class="flex items-center gap-2"><h3 class="text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span></div>' +
+                          '<p class="text-xs text-slate-500 mt-0.5 truncate">' + escapeHtml(lead.address || lead.phone) + '</p>' +
+                        '</div>' +
                       '</div>' +
-                      '<p class="text-xs text-slate-500 mt-0.5 truncate">' + escapeHtml(lead.address || lead.phone) + '</p>' +
+                      '<button type="button" data-toggle-welcome="' + lead.id + '" data-stop-prop="true" title="' + (lead.welcomeSent ? 'Welcome msg sent (tap to undo)' : 'Mark welcome msg sent') + '" class="toggle-welcome-btn w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition ' + (lead.welcomeSent ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '"><i data-lucide="check-circle-2" class="w-4 h-4"></i></button>' +
+                    '</div>' +
+                    '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
+                      '<div class="min-w-0 flex-1">' +
+                        '<p class="text-xs text-slate-600 truncate">' + escapeHtml(lastNote) + '</p>' +
+                        '<p class="text-[10px] text-slate-400 mt-0.5">' + escapeHtml(formatTimeAgo(lead.updatedAt)) + '</p>' +
+                      '</div>' +
+                      '<div class="flex items-center gap-1.5 shrink-0" data-stop-prop="true">' +
+                        '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Address Form" class="w-8 h-8 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition"><i data-lucide="map-pin" class="w-4 h-4"></i></a>' +
+                        '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-8 h-8 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
+                        '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" data-mark-welcome="' + lead.id + '" title="Send Welcome Msg" class="mark-welcome-link w-8 h-8 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
+                      '</div>' +
                     '</div>' +
                   '</div>' +
-                  '<button type="button" data-toggle-welcome="' + lead.id + '" data-stop-prop="true" title="' + (lead.welcomeSent ? 'Welcome msg sent (tap to undo)' : 'Mark welcome msg sent') + '" class="toggle-welcome-btn w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition ' + (lead.welcomeSent ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '"><i data-lucide="check-circle-2" class="w-4 h-4"></i></button>' +
-                '</div>' +
-                '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
-                  '<div class="min-w-0 flex-1">' +
-                    '<p class="text-xs text-slate-600 truncate">' + escapeHtml(subtitle) + '</p>' +
-                    '<p class="text-[10px] text-slate-400 mt-0.5">' + escapeHtml(formatTimeAgo(lead.updatedAt)) + '</p>' +
-                  '</div>' +
-                  '<div class="flex items-center gap-1.5 shrink-0" data-stop-prop="true">' +
-                    '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Address Form" class="w-8 h-8 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition"><i data-lucide="map-pin" class="w-4 h-4"></i></a>' +
-                    '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-8 h-8 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
-                    '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" data-mark-welcome="' + lead.id + '" title="Send Welcome Msg" class="mark-welcome-link w-8 h-8 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
-                  '</div>' +
-                '</div>' +
-              '</div>' +
-            '</div>';
-          }).join('');
+                '</div>';
+              }).join(''));
 
       const depSectionHtml = filteredDep.length > 0
         ? '<div class="pt-2">' +
@@ -1703,6 +1725,7 @@
       return setupBanner +
         followUpAlert +
         '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' + filterPills + '</div>' +
+        followUpsSectionHtml +
         '<div class="space-y-2.5">' + cardsHtml + '</div>' +
         orderedSectionHtml +
         depSectionHtml;
@@ -2243,8 +2266,15 @@
     function bindDynamicEvents() {
       const main = document.getElementById('main-content');
       main.querySelectorAll('.lead-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.leadFilter = btn.getAttribute('data-lead-filter'); render(); }));
-      const gotoFollowups = main.querySelector('#btn-goto-followups');
-      if (gotoFollowups) gotoFollowups.addEventListener('click', () => { state.leadFilter = 'Followups'; render(); });
+      const expandFollowups = main.querySelector('#btn-expand-followups');
+      if (expandFollowups) expandFollowups.addEventListener('click', () => { state.showFollowUps = true; render(); });
+      const toggleFollowupsBtn = main.querySelector('#btn-toggle-followups');
+      if (toggleFollowupsBtn) {
+        toggleFollowupsBtn.addEventListener('click', () => {
+          state.showFollowUps = !state.showFollowUps;
+          render();
+        });
+      }
       main.querySelectorAll('.lead-card').forEach((card) => card.addEventListener('click', (e) => {
         if (card.dataset.swiped === '1') { card.dataset.swiped = '0'; return; }
         if (!e.target.closest('[data-stop-prop="true"]')) openLeadDetailsModal(card.getAttribute('data-open-lead'));
