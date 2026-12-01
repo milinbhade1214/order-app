@@ -266,7 +266,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=15';
+    } from './logic.js?v=16';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -417,8 +417,9 @@
         '<style>' +
           '@page { size: A5 portrait; margin: 12mm; }' +
           '* { box-sizing: border-box; }' +
-          'body { margin: 0; font-family: Georgia, "Times New Roman", serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
-          '.sheet { width: 100%; min-height: 100vh; display: flex; flex-direction: column; gap: 14px; }' +
+          'html, body { margin: 0; padding: 0; }' +
+          'body { font-family: Georgia, "Times New Roman", serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+          '.sheet { width: 100%; min-height: 100vh; display: flex; flex-direction: column; gap: 14px; padding: 0; }' +
           '.brand { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #444; font-family: Arial, sans-serif; }' +
           '.name { font-size: 34px; line-height: 1.1; font-weight: 700; margin: 4px 0 0; }' +
           '.meta { font-size: 14px; color: #333; font-family: Arial, sans-serif; }' +
@@ -428,7 +429,6 @@
           '.items div + div { margin-top: 4px; }' +
           '.address { font-size: 18px; line-height: 1.4; white-space: pre-wrap; }' +
           '.footer { margin-top: auto; font-size: 11px; color: #666; font-family: Arial, sans-serif; display: flex; justify-content: space-between; gap: 12px; }' +
-          '@media screen { body { background: #e5e7eb; padding: 24px; } .sheet { max-width: 148mm; min-height: 210mm; margin: 0 auto; background: #fff; padding: 12mm; box-shadow: 0 8px 30px rgba(0,0,0,.12); } }' +
         '</style></head><body><div class="sheet">' +
           '<div><div class="brand">' + escapeHtml(brand) + ' · Delivery Label</div>' +
           '<h1 class="name">' + escapeHtml(name) + '</h1>' +
@@ -441,17 +441,33 @@
             (receiver ? '\n\nReceiver: ' + escapeHtml(receiver) : '') +
           '</div></div>' +
           '<div class="footer"><span>A5 label</span><span>Printed ' + escapeHtml(formatCallTime(Date.now())) + '</span></div>' +
-        '</div>' +
-        '<script>window.onload=function(){window.focus();setTimeout(function(){window.print();},180);};<\/script>' +
-        '</body></html>';
-      const win = window.open('', '_blank', 'noopener,noreferrer,width=720,height=900');
-      if (!win) {
-        showToast('Allow pop-ups to print the label');
-        return;
-      }
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
+        '</div></body></html>';
+
+      // Same-page iframe avoids popup blockers (common in PWA / mobile Chrome).
+      let frame = document.getElementById('print-label-frame');
+      if (frame) frame.remove();
+      frame = document.createElement('iframe');
+      frame.id = 'print-label-frame';
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+      document.body.appendChild(frame);
+
+      const doc = frame.contentDocument || frame.contentWindow.document;
+      doc.open();
+      doc.write(html);
+      doc.close();
+
+      const triggerPrint = () => {
+        try {
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+        } catch (err) {
+          showToast('Could not open print dialog');
+        }
+      };
+
+      // Give the iframe a beat to layout, then print.
+      setTimeout(triggerPrint, 250);
     }
 
     async function recordLeadCall(lead, connected, extraNote) {
