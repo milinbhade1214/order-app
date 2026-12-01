@@ -266,7 +266,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=14';
+    } from './logic.js?v=15';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -397,6 +397,61 @@
       const d = new Date(ts || Date.now());
       return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' +
         d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function printDeliveryLabel(ord) {
+      if (!ord) return;
+      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const name = String(ord.customerName || '').trim() || 'Customer';
+      const phone = String(ord.phone || '').trim();
+      const address = String(ord.address || '').trim() || 'Address not set';
+      const area = String(ord.area || '').trim();
+      const items = getOrderItems(ord);
+      const itemsLines = items.length
+        ? items.map((it) => (Number(it.quantityKg) || 0) + ' kg ' + String(it.name || '').trim()).filter(Boolean)
+        : [formatOrderSummaryText(ord) || '—'];
+      const deliveryDate = ord.deliveryDate ? formatDeliveryDateLabel(ord.deliveryDate) : '';
+      const receiver = [ord.receiverName, ord.receiverPhone].filter(Boolean).join(' · ');
+      const html =
+        '<!DOCTYPE html><html><head><meta charset="utf-8" /><title>Label — ' + escapeHtml(name) + '</title>' +
+        '<style>' +
+          '@page { size: A5 portrait; margin: 12mm; }' +
+          '* { box-sizing: border-box; }' +
+          'body { margin: 0; font-family: Georgia, "Times New Roman", serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+          '.sheet { width: 100%; min-height: 100vh; display: flex; flex-direction: column; gap: 14px; }' +
+          '.brand { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #444; font-family: Arial, sans-serif; }' +
+          '.name { font-size: 34px; line-height: 1.1; font-weight: 700; margin: 4px 0 0; }' +
+          '.meta { font-size: 14px; color: #333; font-family: Arial, sans-serif; }' +
+          '.box { border: 2px solid #111; border-radius: 8px; padding: 14px 16px; }' +
+          '.label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #555; font-family: Arial, sans-serif; margin-bottom: 8px; }' +
+          '.items { font-size: 22px; line-height: 1.35; font-weight: 700; }' +
+          '.items div + div { margin-top: 4px; }' +
+          '.address { font-size: 18px; line-height: 1.4; white-space: pre-wrap; }' +
+          '.footer { margin-top: auto; font-size: 11px; color: #666; font-family: Arial, sans-serif; display: flex; justify-content: space-between; gap: 12px; }' +
+          '@media screen { body { background: #e5e7eb; padding: 24px; } .sheet { max-width: 148mm; min-height: 210mm; margin: 0 auto; background: #fff; padding: 12mm; box-shadow: 0 8px 30px rgba(0,0,0,.12); } }' +
+        '</style></head><body><div class="sheet">' +
+          '<div><div class="brand">' + escapeHtml(brand) + ' · Delivery Label</div>' +
+          '<h1 class="name">' + escapeHtml(name) + '</h1>' +
+          (phone || area || deliveryDate
+            ? '<div class="meta">' + [phone, area ? ('Area: ' + area) : '', deliveryDate ? ('Delivery: ' + deliveryDate) : ''].filter(Boolean).map(escapeHtml).join(' · ') + '</div>'
+            : '') +
+          '</div>' +
+          '<div class="box"><div class="label">Order</div><div class="items">' + itemsLines.map((line) => '<div>' + escapeHtml(line) + '</div>').join('') + '</div></div>' +
+          '<div class="box"><div class="label">Address</div><div class="address">' + escapeHtml(address) +
+            (receiver ? '\n\nReceiver: ' + escapeHtml(receiver) : '') +
+          '</div></div>' +
+          '<div class="footer"><span>A5 label</span><span>Printed ' + escapeHtml(formatCallTime(Date.now())) + '</span></div>' +
+        '</div>' +
+        '<script>window.onload=function(){window.focus();setTimeout(function(){window.print();},180);};<\/script>' +
+        '</body></html>';
+      const win = window.open('', '_blank', 'noopener,noreferrer,width=720,height=900');
+      if (!win) {
+        showToast('Allow pop-ups to print the label');
+        return;
+      }
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
     }
 
     async function recordLeadCall(lead, connected, extraNote) {
@@ -2105,7 +2160,10 @@
             return '<div class="bg-white rounded-2xl border-2 ' + (isDelivered ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200') + ' p-4 shadow-sm space-y-3">' +
               '<div class="space-y-2">' +
                 '<div class="flex items-start justify-between gap-2">' +
-                  '<div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-base font-extrabold text-slate-900">' + escapeHtml(ord.customerName) + '</h3>' + (ord.area ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">📍 ' + escapeHtml(ord.area) + '</span>' : '') + '</div><a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="text-xs font-medium text-slate-500 hover:text-teal-700 underline decoration-slate-300 mt-0.5 inline-block">' + escapeHtml(ord.phone) + '</a></div>' +
+                  '<div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-base font-extrabold text-slate-900">' + escapeHtml(ord.customerName) + '</h3>' +
+                    '<button type="button" data-print-label="' + ord.id + '" title="Print A5 label" class="print-label-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold shrink-0"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print</button>' +
+                    (ord.area ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">📍 ' + escapeHtml(ord.area) + '</span>' : '') +
+                  '</div><a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="text-xs font-medium text-slate-500 hover:text-teal-700 underline decoration-slate-300 mt-0.5 inline-block">' + escapeHtml(ord.phone) + '</a></div>' +
                   (!state.lockedFather && state.role !== 'father' ? '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 shrink-0"><i data-lucide="pencil" class="w-4 h-4"></i></button>' : '') +
                 '</div>' +
                 '<div class="flex flex-wrap gap-1.5">' + itemsHtml + (delCharge > 0 ? '<span class="inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700">+ ₹' + escapeHtml(delCharge) + ' delivery</span>' : '') + '</div>' +
@@ -2511,6 +2569,12 @@
       main.querySelectorAll('.order-date-btn').forEach((btn) => btn.addEventListener('click', () => { state.orderDateFilter = btn.getAttribute('data-order-date'); render(); }));
       main.querySelectorAll('.order-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.orderFilter = btn.getAttribute('data-order-filter'); render(); }));
       main.querySelectorAll('.delivery-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.deliveryFilter = btn.getAttribute('data-delivery-filter'); render(); }));
+      main.querySelectorAll('.print-label-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ord = state.orders.find((o) => o.id === btn.getAttribute('data-print-label'));
+          if (ord) printDeliveryLabel(ord);
+        });
+      });
       main.querySelectorAll('.del-view-btn').forEach((btn) => btn.addEventListener('click', () => {
         state.deliveryViewMode = btn.getAttribute('data-del-view');
         if (state.deliveryViewMode === 'map' && !state.fatherCoords && navigator.geolocation) {
