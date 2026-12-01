@@ -266,7 +266,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=16';
+    } from './logic.js?v=17';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -402,6 +402,7 @@
     function printDeliveryLabel(ord) {
       if (!ord) return;
       const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const logoUrl = state.settings.logoDataUrl || '';
       const name = String(ord.customerName || '').trim() || 'Customer';
       const phone = String(ord.phone || '').trim();
       const address = String(ord.address || '').trim() || 'Address not set';
@@ -412,35 +413,72 @@
         : [formatOrderSummaryText(ord) || '—'];
       const deliveryDate = ord.deliveryDate ? formatDeliveryDateLabel(ord.deliveryDate) : '';
       const receiver = [ord.receiverName, ord.receiverPhone].filter(Boolean).join(' · ');
+      const total = getOrderTotal(ord);
+      const payLine = ord.paymentStatus === 'Paid'
+        ? ('Paid' + (total > 0 ? ' · ₹' + total : ''))
+        : ('Collect' + (total > 0 ? ' · ₹' + total : ''));
       const html =
         '<!DOCTYPE html><html><head><meta charset="utf-8" /><title>Label — ' + escapeHtml(name) + '</title>' +
         '<style>' +
-          '@page { size: A5 portrait; margin: 12mm; }' +
+          '@page { size: A5 portrait; margin: 10mm; }' +
           '* { box-sizing: border-box; }' +
-          'html, body { margin: 0; padding: 0; }' +
-          'body { font-family: Georgia, "Times New Roman", serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
-          '.sheet { width: 100%; min-height: 100vh; display: flex; flex-direction: column; gap: 14px; padding: 0; }' +
-          '.brand { font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: #444; font-family: Arial, sans-serif; }' +
-          '.name { font-size: 34px; line-height: 1.1; font-weight: 700; margin: 4px 0 0; }' +
-          '.meta { font-size: 14px; color: #333; font-family: Arial, sans-serif; }' +
-          '.box { border: 2px solid #111; border-radius: 8px; padding: 14px 16px; }' +
-          '.label { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #555; font-family: Arial, sans-serif; margin-bottom: 8px; }' +
-          '.items { font-size: 22px; line-height: 1.35; font-weight: 700; }' +
-          '.items div + div { margin-top: 4px; }' +
-          '.address { font-size: 18px; line-height: 1.4; white-space: pre-wrap; }' +
-          '.footer { margin-top: auto; font-size: 11px; color: #666; font-family: Arial, sans-serif; display: flex; justify-content: space-between; gap: 12px; }' +
+          'html, body { margin: 0; padding: 0; height: 100%; }' +
+          'body { font-family: Arial, Helvetica, sans-serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+          '.sheet { width: 100%; min-height: 100vh; display: flex; flex-direction: column; gap: 10px; }' +
+          '.brand-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid #14532d; }' +
+          '.brand-left { display: flex; align-items: center; gap: 10px; min-width: 0; }' +
+          '.brand-logo { width: 42px; height: 42px; border-radius: 8px; object-fit: cover; border: 1px solid #d1d5db; }' +
+          '.brand-mark { width: 42px; height: 42px; border-radius: 8px; background: #14532d; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; }' +
+          '.brand-name { font-size: 16px; font-weight: 800; color: #14532d; line-height: 1.15; }' +
+          '.brand-sub { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #6b7280; margin-top: 2px; }' +
+          '.brand-date { text-align: right; font-size: 11px; color: #4b5563; white-space: nowrap; }' +
+          '.name-block { border: 2.5px solid #111; border-radius: 10px; padding: 14px 16px; background: #f8fafc; }' +
+          '.name-kicker { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #6b7280; margin-bottom: 4px; }' +
+          '.name { font-size: 32px; line-height: 1.08; font-weight: 800; margin: 0; letter-spacing: -0.02em; }' +
+          '.name-meta { margin-top: 8px; font-size: 13px; color: #374151; display: flex; flex-wrap: wrap; gap: 6px 14px; }' +
+          '.name-meta span { display: inline-flex; align-items: center; }' +
+          '.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }' +
+          '.col { border: 2px solid #111; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; min-height: 160px; }' +
+          '.col-title { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 800; color: #14532d; border-bottom: 1px solid #d1d5db; padding-bottom: 6px; margin-bottom: 10px; }' +
+          '.order-list { font-size: 18px; font-weight: 700; line-height: 1.35; }' +
+          '.order-list div + div { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #d1d5db; }' +
+          '.pay { margin-top: auto; padding-top: 10px; font-size: 13px; font-weight: 700; }' +
+          '.address { font-size: 15px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }' +
+          '.receiver { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #d1d5db; font-size: 12px; color: #374151; }' +
+          '.footer { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; color: #6b7280; padding-top: 6px; border-top: 1px solid #e5e7eb; }' +
         '</style></head><body><div class="sheet">' +
-          '<div><div class="brand">' + escapeHtml(brand) + ' · Delivery Label</div>' +
-          '<h1 class="name">' + escapeHtml(name) + '</h1>' +
-          (phone || area || deliveryDate
-            ? '<div class="meta">' + [phone, area ? ('Area: ' + area) : '', deliveryDate ? ('Delivery: ' + deliveryDate) : ''].filter(Boolean).map(escapeHtml).join(' · ') + '</div>'
-            : '') +
+          '<div class="brand-bar">' +
+            '<div class="brand-left">' +
+              (logoUrl
+                ? '<img class="brand-logo" src="' + escapeHtml(logoUrl) + '" alt="" />'
+                : '<div class="brand-mark">' + escapeHtml((brand.charAt(0) || 'O').toUpperCase()) + '</div>') +
+              '<div><div class="brand-name">' + escapeHtml(brand) + '</div><div class="brand-sub">Delivery Label</div></div>' +
+            '</div>' +
+            '<div class="brand-date">' + (deliveryDate ? ('Delivery<br><strong>' + escapeHtml(deliveryDate) + '</strong>') : ('Printed<br><strong>' + escapeHtml(formatCallTime(Date.now())) + '</strong>')) + '</div>' +
           '</div>' +
-          '<div class="box"><div class="label">Order</div><div class="items">' + itemsLines.map((line) => '<div>' + escapeHtml(line) + '</div>').join('') + '</div></div>' +
-          '<div class="box"><div class="label">Address</div><div class="address">' + escapeHtml(address) +
-            (receiver ? '\n\nReceiver: ' + escapeHtml(receiver) : '') +
-          '</div></div>' +
-          '<div class="footer"><span>A5 label</span><span>Printed ' + escapeHtml(formatCallTime(Date.now())) + '</span></div>' +
+          '<div class="name-block">' +
+            '<div class="name-kicker">Customer</div>' +
+            '<h1 class="name">' + escapeHtml(name) + '</h1>' +
+            ((phone || area)
+              ? '<div class="name-meta">' +
+                  (phone ? '<span>' + escapeHtml(phone) + '</span>' : '') +
+                  (area ? '<span>' + escapeHtml(area) + '</span>' : '') +
+                '</div>'
+              : '') +
+          '</div>' +
+          '<div class="cols">' +
+            '<div class="col">' +
+              '<div class="col-title">Order</div>' +
+              '<div class="order-list">' + itemsLines.map((line) => '<div>' + escapeHtml(line) + '</div>').join('') + '</div>' +
+              '<div class="pay">' + escapeHtml(payLine) + '</div>' +
+            '</div>' +
+            '<div class="col">' +
+              '<div class="col-title">Address</div>' +
+              '<div class="address">' + escapeHtml(address) + '</div>' +
+              (receiver ? '<div class="receiver"><strong>Receiver</strong><br>' + escapeHtml(receiver) + '</div>' : '') +
+            '</div>' +
+          '</div>' +
+          '<div class="footer"><span>A5 · ' + escapeHtml(brand) + '</span><span>' + escapeHtml(formatCallTime(Date.now())) + '</span></div>' +
         '</div></body></html>';
 
       // Same-page iframe avoids popup blockers (common in PWA / mobile Chrome).
@@ -466,7 +504,6 @@
         }
       };
 
-      // Give the iframe a beat to layout, then print.
       setTimeout(triggerPrint, 250);
     }
 
