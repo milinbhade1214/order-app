@@ -266,7 +266,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=13';
+    } from './logic.js?v=14';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -391,6 +391,40 @@
       const d = new Date(ts);
       return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ' · ' +
         d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+
+    function formatCallTime(ts) {
+      const d = new Date(ts || Date.now());
+      return d.toLocaleDateString([], { day: 'numeric', month: 'short' }) + ', ' +
+        d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    }
+
+    async function recordLeadCall(lead, connected, extraNote) {
+      if (!lead || !lead.id || !db) return null;
+      const now = Date.now();
+      const timeStr = formatCallTime(now);
+      const phone = String(lead.phone || '').trim() || 'this number';
+      const outcome = connected ? 'Connected' : 'Not connected';
+      const detail = String(extraNote || '').trim();
+      const note = 'Called ' + phone + ' · ' + outcome + ' · ' + timeStr + (detail ? ' — ' + detail : '');
+      const prev = Array.isArray(lead.interactions) ? lead.interactions : [];
+      const updated = [{
+        id: uid('int'),
+        type: 'Call',
+        note,
+        connected: !!connected,
+        createdAt: now
+      }, ...prev];
+      const nextStatus = lead.status === 'New' ? 'Contacted' : lead.status;
+      await updateDoc(doc(db, 'leads', lead.id), {
+        interactions: updated,
+        status: nextStatus,
+        lastCalledAt: now,
+        lastCallConnected: !!connected,
+        updatedAt: now
+      });
+      showToast('Call logged · ' + outcome + ' · ' + timeStr);
+      return now;
     }
 
     function getWhatsAppUrl(phone, text) {
@@ -1070,8 +1104,9 @@
         '</div>' +
         '<div class="p-5 space-y-4 overflow-y-auto">' +
           '<div class="flex flex-wrap items-center justify-between gap-2">' +
-            '<div class="flex items-center gap-2">' +
-              '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 text-teal-800 text-xs font-semibold border border-teal-200 hover:bg-teal-100"><i data-lucide="phone" class="w-3.5 h-3.5"></i> Call</a>' +
+            '<div class="flex items-center gap-2 flex-wrap">' +
+              '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 text-teal-800 text-xs font-semibold border border-teal-200 hover:bg-teal-100"><i data-lucide="phone" class="w-3.5 h-3.5"></i> Dial</a>' +
+              '<button id="btn-show-log-call" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold border border-sky-700"><i data-lucide="phone-call" class="w-3.5 h-3.5"></i> Log Call</button>' +
               '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200 hover:bg-emerald-100"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i> Welcome Msg</a>' +
               (lead.address || lead.mapsUrl ? '<a href="' + escapeHtml(getMapsUrl(lead.mapsUrl, lead.address)) + '" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 text-blue-800 text-xs font-semibold border border-blue-200 hover:bg-blue-100"><i data-lucide="map-pin" class="w-3.5 h-3.5"></i> Map</a>' : '') +
             '</div>' +
@@ -1079,6 +1114,9 @@
               ['New', 'Contacted', 'Interested', 'Ordered', 'Not Interested'].map((st) => '<option value="' + st + '"' + (lead.status === st ? ' selected' : '') + '>' + st + '</option>').join('') +
             '</select>' +
           '</div>' +
+          (lead.lastCalledAt
+            ? '<div class="rounded-xl px-3 py-2 border text-xs flex items-center gap-2 ' + (lead.lastCallConnected ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-slate-50 border-slate-200 text-slate-700') + '"><i data-lucide="phone-call" class="w-3.5 h-3.5 shrink-0"></i><span>Last call: <strong>' + escapeHtml(formatCallTime(lead.lastCalledAt)) + '</strong> · ' + (lead.lastCallConnected ? 'Connected' : 'Not connected') + '</span></div>'
+            : '') +
           (lead.address
             ? '<div class="bg-slate-50 rounded-xl p-3 border border-slate-100 text-xs text-slate-600 flex items-start gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i><span>' + escapeHtml(lead.address) + '</span></div>'
             : '<div class="bg-slate-50 rounded-xl px-3 py-2 border border-dashed border-slate-200 text-xs text-slate-400 flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 shrink-0"></i><span>No address yet — enter it when confirming the order.</span></div>') +
@@ -1086,6 +1124,28 @@
             '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="map-pin" class="w-4 h-4"></i> Request Address</a>' +
             '<button id="btn-show-followup" type="button" class="w-full py-2.5 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="bell" class="w-4 h-4"></i> Set Follow-up' + (hasFollowUp(lead) ? ' · ' + escapeHtml(formatFollowUpLabel(lead.followUpDate)) : '') + '</button>' +
             '<button id="btn-confirm-order-from-lead" type="button" class="w-full py-2.5 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Confirm Order</button>' +
+          '</div>' +
+          '<div id="log-call-panel" class="hidden border border-sky-300 rounded-xl p-3.5 bg-sky-50 space-y-3">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<h3 class="text-sm font-bold text-sky-950 flex items-center gap-1.5"><i data-lucide="phone-call" class="w-4 h-4"></i> Log Call</h3>' +
+              '<span class="text-[11px] font-semibold text-sky-800">' + escapeHtml(formatCallTime(Date.now())) + '</span>' +
+            '</div>' +
+            '<p class="text-xs text-sky-900/80">Number: <strong>' + escapeHtml(lead.phone || '') + '</strong> · time is saved automatically</p>' +
+            '<div>' +
+              '<label class="block text-xs font-semibold text-sky-950 mb-1.5">Outcome *</label>' +
+              '<div class="grid grid-cols-2 gap-2">' +
+                '<button type="button" data-call-outcome="connected" class="call-outcome-btn py-2.5 rounded-xl text-xs font-bold border bg-white border-sky-300 text-sky-950 hover:bg-sky-100">Connected</button>' +
+                '<button type="button" data-call-outcome="missed" class="call-outcome-btn py-2.5 rounded-xl text-xs font-bold border bg-white border-sky-300 text-sky-950 hover:bg-sky-100">Not connected</button>' +
+              '</div>' +
+            '</div>' +
+            '<div>' +
+              '<label class="block text-xs font-semibold text-sky-950 mb-1">Note (optional)</label>' +
+              '<input id="log-call-note-input" type="text" placeholder="e.g. Will order Friday" class="w-full px-3 py-2.5 rounded-xl border border-sky-300 bg-white text-sm" />' +
+            '</div>' +
+            '<div class="flex items-center justify-end gap-2">' +
+              '<button id="btn-cancel-log-call" type="button" class="px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-white border border-slate-200">Cancel</button>' +
+              '<button id="btn-save-log-call" type="button" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-700 text-white shadow-sm">Save Call Log</button>' +
+            '</div>' +
           '</div>' +
           '<div id="followup-panel" class="' + (hasFollowUp(lead) ? '' : 'hidden ') + 'border border-amber-300 rounded-xl p-3.5 bg-amber-50 space-y-3">' +
             '<div class="flex items-center justify-between gap-2">' +
@@ -1130,7 +1190,10 @@
               ? '<p class="text-xs text-slate-400 italic py-2">No interactions recorded yet.</p>'
               : '<div class="space-y-2">' + interactions.map((it) => {
                   const typeCls = it.type === 'Call' ? 'bg-sky-50 text-sky-700 border-sky-200' : (it.type === 'WhatsApp' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-700 border-slate-200');
-                  return '<div class="p-3 rounded-xl bg-slate-50 border border-slate-100"><div class="flex items-center justify-between gap-2 mb-1"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-md border ' + typeCls + '">' + escapeHtml(it.type) + '</span><span class="text-[11px] text-slate-400">' + escapeHtml(formatShortDate(it.createdAt)) + '</span></div><p class="text-sm text-slate-800">' + escapeHtml(it.note) + '</p></div>';
+                  const outcomeBadge = it.type === 'Call' && typeof it.connected === 'boolean'
+                    ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ' + (it.connected ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200') + '">' + (it.connected ? 'Connected' : 'Not connected') + '</span>'
+                    : '';
+                  return '<div class="p-3 rounded-xl bg-slate-50 border border-slate-100"><div class="flex items-center justify-between gap-2 mb-1"><div class="flex items-center gap-1.5 flex-wrap"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-md border ' + typeCls + '">' + escapeHtml(it.type) + '</span>' + outcomeBadge + '</div><span class="text-[11px] text-slate-400">' + escapeHtml(formatShortDate(it.createdAt)) + '</span></div><p class="text-sm text-slate-800">' + escapeHtml(it.note) + '</p></div>';
                 }).join('') + '</div>') +
           '</div>' +
           (leadOrders.length > 0 ? '<div><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Orders Placed (' + leadOrders.length + ')</h3><div class="space-y-2">' + leadOrders.map((ord) => {
@@ -1187,6 +1250,46 @@
           if (dateEl) dateEl.focus();
           followUpPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         });
+
+        const logCallPanel = root.querySelector('#log-call-panel');
+        let selectedCallOutcome = null;
+        const paintCallOutcome = () => {
+          root.querySelectorAll('.call-outcome-btn').forEach((b) => {
+            const key = b.getAttribute('data-call-outcome');
+            const active = selectedCallOutcome === key;
+            const connected = key === 'connected';
+            b.className = 'call-outcome-btn py-2.5 rounded-xl text-xs font-bold border transition ' +
+              (active
+                ? (connected ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-slate-700 text-white border-slate-800')
+                : 'bg-white border-sky-300 text-sky-950 hover:bg-sky-100');
+          });
+        };
+        root.querySelector('#btn-show-log-call').addEventListener('click', () => {
+          logCallPanel.classList.remove('hidden');
+          selectedCallOutcome = null;
+          paintCallOutcome();
+          logCallPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+        root.querySelector('#btn-cancel-log-call').addEventListener('click', () => {
+          logCallPanel.classList.add('hidden');
+          selectedCallOutcome = null;
+        });
+        root.querySelectorAll('.call-outcome-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            selectedCallOutcome = btn.getAttribute('data-call-outcome');
+            paintCallOutcome();
+          });
+        });
+        root.querySelector('#btn-save-log-call').addEventListener('click', async () => {
+          if (!selectedCallOutcome) {
+            showToast('Pick Connected or Not connected');
+            return;
+          }
+          const noteVal = (root.querySelector('#log-call-note-input').value || '').trim();
+          closeModal();
+          await recordLeadCall(lead, selectedCallOutcome === 'connected', noteVal);
+        });
+
         root.querySelectorAll('.int-type-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
             selectedType = btn.getAttribute('data-int-type');
@@ -1653,6 +1756,9 @@
             ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No active leads here</p><p class="text-xs text-slate-500 mt-1">' + (followUpLeads.length > 0 ? 'Remaining leads are clear — expand Follow-ups above when needed.' : 'Tap "+ Add Lead" to capture a new WhatsApp or call enquiry.') + '</p></div>'
             : filteredActive.map((lead) => {
                 const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
+                const lastCallHint = lead.lastCalledAt
+                  ? '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + (lead.lastCallConnected ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">Call ' + escapeHtml(formatCallTime(lead.lastCalledAt).split(',')[0] || '') + '</span>'
+                  : '';
                 return '<div class="relative overflow-hidden rounded-2xl">' +
                   '<div class="absolute inset-0 bg-amber-500 text-white flex items-center justify-end px-5 gap-2 text-xs font-bold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
                   '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card swipe-lead-card relative bg-white rounded-2xl border border-slate-200/70 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer space-y-2.5">' +
@@ -1660,7 +1766,7 @@
                       '<div class="flex items-start gap-3 min-w-0 flex-1">' +
                         '<div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
                         '<div class="min-w-0 flex-1">' +
-                          '<div class="flex items-center gap-2"><h3 class="text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span></div>' +
+                          '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span>' + lastCallHint + '</div>' +
                           '<p class="text-xs text-slate-500 mt-0.5 truncate">' + escapeHtml(lead.address || lead.phone) + '</p>' +
                         '</div>' +
                       '</div>' +
