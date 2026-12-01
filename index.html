@@ -257,8 +257,16 @@
       planShortestRoute as planShortestRoutePure,
       buildMultiStopGoogleMapsUrl,
       parseReceiverFromNote,
-      buildFarmRequirementMessage
-    } from './logic.js?v=8';
+      buildFarmRequirementMessage,
+      hasFollowUp,
+      isFollowUpDue,
+      isFollowUpOverdue,
+      isFollowUpToday,
+      getNextWeekdayDateStr,
+      formatFollowUpLabel,
+      getActiveFollowUpLeads,
+      countTodayFollowUps
+    } from './logic.js?v=12';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -303,6 +311,8 @@
     const state = {
       user: null,
       lockedFather: false,
+      canManageSettings: false,
+      accessExpiresAt: null,
       role: 'owner',
       activeTab: 'leads',
       leadFilter: 'All',
@@ -318,6 +328,7 @@
       searchOpen: false,
       searchQuery: '',
       settings: { companyName: '', logoDataUrl: '' },
+      settingsLoaded: false,
       deliveryInfo: {
         driverName: 'Narayan Bhade',
         driverPhones: '9403248854, 9765620674',
@@ -731,43 +742,42 @@
 
       unsubscribers.push(
         onSnapshot(doc(db, 'settings', 'company'), (snap) => {
-          if (snap.exists()) {
-            const d = snap.data();
-            state.settings = { companyName: d.companyName || '', logoDataUrl: d.logoDataUrl || '' };
-            render();
-          }
+          const d = snap.exists() ? snap.data() : {};
+          state.settings = {
+            companyName: d.companyName || '',
+            logoDataUrl: d.logoDataUrl || ''
+          };
+          state.settingsLoaded = true;
+          logEvent('OK', 'Company settings synced' + (state.settings.companyName ? (': ' + state.settings.companyName) : ''));
+          render();
         }, onSnapErr('Settings'))
       );
 
       unsubscribers.push(
         onSnapshot(doc(db, 'settings', 'delivery'), (snap) => {
-          if (snap.exists()) {
-            const d = snap.data();
-            state.deliveryInfo = {
-              driverName: d.driverName || 'Narayan Bhade',
-              driverPhones: d.driverPhones || '9403248854, 9765620674',
-              vehicleNumber: d.vehicleNumber || '',
-              farmPhone: d.farmPhone || ''
-            };
-            render();
-          }
+          const d = snap.exists() ? snap.data() : {};
+          state.deliveryInfo = {
+            driverName: d.driverName || 'Narayan Bhade',
+            driverPhones: d.driverPhones || '9403248854, 9765620674',
+            vehicleNumber: d.vehicleNumber || '',
+            farmPhone: d.farmPhone || ''
+          };
+          render();
         }, onSnapErr('Delivery settings'))
       );
 
       unsubscribers.push(
         onSnapshot(doc(db, 'settings', 'templates'), (snap) => {
-          if (snap.exists()) {
-            const d = snap.data();
-            state.templates = {
-              welcome: d.welcome || DEFAULT_TEMPLATES.welcome,
-              address: d.address || DEFAULT_TEMPLATES.address,
-              confirmed: d.confirmed || DEFAULT_TEMPLATES.confirmed,
-              delivery: d.delivery || DEFAULT_TEMPLATES.delivery,
-              groupLink: d.groupLink || DEFAULT_TEMPLATES.groupLink,
-              feedback: d.feedback || DEFAULT_TEMPLATES.feedback
-            };
-            render();
-          }
+          const d = snap.exists() ? snap.data() : {};
+          state.templates = {
+            welcome: d.welcome || DEFAULT_TEMPLATES.welcome,
+            address: d.address || DEFAULT_TEMPLATES.address,
+            confirmed: d.confirmed || DEFAULT_TEMPLATES.confirmed,
+            delivery: d.delivery || DEFAULT_TEMPLATES.delivery,
+            groupLink: d.groupLink || DEFAULT_TEMPLATES.groupLink,
+            feedback: d.feedback || DEFAULT_TEMPLATES.feedback
+          };
+          render();
         }, onSnapErr('Templates'))
       );
 
@@ -876,6 +886,7 @@
     function stopSync() {
       unsubscribers.forEach((fn) => { try { fn(); } catch (e) {} });
       unsubscribers = [];
+      state.settingsLoaded = false;
     }
 
     // Modals
@@ -903,9 +914,23 @@
           const driverName = String(fd.get('driverName') || '').trim() || 'Narayan Bhade';
           const driverPhones = String(fd.get('driverPhones') || '').trim() || '9403248854, 9765620674';
           const vehicleNumber = String(fd.get('vehicleNumber') || '').trim();
+          if (!state.canManageSettings) {
+            showToast('Only permanent owners can change settings');
+            return;
+          }
           closeModal();
-          await setDoc(doc(db, 'settings', 'delivery'), { driverName, driverPhones, vehicleNumber }, { merge: true });
-          showToast('Delivery contact updated');
+          try {
+            await withTimeout(setDoc(doc(db, 'settings', 'delivery'), {
+              driverName,
+              driverPhones,
+              vehicleNumber,
+              updatedAt: Date.now()
+            }, { merge: true }), 8000, 'Save delivery contact');
+            state.deliveryInfo = { ...state.deliveryInfo, driverName, driverPhones, vehicleNumber };
+            showToast('Delivery contact saved to cloud');
+          } catch (err) {
+            showToast('Save failed: ' + ((err && err.message) || String(err)));
+          }
         });
       });
     }
@@ -1056,9 +1081,35 @@
           (lead.address
             ? '<div class="bg-slate-50 rounded-xl p-3 border border-slate-100 text-xs text-slate-600 flex items-start gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i><span>' + escapeHtml(lead.address) + '</span></div>'
             : '<div class="bg-slate-50 rounded-xl px-3 py-2 border border-dashed border-slate-200 text-xs text-slate-400 flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 shrink-0"></i><span>No address yet — enter it when confirming the order.</span></div>') +
-          '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
-            '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="map-pin" class="w-4 h-4"></i> Request Address (WhatsApp)</a>' +
-            '<button id="btn-confirm-order-from-lead" type="button" class="w-full py-2.5 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Confirm New Order</button>' +
+          '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' +
+            '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="map-pin" class="w-4 h-4"></i> Request Address</a>' +
+            '<button id="btn-show-followup" type="button" class="w-full py-2.5 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="bell" class="w-4 h-4"></i> Set Follow-up' + (hasFollowUp(lead) ? ' · ' + escapeHtml(formatFollowUpLabel(lead.followUpDate)) : '') + '</button>' +
+            '<button id="btn-confirm-order-from-lead" type="button" class="w-full py-2.5 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Confirm Order</button>' +
+          '</div>' +
+          '<div id="followup-panel" class="' + (hasFollowUp(lead) ? '' : 'hidden ') + 'border border-amber-300 rounded-xl p-3.5 bg-amber-50 space-y-3">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<h3 class="text-sm font-bold text-amber-950 flex items-center gap-1.5"><i data-lucide="bell" class="w-4 h-4"></i> Set Follow-up</h3>' +
+              (hasFollowUp(lead)
+                ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full ' + (isFollowUpDue(lead) ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-white text-amber-900 border border-amber-200') + '">' + escapeHtml(formatFollowUpLabel(lead.followUpDate)) + '</span>'
+                : '') +
+            '</div>' +
+            '<div>' +
+              '<label class="block text-xs font-semibold text-amber-950 mb-1">Date *</label>' +
+              '<div class="flex flex-wrap gap-1.5 mb-2">' +
+                '<button type="button" data-fu-quick="0" class="fu-quick-btn text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-950 hover:bg-amber-100">Today</button>' +
+                '<button type="button" data-fu-quick="1" class="fu-quick-btn text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-950 hover:bg-amber-100">Tomorrow</button>' +
+                '<button type="button" data-fu-quick="fri" class="fu-quick-btn text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-amber-950 hover:bg-amber-100">Friday</button>' +
+              '</div>' +
+              '<input id="followup-date-input" type="date" value="' + escapeHtml(lead.followUpDate || '') + '" class="w-full px-3 py-2.5 rounded-xl border border-amber-300 bg-white text-sm font-semibold" />' +
+            '</div>' +
+            '<div>' +
+              '<label class="block text-xs font-semibold text-amber-950 mb-1">Reason</label>' +
+              '<input id="followup-note-input" type="text" value="' + escapeHtml(lead.followUpNote || '') + '" placeholder="e.g. Will order for Saturday delivery" class="w-full px-3 py-2.5 rounded-xl border border-amber-300 bg-white text-sm" />' +
+            '</div>' +
+            '<div class="flex items-center justify-end gap-2">' +
+              (hasFollowUp(lead) ? '<button id="btn-clear-followup" type="button" class="px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-white border border-slate-200">Clear</button>' : '') +
+              '<button id="btn-save-followup" type="button" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm">Save Follow-up</button>' +
+            '</div>' +
           '</div>' +
           '<div class="border border-slate-200 rounded-xl p-3.5 bg-white space-y-2.5">' +
             '<div class="flex items-center justify-between">' +
@@ -1068,7 +1119,7 @@
               '</div>' +
             '</div>' +
             '<div class="flex gap-2">' +
-              '<input id="interaction-note-input" type="text" placeholder="What happened? e.g. Confirmed 10 kg" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm" />' +
+              '<input id="interaction-note-input" type="text" placeholder="What happened? e.g. Will order Friday" class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-sm" />' +
               '<button id="btn-save-interaction" type="button" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shrink-0">Add</button>' +
             '</div>' +
           '</div>' +
@@ -1118,10 +1169,23 @@
           );
         });
         root.querySelector('#lead-detail-status').addEventListener('change', async (e) => {
-          await updateDoc(doc(db, 'leads', lead.id), { status: e.target.value, updatedAt: Date.now() });
-          showToast('Status set to ' + e.target.value);
+          const nextStatus = e.target.value;
+          const updates = { status: nextStatus, updatedAt: Date.now() };
+          if (nextStatus === 'Ordered') {
+            updates.followUpDate = '';
+            updates.followUpNote = '';
+          }
+          await updateDoc(doc(db, 'leads', lead.id), updates);
+          showToast('Status set to ' + nextStatus);
         });
         root.querySelector('#btn-confirm-order-from-lead').addEventListener('click', () => openOrderFormModal(lead));
+        const followUpPanel = root.querySelector('#followup-panel');
+        root.querySelector('#btn-show-followup').addEventListener('click', () => {
+          followUpPanel.classList.remove('hidden');
+          const dateEl = root.querySelector('#followup-date-input');
+          if (dateEl) dateEl.focus();
+          followUpPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
         root.querySelectorAll('.int-type-btn').forEach((btn) => {
           btn.addEventListener('click', () => {
             selectedType = btn.getAttribute('data-int-type');
@@ -1147,6 +1211,43 @@
         root.querySelector('#interaction-note-input').addEventListener('keydown', (e) => {
           if (e.key === 'Enter') { e.preventDefault(); saveInteraction(); }
         });
+
+        const dateInput = root.querySelector('#followup-date-input');
+        root.querySelectorAll('.fu-quick-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const key = btn.getAttribute('data-fu-quick');
+            if (key === 'fri') dateInput.value = getNextWeekdayDateStr(5);
+            else dateInput.value = getLocalDateStr(Number(key) || 0);
+          });
+        });
+        const saveFollowUp = async () => {
+          const dateVal = (dateInput.value || '').trim();
+          if (!dateVal) {
+            showToast('Pick a follow-up date');
+            return;
+          }
+          const noteVal = (root.querySelector('#followup-note-input').value || '').trim();
+          closeModal();
+          await updateDoc(doc(db, 'leads', lead.id), {
+            followUpDate: dateVal,
+            followUpNote: noteVal,
+            updatedAt: Date.now()
+          });
+          showToast('Follow-up set for ' + formatFollowUpLabel(dateVal));
+        };
+        root.querySelector('#btn-save-followup').addEventListener('click', saveFollowUp);
+        const clearBtn = root.querySelector('#btn-clear-followup');
+        if (clearBtn) {
+          clearBtn.addEventListener('click', async () => {
+            closeModal();
+            await updateDoc(doc(db, 'leads', lead.id), {
+              followUpDate: '',
+              followUpNote: '',
+              updatedAt: Date.now()
+            });
+            showToast('Follow-up cleared');
+          });
+        }
       });
     }
 
@@ -1428,6 +1529,8 @@
                   name: (fromLead.name || '').trim() || customerName,
                   status: 'Ordered',
                   deprioritized: false,
+                  followUpDate: '',
+                  followUpNote: '',
                   address,
                   mapsUrl: mapsUrl || fromLead.mapsUrl || '',
                   updatedAt: now,
@@ -1458,19 +1561,26 @@
       const activeLeads = state.leads.filter((l) => !l.deprioritized && l.status !== 'Ordered');
       const orderedLeads = state.leads.filter((l) => !l.deprioritized && l.status === 'Ordered');
       const deprioritizedLeads = state.leads.filter((l) => !!l.deprioritized);
+      const followUpLeads = getActiveFollowUpLeads(activeLeads);
+      const todayFollowUpCount = countTodayFollowUps(activeLeads);
 
-      const counts = { All: activeLeads.length, New: 0, Contacted: 0, Interested: 0, 'Not Interested': 0 };
+      const counts = { All: activeLeads.length, New: 0, Contacted: 0, Interested: 0, 'Not Interested': 0, Followups: followUpLeads.length };
       activeLeads.forEach((l) => { if (counts[l.status] !== undefined) counts[l.status]++; });
 
       const matchesSearch = (l) => {
         if (!q) return true;
         const lastNote = l.interactions && l.interactions[0] ? l.interactions[0].note : '';
-        return (l.name || '').toLowerCase().includes(q) || (l.phone || '').toLowerCase().includes(q) || (l.address || '').toLowerCase().includes(q) || lastNote.toLowerCase().includes(q);
+        const fuNote = l.followUpNote || '';
+        return (l.name || '').toLowerCase().includes(q) || (l.phone || '').toLowerCase().includes(q) || (l.address || '').toLowerCase().includes(q) || lastNote.toLowerCase().includes(q) || fuNote.toLowerCase().includes(q);
       };
 
       const filteredActive = activeLeads.filter((l) => {
+        if (state.leadFilter === 'Followups') return hasFollowUp(l) && matchesSearch(l);
         if (state.leadFilter !== 'All' && l.status !== state.leadFilter) return false;
         return matchesSearch(l);
+      }).sort((a, b) => {
+        if (state.leadFilter !== 'Followups') return 0;
+        return String(a.followUpDate).localeCompare(String(b.followUpDate)) || (a.updatedAt || 0) - (b.updatedAt || 0);
       });
       const filteredOrdered = orderedLeads.filter(matchesSearch);
       const filteredDep = deprioritizedLeads.filter(matchesSearch);
@@ -1479,23 +1589,56 @@
         ? '<div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i data-lucide="sparkles" class="w-4 h-4 text-[#14532d] shrink-0"></i><span class="text-xs font-medium text-emerald-950 truncate">One-time setup: add your company name &amp; logo</span></div><button type="button" id="btn-goto-setup" class="text-xs font-bold text-[#14532d] bg-white border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100 shrink-0">Set Up</button></div>'
         : '';
 
-      const filterPills = ['All', 'New', 'Contacted', 'Interested', 'Not Interested'].map((st) => {
+      const followUpAlert = todayFollowUpCount > 0
+        ? '<button type="button" id="btn-goto-followups" class="w-full bg-amber-50 border border-amber-300 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-amber-100/80 transition">' +
+            '<div class="flex items-center gap-2 min-w-0">' +
+              '<span class="w-8 h-8 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0"><i data-lucide="bell" class="w-4 h-4"></i></span>' +
+              '<div class="min-w-0">' +
+                '<p class="text-sm font-bold text-amber-950">' + todayFollowUpCount + ' follow-up' + (todayFollowUpCount === 1 ? '' : 's') + ' due today</p>' +
+                '<p class="text-[11px] text-amber-800/80 truncate">Tap to open Followups</p>' +
+              '</div>' +
+            '</div>' +
+            '<i data-lucide="chevron-right" class="w-4 h-4 text-amber-700 shrink-0"></i>' +
+          '</button>'
+        : '';
+
+      const filterPills = ['All', 'Followups', 'New', 'Contacted', 'Interested', 'Not Interested'].map((st) => {
         const active = state.leadFilter === st;
-        return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') + '"><span>' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + counts[st] + '</span>' : '') + '</button>';
+        const count = counts[st];
+        const activeCls = st === 'Followups'
+          ? (active ? 'bg-amber-500 text-white shadow-sm' : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100')
+          : (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50');
+        const badgeCls = st === 'Followups'
+          ? (active ? 'bg-white/25 text-white' : (todayFollowUpCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-200 text-amber-900'))
+          : (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600');
+        const badgeVal = st === 'Followups' && todayFollowUpCount > 0 ? todayFollowUpCount : count;
+        return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ' + activeCls + '"><span>' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 rounded-full ' + badgeCls + '">' + badgeVal + '</span>' : '') + '</button>';
       }).join('');
 
       const cardsHtml = filteredActive.length === 0
-        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No active leads here</p><p class="text-xs text-slate-500 mt-1">Tap "+ Add Lead" to capture a new WhatsApp or call enquiry.</p></div>'
+        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">' + (state.leadFilter === 'Followups' ? 'No follow-ups set' : 'No active leads here') + '</p><p class="text-xs text-slate-500 mt-1">' + (state.leadFilter === 'Followups' ? 'Open a lead and use Set Follow-up for a reminder call.' : 'Tap "+ Add Lead" to capture a new WhatsApp or call enquiry.') + '</p></div>'
         : filteredActive.map((lead) => {
             const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
+            const fuDue = isFollowUpDue(lead);
+            const fuLabel = hasFollowUp(lead) ? formatFollowUpLabel(lead.followUpDate) : '';
+            const cardBorder = fuDue
+              ? 'border-amber-300 ring-1 ring-amber-200'
+              : (hasFollowUp(lead) ? 'border-amber-200/80' : 'border-slate-200/70');
+            const subtitle = hasFollowUp(lead) && lead.followUpNote
+              ? lead.followUpNote
+              : lastNote;
             return '<div class="relative overflow-hidden rounded-2xl">' +
               '<div class="absolute inset-0 bg-amber-500 text-white flex items-center justify-end px-5 gap-2 text-xs font-bold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
-              '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card swipe-lead-card relative bg-white rounded-2xl border border-slate-200/70 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer space-y-2.5">' +
+              '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card swipe-lead-card relative bg-white rounded-2xl border ' + cardBorder + ' p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer space-y-2.5">' +
                 '<div class="flex items-start justify-between gap-2.5">' +
                   '<div class="flex items-start gap-3 min-w-0 flex-1">' +
                     '<div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
                     '<div class="min-w-0 flex-1">' +
-                      '<div class="flex items-center gap-2"><h3 class="text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span></div>' +
+                      '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span>' +
+                        (hasFollowUp(lead)
+                          ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 inline-flex items-center gap-1 ' + (fuDue ? 'bg-rose-100 text-rose-800 border border-rose-200' : 'bg-amber-100 text-amber-900 border border-amber-200') + '"><i data-lucide="bell" class="w-3 h-3"></i>' + escapeHtml(fuLabel) + '</span>'
+                          : '') +
+                      '</div>' +
                       '<p class="text-xs text-slate-500 mt-0.5 truncate">' + escapeHtml(lead.address || lead.phone) + '</p>' +
                     '</div>' +
                   '</div>' +
@@ -1503,7 +1646,7 @@
                 '</div>' +
                 '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
                   '<div class="min-w-0 flex-1">' +
-                    '<p class="text-xs text-slate-600 truncate">' + escapeHtml(lastNote) + '</p>' +
+                    '<p class="text-xs text-slate-600 truncate">' + escapeHtml(subtitle) + '</p>' +
                     '<p class="text-[10px] text-slate-400 mt-0.5">' + escapeHtml(formatTimeAgo(lead.updatedAt)) + '</p>' +
                   '</div>' +
                   '<div class="flex items-center gap-1.5 shrink-0" data-stop-prop="true">' +
@@ -1558,6 +1701,7 @@
         : '';
 
       return setupBanner +
+        followUpAlert +
         '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' + filterPills + '</div>' +
         '<div class="space-y-2.5">' + cardsHtml + '</div>' +
         orderedSectionHtml +
@@ -1715,7 +1859,9 @@
           '</div>' +
           '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
             '<span class="text-[11px] text-slate-500 truncate"><strong class="text-slate-700">' + escapeHtml(state.deliveryInfo.driverName) + '</strong> · ' + escapeHtml(state.deliveryInfo.driverPhones) + (state.deliveryInfo.vehicleNumber ? ' · ' + escapeHtml(state.deliveryInfo.vehicleNumber) : '') + '</span>' +
-            '<button id="btn-edit-driver-info" type="button" class="text-[11px] font-semibold text-emerald-800 hover:underline shrink-0">Edit</button>' +
+            (state.canManageSettings
+              ? '<button id="btn-edit-driver-info" type="button" class="text-[11px] font-semibold text-emerald-800 hover:underline shrink-0">Edit</button>'
+              : '') +
           '</div>' +
         '</div>';
 
@@ -1874,10 +2020,18 @@
     function renderMoreView() {
       const companyName = state.settings.companyName || '';
       const logoUrl = state.settings.logoDataUrl || '';
-      const brandingCard = !state.lockedFather ? (
+      const settingsGateNote = !state.canManageSettings
+        ? '<div class="rounded-2xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs text-slate-600">Company settings, templates, and team access are managed by permanent owner accounts only. Delivery / temporary access still uses the shared cloud branding automatically.</div>'
+        : '';
+      const brandingCard = state.canManageSettings ? (
         '<details open class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
           '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="store" class="w-4 h-4 text-[#14532d]"></i><span class="text-sm font-bold text-slate-900">Business &amp; Farm Setup</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
           '<div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">' +
+          '<div class="rounded-xl border px-3 py-2 text-[11px] ' + (state.settingsLoaded ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900') + '">' +
+            (state.settingsLoaded
+              ? '<strong>Cloud synced for all approved accounts</strong> — company name, logo, farm number &amp; templates are shared across devices. Only permanent owners can edit them here. Delivery / father / temporary access use them automatically but cannot change them.'
+              : 'Loading cloud settings…') +
+          '</div>' +
           '<form id="business-setup-form" class="space-y-3">' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Company Name</label><input id="input-company-name" type="text" value="' + escapeHtml(companyName) + '" placeholder="Your business name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Company Logo</label><div class="flex items-center gap-3"><div class="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">' + (logoUrl ? '<img src="' + escapeHtml(logoUrl) + '" alt="Logo" class="w-full h-full object-cover" />' : '<i data-lucide="image" class="w-5 h-5 text-slate-400"></i>') + '</div><div class="flex-1 flex flex-wrap items-center gap-2"><label class="cursor-pointer px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"><i data-lucide="upload" class="w-3.5 h-3.5"></i> ' + (logoUrl ? 'Change Logo' : 'Upload Logo') + '<input id="input-company-logo" type="file" accept="image/*" class="hidden" /></label>' + (logoUrl ? '<button type="button" id="btn-remove-logo" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Remove</button>' : '') + '</div></div></div>' +
@@ -1888,11 +2042,11 @@
         '</details>'
       ) : '';
 
-      const teamCard = !state.lockedFather ? (
+      const teamCard = state.canManageSettings ? (
         '<details class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
           '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="user-plus" class="w-4 h-4 text-[#14532d]"></i><span class="text-sm font-bold text-slate-900">Team &amp; Temporary Access</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
           '<div class="px-4 pb-4 space-y-3.5 border-t border-slate-100 pt-3">' +
-          '<p class="text-xs text-slate-500">Grant permanent or temporary Google login access, or create a 1-tap driver link.</p>' +
+          '<p class="text-xs text-slate-500">Grant permanent or temporary Google login access, or create a 1-tap driver link. Delivery / temporary users cannot edit company settings.</p>' +
           '<form id="team-access-form" class="space-y-2.5">' +
             '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
               '<input id="team-email" type="email" required placeholder="Gmail address (e.g. driver@gmail.com)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />' +
@@ -1962,7 +2116,7 @@
         '</details>'
       ) : '';
 
-      const templatesCard = !state.lockedFather ? (
+      const templatesCard = state.canManageSettings ? (
         '<details class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
           '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="message-square-text" class="w-4 h-4 text-[#14532d]"></i><span class="text-sm font-bold text-slate-900">WhatsApp Message Templates (5)</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
           '<div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">' +
@@ -1984,7 +2138,7 @@
         '</details>'
       ) : '';
 
-      const backupCard = !state.lockedFather ? (
+      const backupCard = state.canManageSettings ? (
         '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3">' +
           '<div class="flex items-center gap-2"><i data-lucide="download" class="w-4 h-4 text-[#14532d]"></i><h2 class="text-sm font-bold text-slate-900">Backup (CSV Export)</h2></div>' +
           '<div class="grid grid-cols-2 gap-2">' +
@@ -2000,7 +2154,7 @@
           '<button id="btn-sign-out" type="button" class="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold shrink-0">Sign Out</button>' +
         '</div>';
 
-      const debugCard = !state.lockedFather ? (
+      const debugCard = state.canManageSettings ? (
         '<details class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
           '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="terminal" class="w-4 h-4 text-slate-600"></i><span class="text-sm font-bold text-slate-900">Debug Log (' + appLogs.length + ')</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
           '<div class="px-4 pb-4 space-y-2.5 border-t border-slate-100 pt-3">' +
@@ -2010,7 +2164,7 @@
         '</details>'
       ) : '';
 
-      return '<div class="space-y-3">' + brandingCard + teamCard + templatesCard + backupCard + debugCard + accountCard + '</div>';
+      return '<div class="space-y-3">' + settingsGateNote + brandingCard + teamCard + templatesCard + backupCard + debugCard + accountCard + '</div>';
     }
 
     function render() {
@@ -2025,7 +2179,12 @@
         : '<i data-lucide="package" class="w-5 h-5 text-emerald-100"></i>';
 
       const pendingDeliveries = state.orders.filter(isTodayOrDueOrder).length;
-      document.getElementById('count-leads-tab').textContent = state.leads.filter((l) => !l.deprioritized && l.status !== 'Ordered').length;
+      const activeLeadCount = state.leads.filter((l) => !l.deprioritized && l.status !== 'Ordered').length;
+      const dueFollowUps = countTodayFollowUps(state.leads);
+      const leadsTabBadge = document.getElementById('count-leads-tab');
+      leadsTabBadge.textContent = dueFollowUps > 0 ? dueFollowUps : activeLeadCount;
+      leadsTabBadge.className = 'absolute -top-1.5 -right-3.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center ' +
+        (dueFollowUps > 0 ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700');
       document.getElementById('count-orders-tab').textContent = state.orders.filter(isInOrdersTab).length;
       document.getElementById('count-deliveries-tab').textContent = pendingDeliveries;
 
@@ -2045,8 +2204,10 @@
       const mainEl = document.getElementById('main-content');
       mainEl.classList.toggle('pb-28', !isFather);
       mainEl.classList.toggle('pb-8', isFather);
+      if (!state.canManageSettings && state.activeTab === 'more') state.activeTab = 'leads';
       document.querySelectorAll('.bottom-nav-btn').forEach((btn) => {
         const tab = btn.getAttribute('data-tab');
+        if (tab === 'more') btn.classList.toggle('hidden', !state.canManageSettings);
         const active = state.activeTab === tab;
         btn.classList.toggle('text-[#14532d]', active);
         btn.classList.toggle('font-bold', active);
@@ -2066,7 +2227,7 @@
       const main = document.getElementById('main-content');
       if (state.activeTab === 'leads' && !isFather) main.innerHTML = renderLeadsView();
       else if (state.activeTab === 'orders' && !isFather) main.innerHTML = renderOrdersView();
-      else if (state.activeTab === 'more' && !isFather) main.innerHTML = renderMoreView();
+      else if (state.activeTab === 'more' && !isFather && state.canManageSettings) main.innerHTML = renderMoreView();
       else main.innerHTML = renderDeliveriesView();
 
       bindDynamicEvents();
@@ -2082,6 +2243,8 @@
     function bindDynamicEvents() {
       const main = document.getElementById('main-content');
       main.querySelectorAll('.lead-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.leadFilter = btn.getAttribute('data-lead-filter'); render(); }));
+      const gotoFollowups = main.querySelector('#btn-goto-followups');
+      if (gotoFollowups) gotoFollowups.addEventListener('click', () => { state.leadFilter = 'Followups'; render(); });
       main.querySelectorAll('.lead-card').forEach((card) => card.addEventListener('click', (e) => {
         if (card.dataset.swiped === '1') { card.dataset.swiped = '0'; return; }
         if (!e.target.closest('[data-stop-prop="true"]')) openLeadDetailsModal(card.getAttribute('data-open-lead'));
@@ -2445,17 +2608,41 @@
       if (setupForm) {
         setupForm.addEventListener('submit', async (e) => {
           e.preventDefault();
+          if (!state.canManageSettings) { showToast('Only permanent owners can change settings'); return; }
           const companyName = main.querySelector('#input-company-name').value.trim();
           const farmPhone = sanitizePhoneInput(main.querySelector('#input-farm-phone').value);
-          await setDoc(doc(db, 'settings', 'company'), { companyName, logoDataUrl: state.settings.logoDataUrl || '' }, { merge: true });
-          await setDoc(doc(db, 'settings', 'delivery'), { farmPhone }, { merge: true });
-          showToast('Saved business & farm settings');
+          if (!companyName) {
+            showToast('Enter a company name before saving');
+            return;
+          }
+          const btn = setupForm.querySelector('button[type="submit"]');
+          if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+          try {
+            await withTimeout(setDoc(doc(db, 'settings', 'company'), {
+              companyName,
+              logoDataUrl: state.settings.logoDataUrl || '',
+              updatedAt: Date.now()
+            }, { merge: true }), 8000, 'Save company settings');
+            await withTimeout(setDoc(doc(db, 'settings', 'delivery'), {
+              farmPhone,
+              updatedAt: Date.now()
+            }, { merge: true }), 8000, 'Save farm phone');
+            state.settings = { ...state.settings, companyName };
+            state.deliveryInfo = { ...state.deliveryInfo, farmPhone };
+            state.settingsLoaded = true;
+            showToast('Saved to cloud — available on all devices');
+          } catch (err) {
+            showToast('Save failed: ' + ((err && err.message) || String(err)));
+          } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Save Business & Farm Settings'; }
+          }
         });
       }
 
       const logoInput = main.querySelector('#input-company-logo');
       if (logoInput) {
         logoInput.addEventListener('change', (e) => {
+          if (!state.canManageSettings) { showToast('Only permanent owners can change settings'); return; }
           const file = e.target.files && e.target.files[0];
           if (!file) return;
           const reader = new FileReader();
@@ -2468,9 +2655,19 @@
               canvas.width = Math.max(1, Math.round(img.width * scale));
               canvas.height = Math.max(1, Math.round(img.height * scale));
               canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-              const logoDataUrl = canvas.toDataURL('image/png');
-              await setDoc(doc(db, 'settings', 'company'), { companyName: state.settings.companyName || '', logoDataUrl }, { merge: true });
-              showToast('Company logo updated');
+              const logoDataUrl = canvas.toDataURL('image/jpeg', 0.82);
+              try {
+                // Only update logo — never wipe companyName if state hasn't synced yet
+                await withTimeout(setDoc(doc(db, 'settings', 'company'), {
+                  logoDataUrl,
+                  updatedAt: Date.now()
+                }, { merge: true }), 8000, 'Save logo');
+                state.settings = { ...state.settings, logoDataUrl };
+                showToast('Logo saved to cloud');
+                render();
+              } catch (err) {
+                showToast('Logo save failed: ' + ((err && err.message) || String(err)));
+              }
             };
             img.src = ev.target.result;
           };
@@ -2481,8 +2678,18 @@
       const removeLogoBtn = main.querySelector('#btn-remove-logo');
       if (removeLogoBtn) {
         removeLogoBtn.addEventListener('click', async () => {
-          await setDoc(doc(db, 'settings', 'company'), { logoDataUrl: '' }, { merge: true });
-          showToast('Logo removed');
+          if (!state.canManageSettings) { showToast('Only permanent owners can change settings'); return; }
+          try {
+            await withTimeout(setDoc(doc(db, 'settings', 'company'), {
+              logoDataUrl: '',
+              updatedAt: Date.now()
+            }, { merge: true }), 8000, 'Remove logo');
+            state.settings = { ...state.settings, logoDataUrl: '' };
+            showToast('Logo removed from cloud');
+            render();
+          } catch (err) {
+            showToast('Remove failed: ' + ((err && err.message) || String(err)));
+          }
         });
       }
 
@@ -2562,24 +2769,46 @@
       if (templatesForm) {
         templatesForm.addEventListener('submit', async (e) => {
           e.preventDefault();
+          if (!state.canManageSettings) { showToast('Only permanent owners can change settings'); return; }
           const payload = {
             welcome: main.querySelector('#tpl-welcome').value.trim() || DEFAULT_TEMPLATES.welcome,
             address: main.querySelector('#tpl-address').value.trim() || DEFAULT_TEMPLATES.address,
             confirmed: main.querySelector('#tpl-confirmed').value.trim() || DEFAULT_TEMPLATES.confirmed,
             delivery: main.querySelector('#tpl-delivery').value.trim() || DEFAULT_TEMPLATES.delivery,
             groupLink: main.querySelector('#tpl-group-link').value.trim() || DEFAULT_TEMPLATES.groupLink,
-            feedback: main.querySelector('#tpl-feedback').value.trim() || DEFAULT_TEMPLATES.feedback
+            feedback: main.querySelector('#tpl-feedback').value.trim() || DEFAULT_TEMPLATES.feedback,
+            updatedAt: Date.now()
           };
-          await setDoc(doc(db, 'settings', 'templates'), payload, { merge: true });
-          showToast('WhatsApp templates saved');
+          const btn = templatesForm.querySelector('button[type="submit"]');
+          if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+          try {
+            await withTimeout(setDoc(doc(db, 'settings', 'templates'), payload, { merge: true }), 8000, 'Save templates');
+            state.templates = { ...payload };
+            delete state.templates.updatedAt;
+            showToast('Templates saved to cloud');
+          } catch (err) {
+            showToast('Save failed: ' + ((err && err.message) || String(err)));
+          } finally {
+            if (btn) { btn.disabled = false; btn.textContent = 'Save All Templates'; }
+          }
         });
       }
 
       const resetTplBtn = main.querySelector('#btn-reset-templates');
       if (resetTplBtn) {
         resetTplBtn.addEventListener('click', async () => {
-          await setDoc(doc(db, 'settings', 'templates'), DEFAULT_TEMPLATES, { merge: true });
-          showToast('Templates reset to defaults');
+          if (!state.canManageSettings) { showToast('Only permanent owners can change settings'); return; }
+          try {
+            await withTimeout(setDoc(doc(db, 'settings', 'templates'), {
+              ...DEFAULT_TEMPLATES,
+              updatedAt: Date.now()
+            }, { merge: true }), 8000, 'Reset templates');
+            state.templates = { ...DEFAULT_TEMPLATES };
+            showToast('Templates reset in cloud');
+            render();
+          } catch (err) {
+            showToast('Reset failed: ' + ((err && err.message) || String(err)));
+          }
         });
       }
 
@@ -2808,8 +3037,11 @@
           const email = (user.email || '').toLowerCase();
           logEvent('AUTH', 'Signed in as ' + email + ' (verified=' + user.emailVerified + ')');
           let resolvedRole = null;
+          let canManageSettings = false;
+          let accessExpiresAt = null;
           if (OWNER_EMAIL && email === OWNER_EMAIL.toLowerCase()) {
             resolvedRole = 'owner';
+            canManageSettings = true;
           } else if (FATHER_EMAIL && email === FATHER_EMAIL.toLowerCase()) {
             resolvedRole = 'delivery';
           } else {
@@ -2820,6 +3052,9 @@
                 const notExpired = !a.expiresAt || Date.now() < a.expiresAt;
                 if (notExpired) {
                   resolvedRole = a.role === 'owner' ? 'owner' : 'delivery';
+                  accessExpiresAt = a.expiresAt || null;
+                  // Settings edits: permanent full-owner grants only (not delivery, not temporary)
+                  canManageSettings = resolvedRole === 'owner' && !a.expiresAt;
                 }
               }
             } catch (e) {
@@ -2837,6 +3072,8 @@
 
           state.user = user;
           state.lockedFather = resolvedRole !== 'owner';
+          state.canManageSettings = canManageSettings;
+          state.accessExpiresAt = accessExpiresAt;
           state.role = state.lockedFather ? 'father' : 'owner';
           state.activeTab = state.lockedFather ? 'deliveries' : 'leads';
           document.getElementById('auth-screen').classList.add('hidden');

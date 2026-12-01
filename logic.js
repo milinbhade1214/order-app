@@ -419,3 +419,58 @@ export function parseReceiverFromNote(note) {
     cleanNote: (recMatch[3] || '').trim()
   };
 }
+
+export function hasFollowUp(lead) {
+  return !!(lead && String(lead.followUpDate || '').trim());
+}
+
+export function isFollowUpToday(lead, now) {
+  if (!hasFollowUp(lead)) return false;
+  return String(lead.followUpDate) === getLocalDateStr(0, asDate(now));
+}
+
+export function isFollowUpOverdue(lead, now) {
+  if (!hasFollowUp(lead)) return false;
+  return String(lead.followUpDate) < getLocalDateStr(0, asDate(now));
+}
+
+export function isFollowUpDue(lead, now) {
+  // Due = today or overdue (needs attention today)
+  if (!hasFollowUp(lead)) return false;
+  return String(lead.followUpDate) <= getLocalDateStr(0, asDate(now));
+}
+
+export function isFollowUpUpcoming(lead, now) {
+  if (!hasFollowUp(lead)) return false;
+  return String(lead.followUpDate) > getLocalDateStr(0, asDate(now));
+}
+
+/** Next calendar occurrence of weekday (0=Sun … 6=Sat). If today matches, returns today. */
+export function getNextWeekdayDateStr(weekday, now) {
+  const d = new Date(asDate(now).getTime());
+  const target = ((Number(weekday) % 7) + 7) % 7;
+  const add = (target - d.getDay() + 7) % 7;
+  return getLocalDateStr(add, d);
+}
+
+export function formatFollowUpLabel(dateStr, now) {
+  if (!dateStr) return '';
+  const ref = asDate(now);
+  const today = getLocalDateStr(0, ref);
+  const tomorrow = getLocalDateStr(1, ref);
+  if (dateStr < today) return 'Overdue · ' + formatDeliveryDateLabel(dateStr, ref);
+  if (dateStr === today) return 'Today';
+  if (dateStr === tomorrow) return 'Tomorrow';
+  return formatDeliveryDateLabel(dateStr, ref);
+}
+
+export function getActiveFollowUpLeads(leads, now) {
+  const list = Array.isArray(leads) ? leads : [];
+  return list
+    .filter((l) => !l.deprioritized && l.status !== 'Ordered' && hasFollowUp(l))
+    .sort((a, b) => String(a.followUpDate).localeCompare(String(b.followUpDate)) || (a.updatedAt || 0) - (b.updatedAt || 0));
+}
+
+export function countTodayFollowUps(leads, now) {
+  return getActiveFollowUpLeads(leads, now).filter((l) => isFollowUpDue(l, now)).length;
+}

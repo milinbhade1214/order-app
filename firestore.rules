@@ -52,18 +52,48 @@ service cloud.firestore {
         && request.resource.data.updatedAt is number;
     }
 
-    // Branding for public customer form
+    function authEmail() {
+      return request.auth != null && request.auth.token.email is string
+        ? request.auth.token.email.lower()
+        : '';
+    }
+
+    // Permanent full-owner accounts may edit shared company settings.
+    // Delivery / temporary users may still read them (branding + templates).
+    function isPermanentOwner() {
+      return isSignedIn() && (
+        authEmail() == 'milinbhade1214@gmail.com'
+        || (
+          exists(/databases/$(database)/documents/authorized_users/$(authEmail()))
+          && get(/databases/$(database)/documents/authorized_users/$(authEmail())).data.role == 'owner'
+          && !('expiresAt' in get(/databases/$(database)/documents/authorized_users/$(authEmail())).data)
+        )
+      );
+    }
+
+    // Branding for public customer form — readable by customers; editable by permanent owners only
     match /settings/company {
       allow read: if true;
-      allow write: if isSignedIn();
+      allow write: if isPermanentOwner();
     }
 
+    // Shared templates / delivery contact — all approved users read; only permanent owners write
     match /settings/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isPermanentOwner();
+    }
+
+    match /leads/{id} {
       allow read, write: if isSignedIn();
     }
 
-    match /{document=**} {
+    match /orders/{id} {
       allow read, write: if isSignedIn();
+    }
+
+    match /authorized_users/{email} {
+      allow read: if isSignedIn();
+      allow write: if isPermanentOwner();
     }
   }
 }

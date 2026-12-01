@@ -29,7 +29,16 @@ import {
   parseReceiverFromNote,
   formatOrderSummaryText,
   buildFarmRequirementMessage,
-  summarizeDeliveryDay
+  summarizeDeliveryDay,
+  hasFollowUp,
+  isFollowUpToday,
+  isFollowUpOverdue,
+  isFollowUpDue,
+  isFollowUpUpcoming,
+  getNextWeekdayDateStr,
+  formatFollowUpLabel,
+  getActiveFollowUpLeads,
+  countTodayFollowUps
 } from './logic.js';
 
 const fixedNow = new Date(2026, 2, 1, 12, 0, 0); // 1 Mar 2026 local
@@ -361,5 +370,49 @@ describe('farm summary & delivery day', () => {
     assert.equal(summary.collectAmt, 810);
     assert.deepEqual(summary.missingPin, ['Lekhesh Jain']);
     assert.deepEqual(summary.missingAddress, ['E']);
+  });
+});
+
+describe('lead follow-ups', () => {
+  it('detects today / overdue / upcoming follow-ups', () => {
+    const today = { followUpDate: '2026-03-01' };
+    const overdue = { followUpDate: '2026-02-28' };
+    const upcoming = { followUpDate: '2026-03-06' };
+    assert.equal(hasFollowUp(today), true);
+    assert.equal(hasFollowUp({}), false);
+    assert.equal(isFollowUpToday(today, fixedNow), true);
+    assert.equal(isFollowUpOverdue(overdue, fixedNow), true);
+    assert.equal(isFollowUpDue(today, fixedNow), true);
+    assert.equal(isFollowUpDue(overdue, fixedNow), true);
+    assert.equal(isFollowUpDue(upcoming, fixedNow), false);
+    assert.equal(isFollowUpUpcoming(upcoming, fixedNow), true);
+  });
+
+  it('resolves next weekday including Friday quick-pick', () => {
+    // fixedNow is Sunday 1 Mar 2026 → next Friday is 6 Mar
+    assert.equal(getNextWeekdayDateStr(5, fixedNow), '2026-03-06');
+    // If already Friday, keep that day
+    assert.equal(getNextWeekdayDateStr(5, new Date(2026, 2, 6, 9, 0, 0)), '2026-03-06');
+  });
+
+  it('formats follow-up labels relative to today', () => {
+    assert.equal(formatFollowUpLabel('2026-02-28', fixedNow), 'Overdue · ' + formatDeliveryDateLabel('2026-02-28', fixedNow));
+    assert.equal(formatFollowUpLabel('2026-03-01', fixedNow), 'Today');
+    assert.equal(formatFollowUpLabel('2026-03-02', fixedNow), 'Tomorrow');
+    assert.equal(formatFollowUpLabel('2026-03-06', fixedNow), formatDeliveryDateLabel('2026-03-06', fixedNow));
+  });
+
+  it('lists active follow-ups and counts due today', () => {
+    const leads = [
+      { id: 'a', status: 'Contacted', followUpDate: '2026-03-01', updatedAt: 2 },
+      { id: 'b', status: 'Interested', followUpDate: '2026-03-06', updatedAt: 1 },
+      { id: 'c', status: 'Ordered', followUpDate: '2026-03-01', updatedAt: 3 },
+      { id: 'd', status: 'New', deprioritized: true, followUpDate: '2026-03-01', updatedAt: 4 },
+      { id: 'e', status: 'New', followUpDate: '2026-02-28', updatedAt: 5 },
+      { id: 'f', status: 'Contacted' }
+    ];
+    const active = getActiveFollowUpLeads(leads, fixedNow);
+    assert.deepEqual(active.map((l) => l.id), ['e', 'a', 'b']);
+    assert.equal(countTodayFollowUps(leads, fixedNow), 2);
   });
 });
