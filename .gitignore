@@ -1,0 +1,16 @@
+# Local secrets / credentials — never commit
+serviceAccount.json
+serviceAccount*.json
+*-firebase-adminsdk-*.json
+.env
+.env.*
+
+# Node
+node_modules/
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

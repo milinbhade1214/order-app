@@ -257,7 +257,7 @@
       planShortestRoute as planShortestRoutePure,
       buildMultiStopGoogleMapsUrl,
       parseReceiverFromNote
-    } from './logic.js';
+    } from './logic.js?v=6';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -766,6 +766,12 @@
       stopSync();
       if (!db) return;
 
+      const onSnapErr = (label) => (err) => {
+        const msg = (err && err.code ? err.code + ': ' : '') + (err && err.message ? err.message : String(err));
+        logEvent('ERROR', label + ' listener failed — ' + msg);
+        showToast(label + ' sync failed: ' + (err && err.code ? err.code : 'error'));
+      };
+
       unsubscribers.push(
         onSnapshot(doc(db, 'settings', 'company'), (snap) => {
           if (snap.exists()) {
@@ -773,7 +779,7 @@
             state.settings = { companyName: d.companyName || '', logoDataUrl: d.logoDataUrl || '' };
             render();
           }
-        })
+        }, onSnapErr('Settings'))
       );
 
       unsubscribers.push(
@@ -788,7 +794,7 @@
             };
             render();
           }
-        })
+        }, onSnapErr('Delivery settings'))
       );
 
       unsubscribers.push(
@@ -805,7 +811,7 @@
             };
             render();
           }
-        })
+        }, onSnapErr('Templates'))
       );
 
       if (!state.lockedFather) {
@@ -816,6 +822,7 @@
               .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
             // Sync any payment/delivery updates marked by a temp driver back to main orders
             state.deliveryPasses.forEach((p) => {
+              if (p.expiresAt && Date.now() >= p.expiresAt) return;
               if (!Array.isArray(p.orders)) return;
               p.orders.forEach((po) => {
                 const live = state.orders.find((o) => o.id === po.id);
@@ -832,7 +839,7 @@
               });
             });
             render();
-          })
+          }, onSnapErr('Delivery passes'))
         );
 
         unsubscribers.push(
@@ -841,14 +848,14 @@
               .map((d) => ({ id: d.id, ...d.data() }))
               .sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
             render();
-          })
+          }, onSnapErr('Team access'))
         );
 
         unsubscribers.push(
           onSnapshot(query(collection(db, 'leads'), orderBy('updatedAt', 'desc')), (snap) => {
             state.leads = snap.docs.map((d) => ({ id: d.id, interactions: [], ...d.data() }));
             render();
-          })
+          }, onSnapErr('Leads'))
         );
 
         // Auto-import customer-submitted delivery addresses & GPS pins
@@ -896,15 +903,16 @@
                 // Retry on next snapshot if offline
               }
             });
-          })
+          }, onSnapErr('Address submissions'))
         );
       }
 
       unsubscribers.push(
         onSnapshot(query(collection(db, 'orders'), orderBy('createdAt', 'desc')), (snap) => {
           state.orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          logEvent('OK', 'Orders synced: ' + state.orders.length);
           render();
-        })
+        }, onSnapErr('Orders'))
       );
     }
 
@@ -1671,7 +1679,7 @@
         if (state.orderFilter === 'Collect' && o.paymentStatus !== 'Collect') return false;
         if (state.orderFilter === 'Paid' && o.paymentStatus !== 'Paid') return false;
         if (!q) return true;
-        return o.customerName.toLowerCase().includes(q) || (o.area || '').toLowerCase().includes(q) || (o.fruit || '').toLowerCase().includes(q) || o.address.toLowerCase().includes(q) || (o.notes || '').toLowerCase().includes(q);
+        return (o.customerName || '').toLowerCase().includes(q) || (o.area || '').toLowerCase().includes(q) || (o.fruit || '').toLowerCase().includes(q) || (o.address || '').toLowerCase().includes(q) || (o.notes || '').toLowerCase().includes(q);
       });
 
       const pillsHtml = [
@@ -1726,7 +1734,7 @@
         : (state.deliveryFilter === 'Upcoming' ? upcomingOrders : deliveredOrders);
       const list = baseList.filter((o) => {
         if (!q) return true;
-        return o.customerName.toLowerCase().includes(q) || (o.area || '').toLowerCase().includes(q) || o.address.toLowerCase().includes(q) || (o.fruit || '').toLowerCase().includes(q);
+        return (o.customerName || '').toLowerCase().includes(q) || (o.area || '').toLowerCase().includes(q) || (o.address || '').toLowerCase().includes(q) || (o.fruit || '').toLowerCase().includes(q);
       });
 
       let pendingOrangeKg = 0;
@@ -2050,6 +2058,7 @@
 
     function render() {
       if (!state.user) return;
+      try {
       const brandName = (state.settings.companyName || '').trim() || 'Order Desk';
       document.getElementById('header-company-name').textContent = brandName;
       document.title = brandName + ' — Leads & Delivery';
@@ -2105,6 +2114,12 @@
 
       bindDynamicEvents();
       if (window.lucide) window.lucide.createIcons();
+      } catch (err) {
+        const msg = (err && err.message) ? err.message : String(err);
+        logEvent('ERROR', 'Render failed — ' + msg);
+        showToast('UI error: ' + msg);
+        console.error(err);
+      }
     }
 
     function bindDynamicEvents() {

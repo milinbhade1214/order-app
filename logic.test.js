@@ -63,6 +63,8 @@ describe('dates & delivery buckets', () => {
     assert.equal(isInOrdersTab({ deliveryStage: 'Order' }), true);
     assert.equal(isInDeliveriesTab({ deliveryStage: 'Order' }), false);
     assert.equal(isInDeliveriesTab({ deliveryStage: 'Delivery' }), true);
+    assert.equal(isInOrdersTab({ deliveryStatus: 'Pending' }), true);
+    assert.equal(isInDeliveriesTab({ deliveryStatus: 'Delivered' }), true);
   });
 
   it('classifies today / upcoming / delivered correctly', () => {

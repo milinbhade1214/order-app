@@ -3,6 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test logic.test.js"
+    "test": "node --test logic.test.js",
+    "fs": "node scripts/fs.mjs",
+    "build": "node -e \"console.log('static site — no build step')\""
+  },
+  "devDependencies": {
+    "firebase-admin": "^14.5.1"
   }
 }

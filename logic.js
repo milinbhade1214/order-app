@@ -54,11 +54,16 @@ export function formatDeliveryDateLabel(dateStr, now = new Date()) {
 }
 
 export function isInOrdersTab(ord) {
-  return ord && ord.deliveryStage === 'Order';
+  if (!ord) return false;
+  // Explicit stage wins. Legacy docs without deliveryStage are treated as Delivery
+  // only when already delivered; otherwise keep them visible in Orders.
+  if (ord.deliveryStage === 'Order') return true;
+  if (ord.deliveryStage === 'Delivery') return false;
+  return ord.deliveryStatus !== 'Delivered';
 }
 
 export function isInDeliveriesTab(ord) {
-  return !!(ord && ord.deliveryStage !== 'Order');
+  return !!(ord && !isInOrdersTab(ord));
 }
 
 export function isUpcomingOrder(ord, now = new Date()) {
