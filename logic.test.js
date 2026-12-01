@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   escapeHtml,
+  cleanPhone,
   normalizePhone10,
   sanitizePhoneInput,
   getWhatsAppDigits,
@@ -14,11 +15,14 @@ import {
   isDeliveredInDeliveries,
   getOrderItems,
   getOrderTotal,
+  formatItemEmoji,
   fillTemplate,
   parseMapCoords,
   extractLatLng,
   isDeliveryPassValid,
   haversineKm,
+  estimateRoadLeg,
+  attachLegMetrics,
   solveExactShortestOrder,
   planShortestRoute,
   buildMultiStopGoogleMapsUrl,
@@ -31,20 +35,28 @@ import {
 const fixedNow = new Date(2026, 2, 1, 12, 0, 0); // 1 Mar 2026 local
 
 describe('phones', () => {
+  it('cleans non-digit symbols except leading +', () => {
+    assert.equal(cleanPhone('+91-94032 48854'), '+919403248854');
+    assert.equal(cleanPhone('(940) 324-8854'), '9403248854');
+  });
+
   it('normalizes to last 10 digits', () => {
     assert.equal(normalizePhone10('919403248854'), '9403248854');
     assert.equal(normalizePhone10('9403248854'), '9403248854');
     assert.equal(normalizePhone10('+91 94032-48854'), '9403248854');
+    assert.equal(normalizePhone10(''), '');
   });
 
   it('sanitizes input keeping leading +', () => {
     assert.equal(sanitizePhoneInput('+91 94032 48854'), '+919403248854');
     assert.equal(sanitizePhoneInput('94032-48854'), '9403248854');
+    assert.equal(sanitizePhoneInput('  '), '');
   });
 
   it('prefixes India country code for WhatsApp 10-digit numbers', () => {
     assert.equal(getWhatsAppDigits('9403248854'), '919403248854');
     assert.equal(getWhatsAppDigits('919403248854'), '919403248854');
+    assert.equal(getWhatsAppDigits('+91 9403248854'), '919403248854');
   });
 });
 
@@ -55,18 +67,21 @@ describe('dates & delivery buckets', () => {
     assert.equal(getLocalDateStr(-1, fixedNow), '2026-02-28');
   });
 
-  it('labels today/tomorrow', () => {
+  it('labels today/tomorrow and falls back for other dates', () => {
     assert.equal(formatDeliveryDateLabel('2026-03-01', fixedNow), 'Today');
     assert.equal(formatDeliveryDateLabel('2026-03-02', fixedNow), 'Tomorrow');
     assert.equal(formatDeliveryDateLabel('', fixedNow), 'Today');
+    assert.match(formatDeliveryDateLabel('2026-03-10', fixedNow), /10/);
   });
 
-  it('splits orders vs deliveries tabs', () => {
+  it('splits orders vs deliveries tabs including legacy docs', () => {
     assert.equal(isInOrdersTab({ deliveryStage: 'Order' }), true);
     assert.equal(isInDeliveriesTab({ deliveryStage: 'Order' }), false);
     assert.equal(isInDeliveriesTab({ deliveryStage: 'Delivery' }), true);
     assert.equal(isInOrdersTab({ deliveryStatus: 'Pending' }), true);
     assert.equal(isInDeliveriesTab({ deliveryStatus: 'Delivered' }), true);
+    assert.equal(isInOrdersTab(null), false);
+    assert.equal(isInDeliveriesTab(null), false);
   });
 
   it('classifies today / upcoming / delivered correctly', () => {
@@ -83,11 +98,42 @@ describe('dates & delivery buckets', () => {
     assert.equal(isTodayOrDueOrder(upcoming, fixedNow), false);
     assert.equal(isUpcomingOrder(upcoming, fixedNow), true);
     assert.equal(isUpcomingOrder(due, fixedNow), false);
+    assert.equal(isUpcomingOrder(delivered, fixedNow), false);
     assert.equal(isDeliveredInDeliveries(delivered), true);
     assert.equal(isDeliveredInDeliveries(stillOrder), false);
-    // Array#filter passes (item, index) — index must not break date helpers
-    assert.equal([due, upcoming].filter(isTodayOrDueOrder).length >= 0, true);
+  });
+
+  it('stays correct when used with Array.filter index argument', () => {
+    // filter passes (item, index); index must be ignored and real "today" used
+    const due = { deliveryStage: 'Delivery', deliveryStatus: 'Pending', deliveryDate: getLocalDateStr(0) };
+    const upcoming = { deliveryStage: 'Delivery', deliveryStatus: 'Pending', deliveryDate: getLocalDateStr(5) };
+    assert.doesNotThrow(() => [due, upcoming].filter(isTodayOrDueOrder));
+    assert.equal([due, upcoming].filter(isTodayOrDueOrder).length, 1);
+    assert.equal([due, upcoming].filter(isUpcomingOrder).length, 1);
     assert.equal(isTodayOrDueOrder(due, 0), true);
+    assert.equal(isUpcomingOrder(upcoming, 1), true);
+  });
+
+  it('models Create Delivery → Today → Delivered transitions', () => {
+    let ord = {
+      deliveryStage: 'Order',
+      deliveryStatus: 'Pending',
+      deliveryDate: '2026-03-01',
+      paymentStatus: 'Collect',
+      totalAmount: 760
+    };
+    assert.equal(isInOrdersTab(ord), true);
+    assert.equal(isTodayOrDueOrder(ord, fixedNow), false);
+
+    // Create Delivery
+    ord = { ...ord, deliveryStage: 'Delivery' };
+    assert.equal(isInOrdersTab(ord), false);
+    assert.equal(isTodayOrDueOrder(ord, fixedNow), true);
+
+    // Mark Delivered
+    ord = { ...ord, deliveryStatus: 'Delivered', deliveredAt: fixedNow.getTime() };
+    assert.equal(isTodayOrDueOrder(ord, fixedNow), false);
+    assert.equal(isDeliveredInDeliveries(ord), true);
   });
 });
 
@@ -109,19 +155,38 @@ describe('order totals', () => {
     assert.equal(getOrderTotal({ fruit: 'Orange', quantityKg: 10, amount: 400 }), 400);
     assert.equal(formatOrderSummaryText({ fruit: 'Orange', quantityKg: 10, amount: 400 }), '10 kg Orange');
   });
+
+  it('handles empty / invalid order payloads safely', () => {
+    assert.equal(getOrderTotal(null), 0);
+    assert.deepEqual(getOrderItems(null), []);
+    assert.equal(getOrderTotal({ totalAmount: NaN, amount: 120 }), 120);
+    assert.equal(getOrderTotal({ items: [{ amount: 'x' }], deliveryCharge: '30' }), 30);
+    assert.equal(formatOrderSummaryText({
+      items: [{ name: 'Orange', quantityKg: 2.5 }, { name: 'Mosambi', quantityKg: 1 }]
+    }), '2.5 kg Orange + 1 kg Mosambi');
+  });
+
+  it('picks fruit emoji by name', () => {
+    assert.equal(formatItemEmoji('Nagpur Orange'), '🍊 ');
+    assert.equal(formatItemEmoji('Sweet Mosambi'), '🍈 ');
+    assert.equal(formatItemEmoji('Cow Ghee'), '📦 ');
+  });
 });
 
 describe('templates & html', () => {
-  it('fills placeholders and cleans whitespace', () => {
+  it('fills placeholders case-insensitively and cleans whitespace', () => {
     assert.equal(
       fillTemplate('Hi {name} from {company}', { name: 'Ravi', company: 'Farm' }),
       'Hi Ravi from Farm'
     );
+    assert.equal(fillTemplate('Hi {NAME}', { name: 'Ravi' }), 'Hi Ravi');
     assert.equal(fillTemplate('Hi {name}', { name: null }), 'Hi');
+    assert.equal(fillTemplate('A\n\n\nB  C', {}), 'A\n\nB C');
   });
 
   it('escapes html', () => {
     assert.equal(escapeHtml('<b>&"\''), '&lt;b&gt;&amp;&quot;&#39;');
+    assert.equal(escapeHtml(null), '');
   });
 });
 
@@ -129,13 +194,21 @@ describe('map coords', () => {
   it('parses common Google Maps URL shapes', () => {
     assert.deepEqual(parseMapCoords('https://www.google.com/maps/@21.1458,79.0882,15z'), { lat: 21.1458, lng: 79.0882 });
     assert.deepEqual(parseMapCoords('https://www.google.com/maps?q=21.1,79.1'), { lat: 21.1, lng: 79.1 });
+    assert.deepEqual(parseMapCoords('https://www.google.com/maps?ll=21.1%2C79.1'), { lat: 21.1, lng: 79.1 });
     assert.deepEqual(parseMapCoords('https://www.google.com/maps/place/21.2,+79.3'), { lat: 21.2, lng: 79.3 });
+    assert.deepEqual(parseMapCoords('https://www.google.com/maps/data=!3d21.14!4d79.08'), { lat: 21.14, lng: 79.08 });
     assert.equal(parseMapCoords('https://maps.app.goo.gl/abc'), null);
+    assert.equal(parseMapCoords('https://www.google.com/maps/@0,0,15z'), null);
   });
 
-  it('prefers cached coords over URL parsing', () => {
+  it('prefers cached coords and shared coords cache', () => {
     const cached = { lat: 1, lng: 2 };
     assert.equal(extractLatLng('https://www.google.com/maps/@21.1458,79.0882,15z', cached), cached);
+    const cache = {};
+    const url = 'https://www.google.com/maps/@21.1458,79.0882,15z';
+    cache[url] = { lat: 9, lng: 9 };
+    assert.deepEqual(extractLatLng(url, null, cache), { lat: 9, lng: 9 });
+    assert.equal(extractLatLng('', null), null);
   });
 });
 
@@ -144,6 +217,7 @@ describe('delivery pass validity', () => {
     assert.equal(isDeliveryPassValid(null), false);
     assert.equal(isDeliveryPassValid({ expiresAt: 1000 }, 2000), false);
     assert.equal(isDeliveryPassValid({ expiresAt: 3000 }, 2000), true);
+    assert.equal(isDeliveryPassValid({ expiresAt: 2000 }, 2000), false);
     assert.equal(isDeliveryPassValid({}), true);
   });
 });
@@ -157,6 +231,24 @@ describe('routing', () => {
   it('haversine is symmetric and zero for same point', () => {
     assert.equal(haversineKm(start, start), 0);
     assert.ok(Math.abs(haversineKm(a.coords, b.coords) - haversineKm(b.coords, a.coords)) < 1e-9);
+  });
+
+  it('estimates road legs with city factor', () => {
+    const leg = estimateRoadLeg(a.coords, b.coords);
+    assert.ok(leg.roadKm > haversineKm(a.coords, b.coords));
+    assert.ok(leg.mins >= 2);
+    assert.deepEqual(estimateRoadLeg(null, b.coords), { roadKm: 0, mins: 0 });
+  });
+
+  it('attaches leg metrics and optional return trip', () => {
+    const oneWay = attachLegMetrics(start, [a, b], false);
+    assert.equal(oneWay.stops.length, 2);
+    assert.equal(oneWay.returnLeg, null);
+    assert.ok(oneWay.totalRoadKm > 0);
+
+    const round = attachLegMetrics(start, [a, b], true);
+    assert.ok(round.returnLeg);
+    assert.ok(round.totalRoadKm > oneWay.totalRoadKm);
   });
 
   it('solves exact shortest for a few stops', () => {
@@ -181,17 +273,26 @@ describe('routing', () => {
     assert.ok(Math.abs(distOf(ordered) - best) < 1e-6);
   });
 
+  it('returns single-stop routes unchanged', () => {
+    assert.deepEqual(solveExactShortestOrder(start, [a], false), [a]);
+    assert.deepEqual(solveExactShortestOrder(start, [], false), []);
+  });
+
   it('respects custom route order', () => {
     const plan = planShortestRoute(start, [a, b, c], { customRouteIds: ['c', 'a', 'b'], returnToStart: false });
     assert.deepEqual(plan.stops.map((s) => s.ord.id), ['c', 'a', 'b']);
     assert.ok(plan.totalRoadKm > 0);
   });
 
-  it('builds multi-stop Google Maps URL', () => {
+  it('builds multi-stop Google Maps URL including round trip', () => {
     const url = buildMultiStopGoogleMapsUrl(start, [a, b], false);
     assert.match(url, /destination=/);
     assert.match(url, /origin=/);
     assert.match(url, /waypoints=/);
+    assert.equal(buildMultiStopGoogleMapsUrl(start, [], false), '#');
+
+    const round = buildMultiStopGoogleMapsUrl(start, [a, b], true);
+    assert.match(round, /destination=21\.145800%2C79\.088200/);
   });
 });
 
@@ -200,6 +301,10 @@ describe('receiver note parsing', () => {
     assert.deepEqual(
       parseReceiverFromNote('Receiver: Suresh (9876543210) | Call on arrival'),
       { receiverName: 'Suresh', receiverPhone: '9876543210', cleanNote: 'Call on arrival' }
+    );
+    assert.deepEqual(
+      parseReceiverFromNote('Receiver: Anita'),
+      { receiverName: 'Anita', receiverPhone: '', cleanNote: '' }
     );
     assert.deepEqual(
       parseReceiverFromNote('Just a landmark note'),
@@ -230,19 +335,31 @@ describe('farm summary & delivery day', () => {
     assert.match(msg, /Total Weight: 17\.5 kg/);
   });
 
-  it('summarizes delivery-day readiness', () => {
+  it('groups multi-day farm requirements', () => {
+    const msg = buildFarmRequirementMessage([
+      { deliveryDate: '2026-03-01', items: [{ name: 'Orange', quantityKg: 2, amount: 200 }] },
+      { deliveryDate: '2026-03-02', items: [{ name: 'Mosambi', quantityKg: 3, amount: 300 }] }
+    ], 'All Dates', 'Farm', fixedNow);
+    assert.match(msg, /Combined Total \(2 orders · 5 kg\)/);
+    assert.match(msg, /Today/);
+    assert.match(msg, /Tomorrow/);
+  });
+
+  it('summarizes delivery-day readiness including Lekhesh-style missing pin', () => {
     const summary = summarizeDeliveryDay([
       { customerName: 'A', deliveryStage: 'Order', deliveryStatus: 'Pending', deliveryDate: '2026-03-01', paymentStatus: 'Collect', totalAmount: 100 },
-      { customerName: 'B', deliveryStage: 'Delivery', deliveryStatus: 'Pending', deliveryDate: '2026-03-01', paymentStatus: 'Collect', totalAmount: 200, address: 'X', mapsUrl: '' },
+      { customerName: 'Lekhesh Jain', deliveryStage: 'Delivery', deliveryStatus: 'Pending', deliveryDate: '2026-03-01', paymentStatus: 'Collect', totalAmount: 760, address: 'Wardha (Self Delivery)', mapsUrl: '' },
       { customerName: 'C', deliveryStage: 'Delivery', deliveryStatus: 'Pending', deliveryDate: '2026-03-05', paymentStatus: 'Paid', totalAmount: 50, address: 'Y', mapsUrl: 'https://www.google.com/maps/@21.1,79.1,15z' },
-      { customerName: 'D', deliveryStage: 'Delivery', deliveryStatus: 'Delivered', deliveryDate: '2026-02-28', paymentStatus: 'Paid', totalAmount: 80 }
+      { customerName: 'D', deliveryStage: 'Delivery', deliveryStatus: 'Delivered', deliveryDate: '2026-02-28', paymentStatus: 'Paid', totalAmount: 80 },
+      { customerName: 'E', deliveryStage: 'Delivery', deliveryStatus: 'Pending', deliveryDate: '2026-03-01', paymentStatus: 'Collect', totalAmount: 50, address: '', mapsUrl: 'https://www.google.com/maps/@21.1,79.1,15z' }
     ], fixedNow);
     assert.equal(summary.date, '2026-03-01');
     assert.equal(summary.inOrders, 1);
-    assert.equal(summary.todayDue, 1);
+    assert.equal(summary.todayDue, 2);
     assert.equal(summary.upcoming, 1);
     assert.equal(summary.delivered, 1);
-    assert.equal(summary.collectAmt, 200);
-    assert.deepEqual(summary.missingPin, ['B']);
+    assert.equal(summary.collectAmt, 810);
+    assert.deepEqual(summary.missingPin, ['Lekhesh Jain']);
+    assert.deepEqual(summary.missingAddress, ['E']);
   });
 });
