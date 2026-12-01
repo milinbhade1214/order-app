@@ -1,0 +1,329 @@
+/** Pure helpers for Order Desk — kept free of DOM/Firebase for unit testing. */
+
+export function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export function cleanPhone(phone) {
+  return String(phone || '').replace(/[^\d+]/g, '');
+}
+
+export function normalizePhone10(phone) {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
+export function sanitizePhoneInput(val) {
+  const raw = String(val || '').trim();
+  const hasPlus = raw.startsWith('+');
+  const digits = raw.replace(/\D/g, '');
+  return (hasPlus ? '+' : '') + digits;
+}
+
+export function getWhatsAppDigits(phone) {
+  let digits = String(phone || '').replace(/\D/g, '');
+  if (digits.length === 10) digits = '91' + digits;
+  return digits;
+}
+
+export function getLocalDateStr(offsetDays = 0, now = new Date()) {
+  const d = new Date(now.getTime());
+  if (offsetDays) d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return y + '-' + m + '-' + day;
+}
+
+export function formatDeliveryDateLabel(dateStr, now = new Date()) {
+  if (!dateStr) return 'Today';
+  const today = getLocalDateStr(0, now);
+  const tomorrow = getLocalDateStr(1, now);
+  if (dateStr === today) return 'Today';
+  if (dateStr === tomorrow) return 'Tomorrow';
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+  return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+export function isInOrdersTab(ord) {
+  return ord && ord.deliveryStage === 'Order';
+}
+
+export function isInDeliveriesTab(ord) {
+  return !!(ord && ord.deliveryStage !== 'Order');
+}
+
+export function isUpcomingOrder(ord, now = new Date()) {
+  if (!isInDeliveriesTab(ord) || ord.deliveryStatus === 'Delivered') return false;
+  const d = ord.deliveryDate || '';
+  return !!(d && d > getLocalDateStr(0, now));
+}
+
+export function isTodayOrDueOrder(ord, now = new Date()) {
+  if (!isInDeliveriesTab(ord) || ord.deliveryStatus === 'Delivered') return false;
+  const d = ord.deliveryDate || '';
+  return !d || d <= getLocalDateStr(0, now);
+}
+
+export function isDeliveredInDeliveries(ord) {
+  return isInDeliveriesTab(ord) && ord.deliveryStatus === 'Delivered';
+}
+
+export function getOrderItems(ord) {
+  if (!ord) return [];
+  if (Array.isArray(ord.items) && ord.items.length > 0) return ord.items;
+  return [{ name: ord.fruit || 'Item', quantityKg: Number(ord.quantityKg) || 0, amount: Number(ord.amount) || 0 }];
+}
+
+export function getOrderTotal(ord) {
+  if (!ord) return 0;
+  if (typeof ord.totalAmount === 'number' && !isNaN(ord.totalAmount)) return ord.totalAmount;
+  const itemsSum = getOrderItems(ord).reduce((sum, it) => sum + (Number(it.amount) || 0), 0);
+  const del = Number(ord.deliveryCharge) || 0;
+  if (itemsSum > 0 || del > 0) return itemsSum + del;
+  return Number(ord.amount) || 0;
+}
+
+export function formatItemEmoji(name) {
+  const n = String(name || '').toLowerCase();
+  if (n.includes('orange')) return '🍊 ';
+  if (n.includes('mosambi')) return '🍈 ';
+  return '📦 ';
+}
+
+export function formatOrderSummaryText(ord) {
+  return getOrderItems(ord).map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
+}
+
+export function fillTemplate(tpl, vars) {
+  let out = String(tpl || '');
+  Object.keys(vars || {}).forEach((k) => {
+    const val = vars[k] === null || vars[k] === undefined ? '' : String(vars[k]);
+    out = out.replace(new RegExp('\\{' + k + '\\}', 'gi'), val);
+  });
+  return out.replace(/ +/g, ' ').replace(/ \n/g, '\n').replace(/\n /g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+export function parseMapCoords(text) {
+  const s = String(text || '');
+  const patterns = [
+    /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
+    /center=(-?\d+\.\d+)(?:,|%2C|%252C)\s*(-?\d+\.\d+)/i,
+    /@(-?\d+\.\d+),(-?\d+\.\d+)/,
+    /[?&](?:q|ll|sll)=(-?\d+\.\d+)(?:,|%2C|%252C)\s*(-?\d+\.\d+)/i,
+    /\/(?:search|place)\/(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/,
+    /\[null,null,(-?\d+\.\d+),(-?\d+\.\d+)\]/
+  ];
+  for (const re of patterns) {
+    const m = s.match(re);
+    if (m) {
+      const lat = parseFloat(m[1]);
+      const lng = parseFloat(m[2]);
+      if (!isNaN(lat) && !isNaN(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0)) {
+        return { lat, lng };
+      }
+    }
+  }
+  return null;
+}
+
+export function extractLatLng(mapsUrl, cachedCoords, coordsCache) {
+  if (cachedCoords && typeof cachedCoords.lat === 'number' && typeof cachedCoords.lng === 'number') {
+    return cachedCoords;
+  }
+  const str = String(mapsUrl || '').trim();
+  if (!str) return null;
+  if (coordsCache && coordsCache[str]) return coordsCache[str];
+  return parseMapCoords(str);
+}
+
+export function isDeliveryPassValid(pass, now = Date.now()) {
+  if (!pass) return false;
+  if (pass.expiresAt && now >= pass.expiresAt) return false;
+  return true;
+}
+
+export function haversineKm(a, b) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R = 6371;
+  const dLat = toRad(b.lat - a.lat);
+  const dLng = toRad(b.lng - a.lng);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+export function estimateRoadLeg(a, b) {
+  if (!a || !b) return { roadKm: 0, mins: 0 };
+  const straight = haversineKm(a, b);
+  const roadKm = straight * 1.3;
+  const mins = roadKm < 0.1 ? 1 : Math.max(2, Math.round((roadKm / 22) * 60));
+  return { roadKm, mins };
+}
+
+export function attachLegMetrics(startCoords, stops, returnToStart) {
+  let prev = startCoords || (stops[0] ? stops[0].coords : null);
+  let totalRoadKm = 0;
+  let totalMins = 0;
+  const enriched = stops.map((stop, idx) => {
+    const leg = (idx === 0 && !startCoords) ? { roadKm: 0, mins: 0 } : estimateRoadLeg(prev, stop.coords);
+    totalRoadKm += leg.roadKm;
+    totalMins += leg.mins;
+    prev = stop.coords;
+    return { ...stop, legKm: leg.roadKm, legMins: leg.mins };
+  });
+  let returnLeg = null;
+  if (returnToStart && startCoords && enriched.length > 0) {
+    returnLeg = estimateRoadLeg(enriched[enriched.length - 1].coords, startCoords);
+    totalRoadKm += returnLeg.roadKm;
+    totalMins += returnLeg.mins;
+  }
+  return { stops: enriched, totalRoadKm, totalMins, returnLeg };
+}
+
+export function solveExactShortestOrder(startCoords, pinnedOrders, returnToStart) {
+  const n = pinnedOrders.length;
+  if (n <= 1) return pinnedOrders.slice();
+
+  if (n <= 11) {
+    const dist = Array.from({ length: n }, (_, i) =>
+      Array.from({ length: n }, (_, j) => haversineKm(pinnedOrders[i].coords, pinnedOrders[j].coords))
+    );
+    const startDist = pinnedOrders.map((p) => (startCoords ? haversineKm(startCoords, p.coords) : 0));
+    const size = 1 << n;
+    const dp = new Float64Array(size * n).fill(Infinity);
+    const parent = new Int8Array(size * n).fill(-1);
+
+    for (let i = 0; i < n; i++) {
+      dp[(1 << i) * n + i] = startDist[i];
+    }
+
+    for (let mask = 1; mask < size; mask++) {
+      for (let last = 0; last < n; last++) {
+        if (!(mask & (1 << last))) continue;
+        const cur = dp[mask * n + last];
+        if (cur === Infinity) continue;
+        for (let nxt = 0; nxt < n; nxt++) {
+          if (mask & (1 << nxt)) continue;
+          const nmask = mask | (1 << nxt);
+          const cand = cur + dist[last][nxt];
+          const idx = nmask * n + nxt;
+          if (cand < dp[idx]) {
+            dp[idx] = cand;
+            parent[idx] = last;
+          }
+        }
+      }
+    }
+
+    const fullMask = size - 1;
+    let bestLast = 0;
+    let bestTotal = Infinity;
+    for (let i = 0; i < n; i++) {
+      const total = dp[fullMask * n + i] + (returnToStart && startCoords ? startDist[i] : 0);
+      if (total < bestTotal) {
+        bestTotal = total;
+        bestLast = i;
+      }
+    }
+
+    const orderIdx = [];
+    let curMask = fullMask;
+    let curNode = bestLast;
+    while (curNode !== -1) {
+      orderIdx.push(curNode);
+      const p = parent[curMask * n + curNode];
+      curMask ^= (1 << curNode);
+      curNode = p;
+    }
+    orderIdx.reverse();
+    return orderIdx.map((i) => pinnedOrders[i]);
+  }
+
+  const rem = pinnedOrders.slice();
+  const route = [];
+  let cur = startCoords || rem[0].coords;
+  while (rem.length > 0) {
+    let best = 0;
+    let bestD = Infinity;
+    for (let i = 0; i < rem.length; i++) {
+      const d = haversineKm(cur, rem[i].coords);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+    const nxt = rem.splice(best, 1)[0];
+    route.push(nxt);
+    cur = nxt.coords;
+  }
+
+  let improved = true;
+  while (improved) {
+    improved = false;
+    for (let i = 0; i < route.length - 1; i++) {
+      for (let j = i + 1; j < route.length; j++) {
+        const a = i === 0 ? (startCoords || route[0].coords) : route[i - 1].coords;
+        const b = route[i].coords;
+        const c = route[j].coords;
+        const d = j + 1 < route.length ? route[j + 1].coords : (returnToStart && startCoords ? startCoords : null);
+        const curD = (i === 0 && !startCoords ? 0 : haversineKm(a, b)) + (d ? haversineKm(c, d) : 0);
+        const newD = (i === 0 && !startCoords ? 0 : haversineKm(a, c)) + (d ? haversineKm(b, d) : 0);
+        if (newD + 1e-6 < curD) {
+          const seg = route.slice(i, j + 1).reverse();
+          route.splice(i, j - i + 1, ...seg);
+          improved = true;
+        }
+      }
+    }
+  }
+  return route;
+}
+
+export function planShortestRoute(startCoords, pinnedOrders, options = {}) {
+  const customRouteIds = options.customRouteIds;
+  const returnToStart = !!options.returnToStart;
+  let ordered;
+  if (Array.isArray(customRouteIds) && customRouteIds.length > 0) {
+    const byId = new Map(pinnedOrders.map((p) => [p.ord.id, p]));
+    ordered = customRouteIds.map((id) => byId.get(id)).filter(Boolean);
+    pinnedOrders.forEach((p) => {
+      if (!customRouteIds.includes(p.ord.id)) ordered.push(p);
+    });
+  } else {
+    ordered = solveExactShortestOrder(startCoords, pinnedOrders, returnToStart);
+  }
+  return attachLegMetrics(startCoords, ordered, returnToStart);
+}
+
+export function buildMultiStopGoogleMapsUrl(startCoords, routeStops, returnToStart) {
+  if (!routeStops || routeStops.length === 0) return '#';
+  const coordsStr = (c) => c.lat.toFixed(6) + ',' + c.lng.toFixed(6);
+  const dest = (returnToStart && startCoords) ? startCoords : routeStops[routeStops.length - 1].coords;
+  const wpList = (returnToStart && startCoords) ? routeStops : routeStops.slice(0, -1);
+  const waypoints = wpList.map((s) => coordsStr(s.coords));
+  let url = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(coordsStr(dest));
+  if (startCoords) url += '&origin=' + encodeURIComponent(coordsStr(startCoords));
+  if (waypoints.length > 0) url += '&waypoints=' + encodeURIComponent(waypoints.join('|'));
+  return url;
+}
+
+export function parseReceiverFromNote(note) {
+  const cleanNoteRaw = String(note || '');
+  const recMatch = cleanNoteRaw.match(/^Receiver:\s*([^|(]+?)(?:\s*\(([^)]+)\))?(?:\s*\|\s*(.*))?$/);
+  if (!recMatch) {
+    return { receiverName: '', receiverPhone: '', cleanNote: cleanNoteRaw };
+  }
+  return {
+    receiverName: (recMatch[1] || '').trim(),
+    receiverPhone: (recMatch[2] || '').trim(),
+    cleanNote: (recMatch[3] || '').trim()
+  };
+}

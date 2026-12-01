@@ -2,6 +2,11 @@
 
 Your Firebase keys (`order-app-7dba7`), 1-tap Google Sign-In, and authorized accounts (`milinbhade1214@gmail.com` and `narayanbhade68@gmail.com`) are already configured inside this folder.
 
+## Publish Firestore Rules (required for customer address + driver links)
+1. Open https://console.firebase.google.com/project/order-app-7dba7/firestore/rules
+2. Paste the contents of `firestore.rules` from this folder → **Publish**.
+3. Without this step, customer `?address=` forms and temp driver `?pass=` links cannot write to Firebase.
+
 ## Publish to GitHub Pages (Free HTTPS)
 1. Unzip `order-app-ready.zip` on your phone.
 2. Open https://github.com/new in Chrome (signed in as `Milinbhade1214`).

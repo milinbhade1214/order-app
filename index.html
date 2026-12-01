@@ -234,7 +234,30 @@
       query,
       orderBy
     } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
-    import { firebaseConfig, FATHER_EMAIL, ALLOWED_EMAILS } from './firebase-config.js';
+    import { firebaseConfig, OWNER_EMAIL, FATHER_EMAIL } from './firebase-config.js';
+    import {
+      escapeHtml,
+      cleanPhone,
+      normalizePhone10,
+      sanitizePhoneInput,
+      getLocalDateStr,
+      formatDeliveryDateLabel,
+      isInOrdersTab,
+      isInDeliveriesTab,
+      isUpcomingOrder,
+      isTodayOrDueOrder,
+      isDeliveredInDeliveries,
+      getOrderItems,
+      getOrderTotal,
+      formatItemEmoji,
+      formatOrderSummaryText,
+      fillTemplate,
+      extractLatLng as extractLatLngPure,
+      isDeliveryPassValid,
+      planShortestRoute as planShortestRoutePure,
+      buildMultiStopGoogleMapsUrl,
+      parseReceiverFromNote
+    } from './logic.js';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -312,20 +335,11 @@
       orders: [],
       teamUsers: [],
       deliveryPasses: [],
-      activePassToken: null
+      activePassToken: null,
+      passExpiresAt: null
     };
 
     let unsubscribers = [];
-
-    function escapeHtml(str) {
-      if (str === null || str === undefined) return '';
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-    }
 
     function uid(prefix) {
       return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
@@ -366,22 +380,6 @@
         d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     }
 
-    function cleanPhone(phone) {
-      return String(phone || '').replace(/[^\d+]/g, '');
-    }
-
-    function normalizePhone10(phone) {
-      const digits = String(phone || '').replace(/\D/g, '');
-      return digits.length > 10 ? digits.slice(-10) : digits;
-    }
-
-    function sanitizePhoneInput(val) {
-      const raw = String(val || '').trim();
-      const hasPlus = raw.startsWith('+');
-      const digits = raw.replace(/\D/g, '');
-      return (hasPlus ? '+' : '') + digits;
-    }
-
     function getWhatsAppUrl(phone, text) {
       let digits = String(phone || '').replace(/\D/g, '');
       if (digits.length === 10) digits = '91' + digits;
@@ -394,47 +392,6 @@
       return baseUrl + '?address=' + encodeURIComponent(lead.id) + '&name=' + encodeURIComponent(lead.name || '');
     }
 
-    function getLocalDateStr(offsetDays) {
-      const d = new Date();
-      if (offsetDays) d.setDate(d.getDate() + offsetDays);
-      const y = d.getFullYear();
-      const m = String(d.getMonth() + 1).padStart(2, '0');
-      const day = String(d.getDate()).padStart(2, '0');
-      return y + '-' + m + '-' + day;
-    }
-
-    function formatDeliveryDateLabel(dateStr) {
-      if (!dateStr) return 'Today';
-      const today = getLocalDateStr(0);
-      const tomorrow = getLocalDateStr(1);
-      if (dateStr === today) return 'Today';
-      if (dateStr === tomorrow) return 'Tomorrow';
-      const parts = dateStr.split('-');
-      if (parts.length !== 3) return dateStr;
-      const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
-      return d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
-    }
-
-    function isInOrdersTab(ord) {
-      return ord.deliveryStage === 'Order';
-    }
-
-    function isInDeliveriesTab(ord) {
-      return ord.deliveryStage !== 'Order';
-    }
-
-    function isUpcomingOrder(ord) {
-      if (!isInDeliveriesTab(ord) || ord.deliveryStatus === 'Delivered') return false;
-      const d = ord.deliveryDate || '';
-      return !!(d && d > getLocalDateStr(0));
-    }
-
-    function isTodayOrDueOrder(ord) {
-      if (!isInDeliveriesTab(ord) || ord.deliveryStatus === 'Delivered') return false;
-      const d = ord.deliveryDate || '';
-      return !d || d <= getLocalDateStr(0);
-    }
-
     const DEFAULT_TEMPLATES = {
       welcome: '👋 नमस्कार {name} जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
       address: '👋 नमस्कार {name} जी!\n\n{company} ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n{link}\n\n❤️ {company}',
@@ -443,15 +400,6 @@
       groupLink: 'https://chat.whatsapp.com/K2UMhSEDoMnAGFswuxa4gM',
       feedback: 'Hi {name} Ji! 😊\n\nHope you liked the product from {company}! Please share your feedback — it will really help us improve.\n\nFor future updates regarding availability and new products, please join our WhatsApp group:\n{group_link}\n\nThank you! ❤️\n{company}'
     };
-
-    function fillTemplate(tpl, vars) {
-      let out = String(tpl || '');
-      Object.keys(vars).forEach((k) => {
-        const val = vars[k] === null || vars[k] === undefined ? '' : String(vars[k]);
-        out = out.replace(new RegExp('\\{' + k + '\\}', 'gi'), val);
-      });
-      return out.replace(/ +/g, ' ').replace(/ \n/g, '\n').replace(/\n /g, '\n').replace(/\n{3,}/g, '\n\n').trim();
-    }
 
     function getRequestAddressWhatsAppUrl(lead) {
       const fullName = (lead.name || '').trim();
@@ -626,59 +574,11 @@
       }
     }
 
-    function getOrderItems(ord) {
-      if (Array.isArray(ord.items) && ord.items.length > 0) return ord.items;
-      return [{ name: ord.fruit || 'Item', quantityKg: Number(ord.quantityKg) || 0, amount: Number(ord.amount) || 0 }];
-    }
-
-    function getOrderTotal(ord) {
-      if (typeof ord.totalAmount === 'number' && !isNaN(ord.totalAmount)) return ord.totalAmount;
-      const itemsSum = getOrderItems(ord).reduce((sum, it) => sum + (Number(it.amount) || 0), 0);
-      const del = Number(ord.deliveryCharge) || 0;
-      if (itemsSum > 0 || del > 0) return itemsSum + del;
-      return Number(ord.amount) || 0;
-    }
-
-    function formatItemEmoji(name) {
-      const n = String(name || '').toLowerCase();
-      if (n.includes('orange')) return '🍊 ';
-      if (n.includes('mosambi')) return '🍈 ';
-      return '📦 ';
-    }
-
-    function formatOrderSummaryText(ord) {
-      return getOrderItems(ord).map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
-    }
-
     const resolvedCoordsCache = {};
     const resolvingUrls = new Set();
 
     function extractLatLng(mapsUrl, cachedCoords) {
-      if (cachedCoords && typeof cachedCoords.lat === 'number' && typeof cachedCoords.lng === 'number') {
-        return cachedCoords;
-      }
-      const str = String(mapsUrl || '').trim();
-      if (!str) return null;
-      if (resolvedCoordsCache[str]) return resolvedCoordsCache[str];
-      const patterns = [
-        /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/,
-        /@(-?\d+\.\d+),(-?\d+\.\d+)/,
-        /[?&]q=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i,
-        /[?&]ll=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i,
-        /\/search\/(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/,
-        /place\/(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/
-      ];
-      for (const re of patterns) {
-        const m = str.match(re);
-        if (m) {
-          const lat = parseFloat(m[1]);
-          const lng = parseFloat(m[2]);
-          if (!isNaN(lat) && !isNaN(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
-            return { lat, lng };
-          }
-        }
-      }
-      return null;
+      return extractLatLngPure(mapsUrl, cachedCoords, resolvedCoordsCache);
     }
 
     async function resolveShortMapLinks(ordersList) {
@@ -807,162 +707,11 @@
       });
     }
 
-    function haversineKm(a, b) {
-      const toRad = (deg) => (deg * Math.PI) / 180;
-      const R = 6371;
-      const dLat = toRad(b.lat - a.lat);
-      const dLng = toRad(b.lng - a.lng);
-      const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
-      return 2 * R * Math.asin(Math.sqrt(h));
-    }
-
-    function estimateRoadLeg(a, b) {
-      if (!a || !b) return { roadKm: 0, mins: 0 };
-      const straight = haversineKm(a, b);
-      // City road factor ~1.3x straight-line, avg city 2W/van speed ~22 km/h
-      const roadKm = straight * 1.3;
-      const mins = roadKm < 0.1 ? 1 : Math.max(2, Math.round((roadKm / 22) * 60));
-      return { roadKm, mins };
-    }
-
-    function attachLegMetrics(startCoords, stops, returnToStart) {
-      let prev = startCoords || (stops[0] ? stops[0].coords : null);
-      let totalRoadKm = 0;
-      let totalMins = 0;
-      const enriched = stops.map((stop, idx) => {
-        const leg = (idx === 0 && !startCoords) ? { roadKm: 0, mins: 0 } : estimateRoadLeg(prev, stop.coords);
-        totalRoadKm += leg.roadKm;
-        totalMins += leg.mins;
-        prev = stop.coords;
-        return { ...stop, legKm: leg.roadKm, legMins: leg.mins };
-      });
-      let returnLeg = null;
-      if (returnToStart && startCoords && enriched.length > 0) {
-        returnLeg = estimateRoadLeg(enriched[enriched.length - 1].coords, startCoords);
-        totalRoadKm += returnLeg.roadKm;
-        totalMins += returnLeg.mins;
-      }
-      return { stops: enriched, totalRoadKm, totalMins, returnLeg };
-    }
-
-    function solveExactShortestOrder(startCoords, pinnedOrders, returnToStart) {
-      const n = pinnedOrders.length;
-      if (n <= 1) return pinnedOrders.slice();
-
-      // Exact Held-Karp DP for up to 11 stops (runs in <5ms, guaranteed mathematically shortest!)
-      if (n <= 11) {
-        const dist = Array.from({ length: n }, (_, i) =>
-          Array.from({ length: n }, (_, j) => haversineKm(pinnedOrders[i].coords, pinnedOrders[j].coords))
-        );
-        const startDist = pinnedOrders.map((p) => (startCoords ? haversineKm(startCoords, p.coords) : 0));
-        const size = 1 << n;
-        const dp = new Float64Array(size * n).fill(Infinity);
-        const parent = new Int8Array(size * n).fill(-1);
-
-        for (let i = 0; i < n; i++) {
-          dp[(1 << i) * n + i] = startDist[i];
-        }
-
-        for (let mask = 1; mask < size; mask++) {
-          for (let last = 0; last < n; last++) {
-            if (!(mask & (1 << last))) continue;
-            const cur = dp[mask * n + last];
-            if (cur === Infinity) continue;
-            for (let nxt = 0; nxt < n; nxt++) {
-              if (mask & (1 << nxt)) continue;
-              const nmask = mask | (1 << nxt);
-              const cand = cur + dist[last][nxt];
-              const idx = nmask * n + nxt;
-              if (cand < dp[idx]) {
-                dp[idx] = cand;
-                parent[idx] = last;
-              }
-            }
-          }
-        }
-
-        const fullMask = size - 1;
-        let bestLast = 0;
-        let bestTotal = Infinity;
-        for (let i = 0; i < n; i++) {
-          const total = dp[fullMask * n + i] + (returnToStart && startCoords ? startDist[i] : 0);
-          if (total < bestTotal) {
-            bestTotal = total;
-            bestLast = i;
-          }
-        }
-
-        const orderIdx = [];
-        let curMask = fullMask;
-        let curNode = bestLast;
-        while (curNode !== -1) {
-          orderIdx.push(curNode);
-          const p = parent[curMask * n + curNode];
-          curMask ^= (1 << curNode);
-          curNode = p;
-        }
-        orderIdx.reverse();
-        return orderIdx.map((i) => pinnedOrders[i]);
-      }
-
-      // Fallback for >11 stops: Nearest-neighbor + 2-opt refinement
-      const rem = pinnedOrders.slice();
-      const route = [];
-      let cur = startCoords || rem[0].coords;
-      while (rem.length > 0) {
-        let best = 0, bestD = Infinity;
-        for (let i = 0; i < rem.length; i++) {
-          const d = haversineKm(cur, rem[i].coords);
-          if (d < bestD) { bestD = d; best = i; }
-        }
-        const nxt = rem.splice(best, 1)[0];
-        route.push(nxt);
-        cur = nxt.coords;
-      }
-      let improved = true;
-      while (improved) {
-        improved = false;
-        for (let i = 0; i < route.length - 1; i++) {
-          for (let j = i + 1; j < route.length; j++) {
-            const a = i === 0 ? (startCoords || route[0].coords) : route[i - 1].coords;
-            const b = route[i].coords;
-            const c = route[j].coords;
-            const d = j + 1 < route.length ? route[j + 1].coords : (returnToStart && startCoords ? startCoords : null);
-            const curD = (i === 0 && !startCoords ? 0 : haversineKm(a, b)) + (d ? haversineKm(c, d) : 0);
-            const newD = (i === 0 && !startCoords ? 0 : haversineKm(a, c)) + (d ? haversineKm(b, d) : 0);
-            if (newD + 1e-6 < curD) {
-              const seg = route.slice(i, j + 1).reverse();
-              route.splice(i, j - i + 1, ...seg);
-              improved = true;
-            }
-          }
-        }
-      }
-      return route;
-    }
-
     function planShortestRoute(startCoords, pinnedOrders) {
-      let ordered;
-      if (Array.isArray(state.customRouteIds) && state.customRouteIds.length > 0) {
-        const byId = new Map(pinnedOrders.map((p) => [p.ord.id, p]));
-        ordered = state.customRouteIds.map((id) => byId.get(id)).filter(Boolean);
-        pinnedOrders.forEach((p) => { if (!state.customRouteIds.includes(p.ord.id)) ordered.push(p); });
-      } else {
-        ordered = solveExactShortestOrder(startCoords, pinnedOrders, state.routeReturnToStart);
-      }
-      return attachLegMetrics(startCoords, ordered, state.routeReturnToStart);
-    }
-
-    function buildMultiStopGoogleMapsUrl(startCoords, routeStops, returnToStart) {
-      if (routeStops.length === 0) return '#';
-      const coordsStr = (c) => c.lat.toFixed(6) + ',' + c.lng.toFixed(6);
-      const dest = (returnToStart && startCoords) ? startCoords : routeStops[routeStops.length - 1].coords;
-      const wpList = (returnToStart && startCoords) ? routeStops : routeStops.slice(0, -1);
-      const waypoints = wpList.map((s) => coordsStr(s.coords));
-      let url = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(coordsStr(dest));
-      if (startCoords) url += '&origin=' + encodeURIComponent(coordsStr(startCoords));
-      if (waypoints.length > 0) url += '&waypoints=' + encodeURIComponent(waypoints.join('|'));
-      return url;
+      return planShortestRoutePure(startCoords, pinnedOrders, {
+        customRouteIds: state.customRouteIds,
+        returnToStart: state.routeReturnToStart
+      });
     }
 
     function showToast(message) {
@@ -1114,16 +863,12 @@
                 if (leadSnap.exists()) {
                   const prevLead = leadSnap.data();
                   const prevInts = Array.isArray(prevLead.interactions) ? prevLead.interactions : [];
-                  let parsedRecName = prevLead.receiverName || '';
-                  let parsedRecPhone = prevLead.receiverPhone || '';
-                  let cleanNote = data.note || '';
-                  const recMatch = cleanNote.match(/^Receiver:\s*([^|(]+?)(?:\s*\(([^)]+)\))?(?:\s*\|\s*(.*))?$/);
-                  if (recMatch) {
-                    parsedRecName = (recMatch[1] || '').trim();
-                    parsedRecPhone = (recMatch[2] || '').trim();
-                    cleanNote = (recMatch[3] || '').trim();
-                  }
-                  const noteText = 'Customer submitted address' + (data.mapsUrl ? ' & GPS pin' : '') + (data.note ? ' (' + data.note + ')' : '');
+                  const parsed = parseReceiverFromNote(data.note || '');
+                  const parsedRecName = parsed.receiverName || prevLead.receiverName || '';
+                  const parsedRecPhone = parsed.receiverPhone || prevLead.receiverPhone || '';
+                  const cleanNote = parsed.cleanNote;
+                  const noteDetail = cleanNote || (parsed.receiverName ? ('Receiver: ' + parsed.receiverName) : '');
+                  const noteText = 'Customer submitted address' + (data.mapsUrl ? ' & GPS pin' : '') + (noteDetail ? ' (' + noteDetail + ')' : '');
                   await updateDoc(leadRef, {
                     address: data.address,
                     mapsUrl: data.mapsUrl || prevLead.mapsUrl || '',
@@ -1975,7 +1720,7 @@
       const q = state.searchQuery.trim().toLowerCase();
       const todayOrders = state.orders.filter(isTodayOrDueOrder);
       const upcomingOrders = state.orders.filter(isUpcomingOrder);
-      const deliveredOrders = state.orders.filter((o) => isInDeliveriesTab(o) && o.deliveryStatus === 'Delivered');
+      const deliveredOrders = state.orders.filter(isDeliveredInDeliveries);
       const baseList = state.deliveryFilter === 'Today'
         ? todayOrders
         : (state.deliveryFilter === 'Upcoming' ? upcomingOrders : deliveredOrders);
@@ -2532,7 +2277,7 @@
 
       main.querySelectorAll('.move-stop-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const list = state.deliveryFilter === 'Today' ? state.orders.filter(isTodayOrDueOrder) : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter((o) => isInDeliveriesTab(o) && o.deliveryStatus === 'Delivered'));
+          const list = state.deliveryFilter === 'Today' ? state.orders.filter(isTodayOrDueOrder) : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter(isDeliveredInDeliveries));
           const pinned = list.map((ord) => ({ ord, coords: extractLatLng(ord.mapsUrl, ord.coords) })).filter((p) => p.coords);
           const curOrder = planShortestRoute(state.fatherCoords, pinned).stops.map((s) => s.ord.id);
           const idx = parseInt(btn.getAttribute('data-move-stop'), 10);
@@ -2576,7 +2321,7 @@
 
       const mapContainer = main.querySelector('#delivery-map');
       if (mapContainer && window.L) {
-        const list = state.deliveryFilter === 'Today' ? state.orders.filter(isTodayOrDueOrder) : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter((o) => o.deliveryStatus === 'Delivered'));
+        const list = state.deliveryFilter === 'Today' ? state.orders.filter(isTodayOrDueOrder) : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter(isDeliveredInDeliveries));
         resolveShortMapLinks(list);
         const pinned = list.map((ord) => ({ ord, coords: extractLatLng(ord.mapsUrl, ord.coords) })).filter((p) => p.coords);
         const planned = planShortestRoute(state.fatherCoords, pinned).stops;
@@ -2685,6 +2430,10 @@
           if (!ord) return;
           const next = ord.paymentStatus === 'Paid' ? 'Collect' : 'Paid';
           if (state.activePassToken) {
+            if (!isDeliveryPassValid({ expiresAt: state.passExpiresAt })) {
+              showToast('Delivery link has expired');
+              return;
+            }
             ord.paymentStatus = next;
             await updateDoc(doc(db, 'delivery_passes', state.activePassToken), { orders: state.orders, updatedAt: Date.now() });
             render();
@@ -2702,6 +2451,10 @@
           const next = ord.deliveryStatus === 'Delivered' ? 'Pending' : 'Delivered';
           const deliveredAt = next === 'Delivered' ? Date.now() : null;
           if (state.activePassToken) {
+            if (!isDeliveryPassValid({ expiresAt: state.passExpiresAt })) {
+              showToast('Delivery link has expired');
+              return;
+            }
             ord.deliveryStatus = next;
             ord.deliveredAt = deliveredAt;
             await updateDoc(doc(db, 'delivery_passes', state.activePassToken), { orders: state.orders, updatedAt: Date.now() });
@@ -2965,12 +2718,20 @@
       }).catch(() => {});
 
       getDoc(doc(db, 'delivery_passes', driverPassToken)).then((snap) => {
+        const showPassError = (title) => {
+          document.getElementById('main-content').innerHTML = '<div class="bg-white rounded-2xl border border-rose-200 p-8 text-center space-y-2"><p class="text-base font-bold text-rose-700">' + title + '</p><p class="text-xs text-slate-500">Ask the owner for a fresh delivery link.</p></div>';
+        };
         if (!snap.exists()) {
-          document.getElementById('main-content').innerHTML = '<div class="bg-white rounded-2xl border border-rose-200 p-8 text-center space-y-2"><p class="text-base font-bold text-rose-700">Delivery link expired or revoked</p><p class="text-xs text-slate-500">Ask the owner for a fresh delivery link.</p></div>';
+          showPassError('Delivery link expired or revoked');
           return;
         }
         const p = snap.data();
+        if (!isDeliveryPassValid(p)) {
+          showPassError('Delivery link has expired');
+          return;
+        }
         state.orders = Array.isArray(p.orders) ? p.orders : [];
+        state.passExpiresAt = p.expiresAt || null;
         render();
         document.getElementById('btn-header-signout').classList.add('hidden');
       }).catch(() => {
@@ -3075,7 +2836,7 @@
           const email = (user.email || '').toLowerCase();
           logEvent('AUTH', 'Signed in as ' + email + ' (verified=' + user.emailVerified + ')');
           let resolvedRole = null;
-          if (email === 'milinbhade1214@gmail.com') {
+          if (OWNER_EMAIL && email === OWNER_EMAIL.toLowerCase()) {
             resolvedRole = 'owner';
           } else if (FATHER_EMAIL && email === FATHER_EMAIL.toLowerCase()) {
             resolvedRole = 'delivery';

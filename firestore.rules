@@ -1,9 +1,48 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Only signed-in accounts you create in Firebase Authentication can read/write
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidAddressSubmission() {
+      return request.resource.data.keys().hasAll(['leadId', 'address', 'submittedAt'])
+        && request.resource.data.leadId is string
+        && request.resource.data.leadId.size() > 0
+        && request.resource.data.leadId.size() < 128
+        && request.resource.data.address is string
+        && request.resource.data.address.size() > 0
+        && request.resource.data.address.size() < 1000
+        && (!('mapsUrl' in request.resource.data) || (request.resource.data.mapsUrl is string && request.resource.data.mapsUrl.size() < 2000))
+        && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() < 1000))
+        && (!('customerName' in request.resource.data) || (request.resource.data.customerName is string && request.resource.data.customerName.size() < 200))
+        && request.resource.data.submittedAt is number;
+    }
+
+    // Public customer address form (no login) — create only, with field checks
+    match /address_submissions/{id} {
+      allow create: if isValidAddressSubmission();
+      allow read, update, delete: if isSignedIn();
+    }
+
+    // Temp driver links — anyone with the unguessable token can read/update the pass doc
+    match /delivery_passes/{token} {
+      allow create, delete: if isSignedIn();
+      allow read, update: if true;
+    }
+
+    // Branding for public customer form
+    match /settings/company {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    match /settings/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
     match /{document=**} {
-      allow read, write: if request.auth != null;
+      allow read, write: if isSignedIn();
     }
   }
 }
