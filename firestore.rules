@@ -19,16 +19,37 @@ service cloud.firestore {
         && request.resource.data.submittedAt is number;
     }
 
+    function passNotExpired() {
+      return resource.data.expiresAt is number
+        && request.time.toMillis() < resource.data.expiresAt;
+    }
+
+    function isValidPassCreate() {
+      return request.resource.data.keys().hasAll(['expiresAt', 'createdAt', 'orders'])
+        && request.resource.data.expiresAt is number
+        && request.resource.data.createdAt is number
+        && request.resource.data.orders is list
+        && request.resource.data.expiresAt > request.time.toMillis();
+    }
+
     // Public customer address form (no login) — create only, with field checks
     match /address_submissions/{id} {
       allow create: if isValidAddressSubmission();
       allow read, update, delete: if isSignedIn();
     }
 
-    // Temp driver links — anyone with the unguessable token can read/update the pass doc
+    // Temp driver links — token is the secret; expiry enforced on update
     match /delivery_passes/{token} {
-      allow create, delete: if isSignedIn();
-      allow read, update: if true;
+      allow create: if isSignedIn() && isValidPassCreate();
+      allow delete: if isSignedIn();
+      // Anyone with the link can read (so UI can show Expired)
+      allow get: if true;
+      allow list: if isSignedIn();
+      // Driver may only refresh order payment/delivery fields while pass is valid
+      allow update: if passNotExpired()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['orders', 'updatedAt'])
+        && request.resource.data.orders is list
+        && request.resource.data.updatedAt is number;
     }
 
     // Branding for public customer form

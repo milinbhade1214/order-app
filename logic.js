@@ -157,10 +157,90 @@ export function extractLatLng(mapsUrl, cachedCoords, coordsCache) {
   return parseMapCoords(str);
 }
 
-export function isDeliveryPassValid(pass, now = Date.now()) {
+export function isDeliveryPassValid(pass, now) {
   if (!pass) return false;
-  if (pass.expiresAt && now >= pass.expiresAt) return false;
+  const ts = typeof now === 'number' ? now : Date.now();
+  if (pass.expiresAt && ts >= pass.expiresAt) return false;
   return true;
+}
+
+/** Pure farm WhatsApp body (no phone / URL wrapping). */
+export function buildFarmRequirementMessage(ordersList, dateFilterLabel, brand = '', now) {
+  const byDate = {};
+  const grandItems = {};
+  let grandKg = 0;
+  const ref = asDate(now);
+  const list = Array.isArray(ordersList) ? ordersList : [];
+
+  list.forEach((ord) => {
+    const dk = ord.deliveryDate || getLocalDateStr(0, ref);
+    if (!byDate[dk]) byDate[dk] = { count: 0, items: {} };
+    byDate[dk].count += 1;
+    getOrderItems(ord).forEach((it) => {
+      const name = String(it.name || 'Item').trim();
+      const qty = Number(it.quantityKg) || 0;
+      if (!name || qty <= 0) return;
+      byDate[dk].items[name] = (byDate[dk].items[name] || 0) + qty;
+      grandItems[name] = (grandItems[name] || 0) + qty;
+      grandKg += qty;
+    });
+  });
+
+  const dateKeys = Object.keys(byDate).sort();
+  const lines = [];
+  const brandName = String(brand || '').trim();
+  lines.push('🌾 ' + (brandName ? brandName + ' — ' : '') + 'Farm Requirement (' + dateFilterLabel + ')');
+  lines.push('');
+
+  if (dateKeys.length > 1) {
+    dateKeys.forEach((dk) => {
+      const lbl = formatDeliveryDateLabel(dk, ref) + ' (' + dk + ')';
+      lines.push('📅 ' + lbl + ' — ' + byDate[dk].count + ' order(s):');
+      Object.keys(byDate[dk].items).sort().forEach((name) => {
+        lines.push('  ' + formatItemEmoji(name) + name + ': ' + byDate[dk].items[name] + ' kg');
+      });
+      lines.push('');
+    });
+    lines.push('📊 Combined Total (' + list.length + ' orders · ' + grandKg + ' kg):');
+  }
+
+  Object.keys(grandItems).sort().forEach((name) => {
+    lines.push(formatItemEmoji(name) + name + ': ' + grandItems[name] + ' kg');
+  });
+
+  if (dateKeys.length <= 1) {
+    lines.push('');
+    lines.push('📦 Total Orders: ' + list.length + ' · Total Weight: ' + grandKg + ' kg');
+  }
+
+  return lines.join('\n');
+}
+
+/** Snapshot of a delivery day for ops checks / tests. */
+export function summarizeDeliveryDay(ordersList, now) {
+  const ref = asDate(now);
+  const orders = Array.isArray(ordersList) ? ordersList : [];
+  const todayDue = orders.filter((o) => isTodayOrDueOrder(o, ref));
+  const upcoming = orders.filter((o) => isUpcomingOrder(o, ref));
+  const inOrders = orders.filter(isInOrdersTab);
+  const delivered = orders.filter(isDeliveredInDeliveries);
+  const collectAmt = todayDue
+    .filter((o) => o.paymentStatus === 'Collect')
+    .reduce((s, o) => s + getOrderTotal(o), 0);
+  const missingPin = todayDue.filter((o) => !extractLatLng(o.mapsUrl, o.coords));
+  const missingAddress = todayDue.filter((o) => !(o.address || '').trim());
+
+  return {
+    date: getLocalDateStr(0, ref),
+    total: orders.length,
+    inOrders: inOrders.length,
+    todayDue: todayDue.length,
+    upcoming: upcoming.length,
+    delivered: delivered.length,
+    collectAmt,
+    missingPin: missingPin.map((o) => o.customerName || o.id),
+    missingAddress: missingAddress.map((o) => o.customerName || o.id)
+  };
 }
 
 export function haversineKm(a, b) {

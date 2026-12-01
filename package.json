@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test logic.test.js",
     "fs": "node scripts/fs.mjs",
+    "backfill:stages": "node scripts/backfill-delivery-stage.mjs",
     "build": "node -e \"console.log('static site — no build step')\""
   },
   "devDependencies": {

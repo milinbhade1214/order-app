@@ -23,7 +23,9 @@ import {
   planShortestRoute,
   buildMultiStopGoogleMapsUrl,
   parseReceiverFromNote,
-  formatOrderSummaryText
+  formatOrderSummaryText,
+  buildFarmRequirementMessage,
+  summarizeDeliveryDay
 } from './logic.js';
 
 const fixedNow = new Date(2026, 2, 1, 12, 0, 0); // 1 Mar 2026 local
@@ -203,5 +205,44 @@ describe('receiver note parsing', () => {
       parseReceiverFromNote('Just a landmark note'),
       { receiverName: '', receiverPhone: '', cleanNote: 'Just a landmark note' }
     );
+  });
+});
+
+describe('farm summary & delivery day', () => {
+  it('builds farm requirement message with kg totals', () => {
+    const msg = buildFarmRequirementMessage([
+      {
+        deliveryDate: '2026-03-01',
+        items: [
+          { name: 'Orange', quantityKg: 10, amount: 1000 },
+          { name: 'Mosambi', quantityKg: 5, amount: 500 }
+        ]
+      },
+      {
+        deliveryDate: '2026-03-01',
+        items: [{ name: 'Orange', quantityKg: 2.5, amount: 250 }]
+      }
+    ], 'Today', 'Tribhuvan Fruits', fixedNow);
+    assert.match(msg, /Tribhuvan Fruits/);
+    assert.match(msg, /Orange: 12\.5 kg/);
+    assert.match(msg, /Mosambi: 5 kg/);
+    assert.match(msg, /Total Orders: 2/);
+    assert.match(msg, /Total Weight: 17\.5 kg/);
+  });
+
+  it('summarizes delivery-day readiness', () => {
+    const summary = summarizeDeliveryDay([
+      { customerName: 'A', deliveryStage: 'Order', deliveryStatus: 'Pending', deliveryDate: '2026-03-01', paymentStatus: 'Collect', totalAmount: 100 },
+      { customerName: 'B', deliveryStage: 'Delivery', deliveryStatus: 'Pending', deliveryDate: '2026-03-01', paymentStatus: 'Collect', totalAmount: 200, address: 'X', mapsUrl: '' },
+      { customerName: 'C', deliveryStage: 'Delivery', deliveryStatus: 'Pending', deliveryDate: '2026-03-05', paymentStatus: 'Paid', totalAmount: 50, address: 'Y', mapsUrl: 'https://www.google.com/maps/@21.1,79.1,15z' },
+      { customerName: 'D', deliveryStage: 'Delivery', deliveryStatus: 'Delivered', deliveryDate: '2026-02-28', paymentStatus: 'Paid', totalAmount: 80 }
+    ], fixedNow);
+    assert.equal(summary.date, '2026-03-01');
+    assert.equal(summary.inOrders, 1);
+    assert.equal(summary.todayDue, 1);
+    assert.equal(summary.upcoming, 1);
+    assert.equal(summary.delivered, 1);
+    assert.equal(summary.collectAmt, 200);
+    assert.deepEqual(summary.missingPin, ['B']);
   });
 });

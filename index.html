@@ -256,8 +256,9 @@
       isDeliveryPassValid,
       planShortestRoute as planShortestRoutePure,
       buildMultiStopGoogleMapsUrl,
-      parseReceiverFromNote
-    } from './logic.js?v=7';
+      parseReceiverFromNote,
+      buildFarmRequirementMessage
+    } from './logic.js?v=8';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -481,51 +482,7 @@
 
     function buildFarmSummaryWhatsAppUrl(ordersList, dateFilterLabel) {
       const brand = (state.settings.companyName || '').trim();
-      const byDate = {};
-      const grandItems = {};
-      let grandKg = 0;
-
-      ordersList.forEach((ord) => {
-        const dk = ord.deliveryDate || getLocalDateStr(0);
-        if (!byDate[dk]) byDate[dk] = { count: 0, items: {} };
-        byDate[dk].count += 1;
-        getOrderItems(ord).forEach((it) => {
-          const name = String(it.name || 'Item').trim();
-          const qty = Number(it.quantityKg) || 0;
-          if (!name || qty <= 0) return;
-          byDate[dk].items[name] = (byDate[dk].items[name] || 0) + qty;
-          grandItems[name] = (grandItems[name] || 0) + qty;
-          grandKg += qty;
-        });
-      });
-
-      const dateKeys = Object.keys(byDate).sort();
-      const lines = [];
-      lines.push('🌾 ' + (brand ? brand + ' — ' : '') + 'Farm Requirement (' + dateFilterLabel + ')');
-      lines.push('');
-
-      if (dateKeys.length > 1) {
-        dateKeys.forEach((dk) => {
-          const lbl = formatDeliveryDateLabel(dk) + ' (' + dk + ')';
-          lines.push('📅 ' + lbl + ' — ' + byDate[dk].count + ' order(s):');
-          Object.keys(byDate[dk].items).sort().forEach((name) => {
-            lines.push('  ' + formatItemEmoji(name) + name + ': ' + byDate[dk].items[name] + ' kg');
-          });
-          lines.push('');
-        });
-        lines.push('📊 Combined Total (' + ordersList.length + ' orders · ' + grandKg + ' kg):');
-      }
-
-      Object.keys(grandItems).sort().forEach((name) => {
-        lines.push(formatItemEmoji(name) + name + ': ' + grandItems[name] + ' kg');
-      });
-
-      if (dateKeys.length <= 1) {
-        lines.push('');
-        lines.push('📦 Total Orders: ' + ordersList.length + ' · Total Weight: ' + grandKg + ' kg');
-      }
-
-      const msg = lines.join('\n');
+      const msg = buildFarmRequirementMessage(ordersList, dateFilterLabel, brand);
       const farmPhone = (state.deliveryInfo.farmPhone || '').trim();
       return farmPhone
         ? getWhatsAppUrl(farmPhone, msg)
