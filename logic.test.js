@@ -19,6 +19,8 @@ import {
   fillTemplate,
   parseMapCoords,
   extractLatLng,
+  normalizeCoords,
+  buildCoordsMapsUrl,
   isDeliveryPassValid,
   haversineKm,
   estimateRoadLeg,
@@ -212,12 +214,20 @@ describe('map coords', () => {
 
   it('prefers cached coords and shared coords cache', () => {
     const cached = { lat: 1, lng: 2 };
-    assert.equal(extractLatLng('https://www.google.com/maps/@21.1458,79.0882,15z', cached), cached);
+    assert.deepEqual(extractLatLng('https://www.google.com/maps/@21.1458,79.0882,15z', cached), cached);
     const cache = {};
     const url = 'https://www.google.com/maps/@21.1458,79.0882,15z';
     cache[url] = { lat: 9, lng: 9 };
     assert.deepEqual(extractLatLng(url, null, cache), { lat: 9, lng: 9 });
     assert.equal(extractLatLng('', null), null);
+  });
+
+  it('normalizes string/number coords and builds maps urls', () => {
+    assert.deepEqual(normalizeCoords({ lat: '21.1', lng: '79.2' }), { lat: 21.1, lng: 79.2 });
+    assert.equal(normalizeCoords({ lat: 0, lng: 0 }), null);
+    assert.equal(normalizeCoords(null), null);
+    assert.equal(buildCoordsMapsUrl({ lat: 21.1458, lng: 79.0882 }), 'https://www.google.com/maps?q=21.1458,79.0882');
+    assert.equal(buildCoordsMapsUrl({ lat: 'x', lng: 1 }), '');
   });
 });
 

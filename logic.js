@@ -147,13 +147,31 @@ export function parseMapCoords(text) {
   return null;
 }
 
+export function normalizeCoords(coords) {
+  if (!coords || typeof coords !== 'object') return null;
+  const lat = Number(coords.lat);
+  const lng = Number(coords.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  if (lat === 0 && lng === 0) return null;
+  return { lat, lng };
+}
+
+export function buildCoordsMapsUrl(coords) {
+  const c = normalizeCoords(coords);
+  if (!c) return '';
+  return 'https://www.google.com/maps?q=' + c.lat + ',' + c.lng;
+}
+
 export function extractLatLng(mapsUrl, cachedCoords, coordsCache) {
-  if (cachedCoords && typeof cachedCoords.lat === 'number' && typeof cachedCoords.lng === 'number') {
-    return cachedCoords;
-  }
+  const fromCache = normalizeCoords(cachedCoords);
+  if (fromCache) return fromCache;
   const str = String(mapsUrl || '').trim();
   if (!str) return null;
-  if (coordsCache && coordsCache[str]) return coordsCache[str];
+  if (coordsCache && coordsCache[str]) {
+    const cached = normalizeCoords(coordsCache[str]);
+    if (cached) return cached;
+  }
   return parseMapCoords(str);
 }
 
