@@ -29,9 +29,35 @@
     .modal-sheet { animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     @keyframes slideUp { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+    /* Desktop shell: phone column on mobile, wide desk on lg+ */
+    #app, #bottom-nav {
+      max-width: 42rem; /* ~max-w-2xl */
+    }
+    @media (min-width: 1024px) {
+      #app, #bottom-nav {
+        max-width: 72rem; /* ~max-w-6xl */
+      }
+      #app[data-wide="true"], #bottom-nav[data-wide="true"] {
+        max-width: 80rem; /* ~max-w-7xl for map planning */
+      }
+      #fab-primary {
+        right: max(1.25rem, calc(50% - 36rem));
+      }
+      #app[data-wide="true"] #fab-primary {
+        right: max(1.25rem, calc(50% - 40rem));
+      }
+      #dispatch-map {
+        min-height: 560px;
+        height: calc(100vh - 13.5rem);
+      }
+      .dispatch-route-col {
+        max-height: calc(100vh - 10rem);
+        overflow-y: auto;
+      }
+    }
   </style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="min-h-screen flex flex-col bg-[#eef1ef]">
   <!-- Public Customer Address Form (opened via ?address=LEAD_ID&name=...) -->
   <div id="customer-form-screen" class="hidden min-h-screen w-full flex items-center justify-center p-4 bg-[#f3f5f4]">
     <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden">
@@ -134,9 +160,9 @@
   </div>
 
   <!-- Main App Shell -->
-  <div id="app" class="hidden w-full max-w-2xl mx-auto min-h-screen flex-col bg-[#f6f7f6] relative">
+  <div id="app" class="hidden w-full mx-auto min-h-screen flex-col bg-[#f6f7f6] relative lg:shadow-sm lg:border-x lg:border-slate-200/80">
     <header class="bg-[#144d29] text-white sticky top-0 z-30 shadow-md">
-      <div class="px-4 pt-3.5 pb-3 flex items-center justify-between gap-2">
+      <div class="px-4 lg:px-6 pt-3.5 pb-3 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
           <div id="header-logo-wrap" class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0 overflow-hidden border border-white/15">
             <i data-lucide="package" class="w-5 h-5 text-emerald-100"></i>
@@ -161,7 +187,7 @@
         </div>
       </div>
 
-      <div id="search-bar-wrap" class="hidden px-4 pb-3">
+      <div id="search-bar-wrap" class="hidden px-4 lg:px-6 pb-3">
         <div class="relative">
           <i data-lucide="search" class="w-4 h-4 text-emerald-200 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
           <input id="search-input" type="text" placeholder="Search name, phone, area, or note..." class="w-full pl-9 pr-9 py-2 rounded-xl bg-white/15 text-white placeholder-emerald-200/80 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-300/60" />
@@ -174,15 +200,15 @@
 
     </header>
 
-    <main id="main-content" class="flex-1 px-3.5 pt-3.5 pb-28 space-y-3"></main>
+    <main id="main-content" class="flex-1 px-3.5 lg:px-6 pt-3.5 lg:pt-5 pb-28 space-y-3 lg:space-y-4"></main>
 
-    <button id="fab-primary" type="button" class="fixed bottom-20 right-4 sm:right-[max(1rem,calc(50%-20rem))] z-20 bg-[#14532d] hover:bg-[#114224] active:scale-95 text-white font-semibold text-sm px-4 py-3 rounded-full shadow-lg flex items-center gap-2 transition">
+    <button id="fab-primary" type="button" class="fixed bottom-20 right-4 z-20 bg-[#14532d] hover:bg-[#114224] active:scale-95 text-white font-semibold text-sm px-4 py-3 rounded-full shadow-lg flex items-center gap-2 transition">
       <i data-lucide="plus" class="w-4 h-4"></i>
       <span id="fab-label">Add Lead</span>
     </button>
 
-    <nav id="bottom-nav" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-2xl bg-white border-t border-slate-200 z-30 shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
-      <div id="bottom-nav-grid" class="grid grid-cols-4 h-16">
+    <nav id="bottom-nav" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full bg-white border-t border-slate-200 z-30 shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
+      <div id="bottom-nav-grid" class="grid grid-cols-4 h-16 lg:h-[4.25rem]">
         <button type="button" data-tab="leads" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
           <div class="relative">
             <i data-lucide="users" class="w-5 h-5"></i>
@@ -266,7 +292,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=19';
+    } from './logic.js?v=20';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -1186,17 +1212,17 @@
 
       return buildDispatchReadinessHtml(dayList) +
         buildAreaClusterChipsHtml(dayList, mode) +
-        '<div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">' +
-          '<div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm lg:sticky lg:top-20">' +
-            '<div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">' +
+        '<div class="grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-start">' +
+          '<div class="lg:col-span-7 xl:col-span-8 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm lg:sticky lg:top-[4.5rem]">' +
+            '<div class="px-3.5 lg:px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">' +
               '<span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-blue-600"></i> ' + (mode === 'orders' ? 'Orders' : 'Delivery') + ' Map (' + pinned.length + ' pinned' + (state.mapAreaFilter !== 'All' ? ' · ' + escapeHtml(getOrderAreaLabel(state.mapAreaFilter)) : '') + ')</span>' +
               '<div class="flex items-center gap-1.5">' +
-                '<button id="btn-edit-start-location" type="button" class="px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold flex items-center gap-1.5"><i data-lucide="map-pinned" class="w-3.5 h-3.5"></i> Start: ' + escapeHtml((startLabel || 'Set').slice(0, 18)) + '</button>' +
+                '<button id="btn-edit-start-location" type="button" class="px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold flex items-center gap-1.5"><i data-lucide="map-pinned" class="w-3.5 h-3.5"></i> Start: ' + escapeHtml((startLabel || 'Set').slice(0, 22)) + '</button>' +
               '</div>' +
             '</div>' +
-            '<div id="dispatch-map" class="h-[340px] lg:h-[560px] w-full" style="z-index: 1;"></div>' +
+            '<div id="dispatch-map" class="h-[340px] w-full" style="z-index: 1;"></div>' +
           '</div>' +
-          '<div class="lg:col-span-5 space-y-3">' + routeListHtml + unpinnedHtml + '</div>' +
+          '<div class="lg:col-span-5 xl:col-span-4 space-y-3 dispatch-route-col">' + routeListHtml + unpinnedHtml + '</div>' +
         '</div>';
     }
 
@@ -2316,7 +2342,7 @@
         followUpAlert +
         '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' + filterPills + '</div>' +
         followUpsSectionHtml +
-        '<div class="space-y-2.5">' + cardsHtml + '</div>' +
+        '<div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3">' + cardsHtml + '</div>' +
         orderedSectionHtml +
         depSectionHtml;
     }
@@ -2428,7 +2454,7 @@
       }
 
       const cardsHtml = filtered.length === 0
-        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No pending orders here</p><p class="text-xs text-slate-500 mt-1">Confirmed orders appear here until you tap <strong>Create Delivery</strong> to send them to your father.</p></div>'
+        ? '<div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No pending orders here</p><p class="text-xs text-slate-500 mt-1">Confirmed orders appear here until you tap <strong>Create Delivery</strong> to send them to your father.</p></div>'
         : filtered.map((ord) => {
             const isPaid = ord.paymentStatus === 'Paid';
             const items = getOrderItems(ord);
@@ -2457,7 +2483,7 @@
             '</div>';
           }).join('');
 
-      return farmWidgetHtml + datePillsHtml + viewToggleHtml + '<div class="space-y-2.5">' + cardsHtml + '</div>';
+      return farmWidgetHtml + datePillsHtml + viewToggleHtml + '<div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3">' + cardsHtml + '</div>';
     }
 
     function renderDeliveriesView() {
@@ -2519,7 +2545,7 @@
 
       const emptyMsg = state.deliveryFilter === 'Today' ? 'All of today\'s deliveries completed!' : (state.deliveryFilter === 'Upcoming' ? 'No upcoming advance orders' : 'No delivered orders yet');
       const cardsHtml = list.length === 0
-        ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-base font-bold text-slate-800">' + emptyMsg + '</p></div>'
+        ? '<div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-base font-bold text-slate-800">' + emptyMsg + '</p></div>'
         : list.map((ord) => {
             const isPaid = ord.paymentStatus === 'Paid';
             const isDelivered = ord.deliveryStatus === 'Delivered';
@@ -2571,7 +2597,7 @@
             '</div>';
           }).join('');
 
-      return summaryHtml + toggleHtml + '<div class="space-y-3">' + cardsHtml + '</div>';
+      return summaryHtml + toggleHtml + '<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">' + cardsHtml + '</div>';
     }
 
     function renderMoreView() {
@@ -2749,8 +2775,9 @@
       const isWideMap = ((state.activeTab === 'deliveries' || isFather) && state.deliveryViewMode === 'map')
         || (state.activeTab === 'orders' && !isFather && state.orderViewMode === 'map');
       const appContainer = document.getElementById('app');
-      appContainer.classList.toggle('max-w-6xl', isWideMap);
-      appContainer.classList.toggle('max-w-2xl', !isWideMap);
+      const bottomNav = document.getElementById('bottom-nav');
+      appContainer.setAttribute('data-wide', isWideMap ? 'true' : 'false');
+      if (bottomNav) bottomNav.setAttribute('data-wide', isWideMap ? 'true' : 'false');
       document.getElementById('header-subtitle').textContent = isFather ? 'Live Sync' : 'Owner View • Live Sync';
       document.getElementById('btn-role-switch').classList.toggle('hidden', state.lockedFather);
       document.getElementById('role-switch-label').textContent = isFather ? 'Owner View' : 'Father\'s View';
@@ -3161,10 +3188,16 @@
           window.L.polyline(routeLine, { color: '#14532d', weight: 3.5, dashArray: '6, 6', opacity: 0.85 }).addTo(map);
         }
         if (bounds.length > 1) {
-          map.fitBounds(bounds, { padding: [35, 35] });
+          map.fitBounds(bounds, { padding: [40, 40] });
         } else if (bounds.length === 1) {
           map.setView(bounds[0], 14);
         }
+        setTimeout(() => {
+          try { map.invalidateSize(); } catch (e) {}
+          if (bounds.length > 1) {
+            try { map.fitBounds(bounds, { padding: [40, 40] }); } catch (e2) {}
+          }
+        }, 180);
       }
 
       main.querySelectorAll('.edit-order-btn').forEach((btn) => {
