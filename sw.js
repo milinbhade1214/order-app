@@ -1,5 +1,5 @@
-const CACHE_NAME = 'order-desk-shell-v31';
-const SHELL_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './firebase-config.js', './logic.js', './logic.js?v=31'];
+const CACHE_NAME = 'order-desk-shell-v32';
+const SHELL_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './firebase-config.js', './logic.js', './logic.js?v=32'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

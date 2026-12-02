@@ -294,7 +294,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=31';
+    } from './logic.js?v=32';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -1448,17 +1448,48 @@
             labelEl.value = preset.label;
           });
         });
-        root.querySelector('#btn-parse-start-maps').addEventListener('click', () => {
+        root.querySelector('#btn-parse-start-maps').addEventListener('click', async () => {
           const url = root.querySelector('#start-maps-url').value.trim();
-          const coords = extractLatLng(url, null);
-          if (!coords) {
-            showToast('Could not read coordinates from that link');
+          if (!url) {
+            showToast('Paste a Google Maps link first');
             return;
           }
-          latEl.value = String(coords.lat);
-          lngEl.value = String(coords.lng);
-          if (!labelEl.value.trim()) labelEl.value = 'Custom pin';
-          showToast('Coordinates filled from Maps link');
+          const parseBtn = root.querySelector('#btn-parse-start-maps');
+          const applyCoords = (coords, labelHint) => {
+            if (!coords) return false;
+            latEl.value = String(coords.lat);
+            lngEl.value = String(coords.lng);
+            if (!labelEl.value.trim()) labelEl.value = labelHint || 'Custom pin';
+            showToast('Coordinates filled from Maps link');
+            return true;
+          };
+
+          // Full Maps URLs with @lat,lng work offline; short goo.gl links need resolve-map
+          const direct = extractLatLng(url, null);
+          if (applyCoords(direct, 'Maps pin')) return;
+
+          if (!/^https?:\/\//i.test(url)) {
+            showToast('Paste a full https:// Maps link');
+            return;
+          }
+
+          parseBtn.disabled = true;
+          parseBtn.textContent = '...';
+          try {
+            const resp = await fetch('/api/resolve-map?url=' + encodeURIComponent(url));
+            const data = resp.ok ? await resp.json() : null;
+            const resolved = data && data.ok ? normalizeCoords({ lat: data.lat, lng: data.lng }) : null;
+            if (resolved) {
+              resolvedCoordsCache[url] = resolved;
+              applyCoords(resolved, 'Maps pin');
+            } else {
+              showToast('Could not read that short link — open it, copy the full Maps URL, or use lat/lng');
+            }
+          } catch (err) {
+            showToast('Could not resolve Maps link (network)');
+          }
+          parseBtn.disabled = false;
+          parseBtn.textContent = 'Use Link';
         });
         root.querySelector('#btn-use-device-gps').addEventListener('click', () => {
           if (!navigator.geolocation) { showToast('GPS not available on this device'); return; }
