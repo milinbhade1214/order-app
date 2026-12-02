@@ -294,7 +294,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=28';
+    } from './logic.js?v=29';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -502,6 +502,52 @@
       const brand = (state.settings.companyName || '').trim() || 'Order Desk';
       const scopeLabel = options.scopeLabelMr || options.scopeLabel || 'ऑर्डर यादी';
       const printedAt = formatCallTime(Date.now());
+      const showItemTotals = !!options.showItemTotals;
+
+      let totalsHtml = '';
+      if (showItemTotals) {
+        const itemKg = {};
+        const itemAmt = {};
+        let grandKg = 0;
+        let grandValue = 0;
+        let collectAmt = 0;
+        let deliveryCharges = 0;
+        list.forEach((ord) => {
+          grandValue += getOrderTotal(ord);
+          deliveryCharges += Number(ord.deliveryCharge) || 0;
+          if (ord.paymentStatus === 'Collect') collectAmt += getOrderTotal(ord);
+          getOrderItems(ord).forEach((it) => {
+            const label = marathiItemName(it.name);
+            const qty = Number(it.quantityKg) || 0;
+            const amt = Number(it.amount) || 0;
+            if (!label || qty <= 0) return;
+            itemKg[label] = (itemKg[label] || 0) + qty;
+            itemAmt[label] = (itemAmt[label] || 0) + amt;
+            grandKg += qty;
+          });
+        });
+        const itemKeys = Object.keys(itemKg).sort((a, b) => a.localeCompare(b, 'mr'));
+        const cells = itemKeys.map((k) =>
+          '<div class="tot-cell">' +
+            '<div class="tot-name">' + escapeHtml(k) + '</div>' +
+            '<div class="tot-kg">' + itemKg[k] + ' किलो</div>' +
+            (itemAmt[k] > 0 ? '<div class="tot-amt">₹' + itemAmt[k].toLocaleString('en-IN') + '</div>' : '') +
+          '</div>'
+        ).join('');
+        totalsHtml =
+          '<section class="totals">' +
+            '<div class="totals-title">एकूण वस्तू</div>' +
+            '<div class="tot-grid">' + cells + '</div>' +
+            '<div class="totals-foot">' +
+              '<span><strong>' + grandKg + '</strong> किलो एकूण</span>' +
+              '<span><strong>' + list.length + '</strong> ऑर्डर</span>' +
+              '<span>किंमत <strong>₹' + grandValue.toLocaleString('en-IN') + '</strong></span>' +
+              (deliveryCharges > 0 ? '<span>डिलिव्हरी <strong>₹' + deliveryCharges.toLocaleString('en-IN') + '</strong></span>' : '') +
+              (collectAmt > 0 ? '<span class="collect">वसूल <strong>₹' + collectAmt.toLocaleString('en-IN') + '</strong></span>' : '') +
+            '</div>' +
+          '</section>';
+      }
+
       const cardsHtml = list.map((ord, idx) => {
         const name = String(ord.customerName || '').trim() || 'ग्राहक';
         const phone = String(ord.phone || '').trim() || '—';
@@ -576,13 +622,23 @@
           '.order-meta .collect { color: #be123c; }' +
           '.near-area { font-size: 14px; font-weight: 800; color: #4338ca; margin-bottom: 6px; }' +
           '.addr { font-size: 16px; font-weight: 600; line-height: 1.55; color: #111; white-space: pre-wrap; word-break: break-word; }' +
+          '.totals { border: 2px solid #14532d; border-radius: 12px; padding: 14px 16px; margin-bottom: 18px; background: #f0fdf4; page-break-inside: avoid; }' +
+          '.totals-title { font-size: 13px; font-weight: 800; color: #14532d; margin-bottom: 10px; letter-spacing: 0.04em; }' +
+          '.tot-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }' +
+          '.tot-cell { background: #fff; border: 1px solid #bbf7d0; border-radius: 10px; padding: 10px 12px; }' +
+          '.tot-name { font-size: 13px; font-weight: 800; color: #14532d; }' +
+          '.tot-kg { font-size: 18px; font-weight: 800; margin-top: 4px; color: #111; }' +
+          '.tot-amt { font-size: 12px; font-weight: 600; color: #4b5563; margin-top: 2px; }' +
+          '.totals-foot { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #86efac; display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 13px; font-weight: 600; color: #166534; }' +
+          '.totals-foot .collect { color: #be123c; }' +
           '.foot { margin-top: 16px; font-size: 10px; color: #6b7280; display: flex; justify-content: space-between; }' +
-          '@media print { .card { break-inside: avoid; } }' +
+          '@media print { .card, .totals { break-inside: avoid; } }' +
         '</style></head><body>' +
           '<div class="head">' +
             '<div><div class="brand">' + escapeHtml(brand) + '</div><div class="sub">' + escapeHtml(scopeLabel) + ' · अनुक्रमे यादी</div></div>' +
             '<div class="meta"><strong>' + list.length + '</strong> ऑर्डर<br>' + escapeHtml(printedAt) + '</div>' +
           '</div>' +
+          totalsHtml +
           '<div class="list">' + cardsHtml + '</div>' +
           '<div class="foot"><span>प्रिंट → PDF म्हणून सेव्ह करा</span><span>' + escapeHtml(brand) + '</span></div>' +
         '</body></html>';
@@ -3191,7 +3247,7 @@
           const scopeLabel = state.orderDateFilter === 'All'
             ? 'एकूण ऑर्डर · सर्व तारखा'
             : ('एकूण ऑर्डर · ' + marathiDeliveryDateLabel(state.orderDateFilter));
-          printOrdersDirectory(rows, { scopeLabel: scopeLabel });
+          printOrdersDirectory(rows, { scopeLabel: scopeLabel, showItemTotals: true });
         });
       }
 
