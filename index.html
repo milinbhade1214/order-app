@@ -266,7 +266,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=18';
+    } from './logic.js?v=19';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -323,6 +323,7 @@
       orderDateFilter: 'All',
       orderViewMode: 'list',
       selectedOrderIds: {},
+      mapAreaFilter: 'All',
       deliveryFilter: 'Today',
       deliveryViewMode: 'list',
       // Default to Nagpur so developer GPS in another city does not skew routes
@@ -1024,6 +1025,67 @@
       return { pinned, unpinned };
     }
 
+    function getOrderAreaKey(ord) {
+      const area = String((ord && ord.area) || '').trim();
+      return area || '__none__';
+    }
+
+    function getOrderAreaLabel(key) {
+      return key === '__none__' ? 'No area' : String(key || '');
+    }
+
+    function filterOrdersByArea(list, areaKey) {
+      if (!areaKey || areaKey === 'All') return list || [];
+      return (list || []).filter((o) => getOrderAreaKey(o) === areaKey);
+    }
+
+    function buildAreaClusterChipsHtml(list, mode) {
+      const rows = list || [];
+      const counts = {};
+      rows.forEach((o) => {
+        const key = getOrderAreaKey(o);
+        counts[key] = (counts[key] || 0) + 1;
+      });
+      const keys = Object.keys(counts).sort((a, b) => {
+        if (a === '__none__') return 1;
+        if (b === '__none__') return -1;
+        return getOrderAreaLabel(a).localeCompare(getOrderAreaLabel(b));
+      });
+      if (state.mapAreaFilter !== 'All' && !counts[state.mapAreaFilter]) {
+        state.mapAreaFilter = 'All';
+      }
+      if (keys.length <= 1 && !counts['__none__'] && keys.length === 1) {
+        // Still show chips when useful; hide only if everything is one unlabeled blob with no variety
+      }
+      const showChips = keys.length >= 1;
+      if (!showChips) return '';
+
+      const areaLabel = state.mapAreaFilter === 'All' ? '' : getOrderAreaLabel(state.mapAreaFilter);
+      const scopedCount = filterOrdersByArea(rows, state.mapAreaFilter).length;
+      const chips =
+        '<button type="button" data-map-area="All" class="map-area-chip shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ' +
+          (state.mapAreaFilter === 'All' ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') +
+          '"><span>All areas</span><span class="text-[11px] px-1.5 rounded-full ' + (state.mapAreaFilter === 'All' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + rows.length + '</span></button>' +
+        keys.map((key) => {
+          const active = state.mapAreaFilter === key;
+          return '<button type="button" data-map-area="' + escapeHtml(key) + '" class="map-area-chip shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ' +
+            (active ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') +
+            '"><span>' + escapeHtml(getOrderAreaLabel(key)) + '</span><span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + counts[key] + '</span></button>';
+        }).join('');
+
+      const selectAreaAction = (mode === 'orders' && state.mapAreaFilter !== 'All')
+        ? '<button type="button" id="btn-select-area" class="shrink-0 px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold">Select ' + escapeHtml(areaLabel) + ' (' + scopedCount + ')</button>'
+        : '';
+
+      return '<div class="space-y-1.5">' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<p class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Serve by area</p>' +
+          selectAreaAction +
+        '</div>' +
+        '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' + chips + '</div>' +
+      '</div>';
+    }
+
     function buildDispatchReadinessHtml(list) {
       const rows = list || [];
       const pinnedCount = rows.filter((o) => !!extractLatLng(o.mapsUrl, o.coords)).length;
@@ -1042,25 +1104,28 @@
     function buildDispatchMapPanelHtml(list, opts) {
       const options = opts || {};
       const mode = options.mode || 'deliveries'; // deliveries | orders
+      const dayList = list || [];
+      const scopedList = filterOrdersByArea(dayList, state.mapAreaFilter);
       const start = getStartCoords();
       const startLabel = getStartLocationLabel();
-      const { pinned, unpinned } = splitPinnedOrders(list);
+      const { pinned, unpinned } = splitPinnedOrders(scopedList);
       const plan = planShortestRoute(start, pinned);
       const planned = plan.stops;
       const multiStopUrl = buildMultiStopGoogleMapsUrl(start, planned, state.routeReturnToStart);
       const totalHrs = Math.floor(plan.totalMins / 60);
       const remMins = plan.totalMins % 60;
       const totalTimeText = totalHrs > 0 ? (totalHrs + 'h ' + remMins + 'm') : (plan.totalMins + ' min');
-      const selectedCount = planned.filter((s) => !!state.selectedOrderIds[s.ord.id]).length;
+      const selectedCount = Object.keys(state.selectedOrderIds || {}).length;
+      const selectLabel = state.mapAreaFilter === 'All' ? 'Select all pinned' : ('Select pinned in ' + getOrderAreaLabel(state.mapAreaFilter));
 
       const routeListHtml = planned.length === 0
-        ? '<div class="bg-white rounded-2xl border border-slate-200 p-5 text-center text-xs text-slate-500">No GPS pins in this list yet. Ask for Maps location or Set Pin so stops appear here.</div>'
+        ? '<div class="bg-white rounded-2xl border border-slate-200 p-5 text-center text-xs text-slate-500">No GPS pins in this ' + (state.mapAreaFilter === 'All' ? 'list' : 'area') + ' yet. Ask for Maps location or Set Pin so stops appear here.</div>'
         : '<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 space-y-2.5">' +
             '<div class="flex items-start justify-between gap-2 flex-wrap">' +
               '<div>' +
                 '<h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">' + (state.customRouteIds ? 'Custom Stop Order' : 'Shortest Route') + ' (' + planned.length + ' stops)</h3>' +
                 '<p class="text-xs text-emerald-700 font-bold mt-0.5">~' + plan.totalRoadKm.toFixed(1) + ' km · ~' + totalTimeText + ' driving est.</p>' +
-                '<p class="text-[11px] text-slate-500 mt-0.5">From: <strong>' + escapeHtml(startLabel) + '</strong></p>' +
+                '<p class="text-[11px] text-slate-500 mt-0.5">From: <strong>' + escapeHtml(startLabel) + '</strong>' + (state.mapAreaFilter !== 'All' ? ' · Area: <strong>' + escapeHtml(getOrderAreaLabel(state.mapAreaFilter)) + '</strong>' : '') + '</p>' +
               '</div>' +
               '<div class="flex items-center gap-1.5">' +
                 '<a href="https://wa.me/?text=' + encodeURIComponent('🚚 Route (' + planned.length + ' stops · ~' + plan.totalRoadKm.toFixed(1) + ' km · ~' + totalTimeText + '):\nStart: ' + startLabel + '\n' + planned.map((st, i) => (i + 1) + '. ' + st.ord.customerName + ' — ' + formatOrderSummaryText(st.ord)).join('\n') + '\n\n🗺️ Maps:\n' + multiStopUrl) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm"><i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share</a>' +
@@ -1073,7 +1138,7 @@
             '</div>' +
             (mode === 'orders'
               ? '<div class="flex items-center justify-between gap-2">' +
-                  '<button type="button" id="btn-select-all-route" class="text-[11px] font-bold text-slate-600 underline">Select all pinned</button>' +
+                  '<button type="button" id="btn-select-all-route" class="text-[11px] font-bold text-slate-600 underline">' + escapeHtml(selectLabel) + '</button>' +
                   '<button type="button" id="btn-create-selected-deliveries" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold' + (selectedCount ? '' : ' opacity-50') + '">Create Delivery (' + selectedCount + ')</button>' +
                 '</div>'
               : '') +
@@ -1083,6 +1148,7 @@
                 const total = getOrderTotal(ord);
                 const isPaid = ord.paymentStatus === 'Paid';
                 const checked = !!state.selectedOrderIds[ord.id];
+                const areaTag = String(ord.area || '').trim();
                 const legBadge = '<span class="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-md">↓ ~' + stop.legKm.toFixed(1) + ' km · ~' + stop.legMins + ' min' + (idx === 0 ? ' from start' : ' from #' + idx) + '</span>';
                 return '<div class="space-y-1">' +
                   '<div class="pl-3">' + legBadge + '</div>' +
@@ -1093,7 +1159,7 @@
                         : '') +
                       '<span class="w-7 h-7 rounded-full ' + (isPaid ? 'bg-emerald-600' : 'bg-rose-600') + ' text-white text-xs font-extrabold flex items-center justify-center shrink-0">' + (idx + 1) + '</span>' +
                       '<div class="min-w-0">' +
-                        '<p class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + '</p>' +
+                        '<p class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + (areaTag ? ' <span class="text-[10px] font-bold text-indigo-600">· ' + escapeHtml(areaTag) + '</span>' : '') + '</p>' +
                         '<p class="text-xs text-slate-600 truncate">' + escapeHtml(formatOrderSummaryText(ord)) + ' · <span class="font-bold ' + (isPaid ? 'text-emerald-700' : 'text-rose-700') + '">' + (isPaid ? 'Paid' : ('Collect' + (total ? ' ₹' + total : ''))) + '</span></p>' +
                       '</div>' +
                     '</div>' +
@@ -1114,15 +1180,16 @@
       const unpinnedHtml = unpinned.length > 0
         ? '<div class="bg-amber-50 rounded-2xl border border-amber-200 p-3.5 space-y-2">' +
             '<p class="text-xs font-bold text-amber-900">Without GPS pin (' + unpinned.length + ')</p>' +
-            unpinned.map((ord) => '<div class="flex items-center justify-between gap-2 text-xs bg-white rounded-xl p-2.5 border border-amber-200/70"><div class="min-w-0"><p class="font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + '</p><p class="text-slate-500 truncate">' + escapeHtml(ord.address || 'No address') + '</p></div><div class="flex items-center gap-1.5 shrink-0">' + (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">Set Pin</button>' : '') + '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold">Maps</a></div></div>').join('') +
+            unpinned.map((ord) => '<div class="flex items-center justify-between gap-2 text-xs bg-white rounded-xl p-2.5 border border-amber-200/70"><div class="min-w-0"><p class="font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + (ord.area ? ' · ' + escapeHtml(ord.area) : '') + '</p><p class="text-slate-500 truncate">' + escapeHtml(ord.address || 'No address') + '</p></div><div class="flex items-center gap-1.5 shrink-0">' + (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">Set Pin</button>' : '') + '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold">Maps</a></div></div>').join('') +
           '</div>'
         : '';
 
-      return buildDispatchReadinessHtml(list) +
+      return buildDispatchReadinessHtml(dayList) +
+        buildAreaClusterChipsHtml(dayList, mode) +
         '<div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">' +
           '<div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm lg:sticky lg:top-20">' +
             '<div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">' +
-              '<span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-blue-600"></i> ' + (mode === 'orders' ? 'Orders' : 'Delivery') + ' Map (' + pinned.length + ' pinned)</span>' +
+              '<span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-blue-600"></i> ' + (mode === 'orders' ? 'Orders' : 'Delivery') + ' Map (' + pinned.length + ' pinned' + (state.mapAreaFilter !== 'All' ? ' · ' + escapeHtml(getOrderAreaLabel(state.mapAreaFilter)) : '') + ')</span>' +
               '<div class="flex items-center gap-1.5">' +
                 '<button id="btn-edit-start-location" type="button" class="px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold flex items-center gap-1.5"><i data-lucide="map-pinned" class="w-3.5 h-3.5"></i> Start: ' + escapeHtml((startLabel || 'Set').slice(0, 18)) + '</button>' +
               '</div>' +
@@ -2913,9 +2980,11 @@
         });
       }
 
-      const getActiveDispatchList = () => {
+      const getActiveDispatchList = (opts) => {
+        const options = opts || {};
+        let rows;
         if (state.activeTab === 'orders') {
-          let rows = state.orders.filter(isInOrdersTab);
+          rows = state.orders.filter(isInOrdersTab);
           if (state.orderDateFilter !== 'All') {
             rows = rows.filter((o) => (o.deliveryDate || getLocalDateStr(0)) === state.orderDateFilter);
           } else {
@@ -2925,12 +2994,34 @@
           }
           if (state.orderFilter === 'Collect') rows = rows.filter((o) => o.paymentStatus === 'Collect');
           if (state.orderFilter === 'Paid') rows = rows.filter((o) => o.paymentStatus === 'Paid');
-          return rows;
+        } else {
+          rows = state.deliveryFilter === 'Today'
+            ? state.orders.filter(isTodayOrDueOrder)
+            : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter(isDeliveredInDeliveries));
         }
-        return state.deliveryFilter === 'Today'
-          ? state.orders.filter(isTodayOrDueOrder)
-          : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter(isDeliveredInDeliveries));
+        if (!options.ignoreArea) rows = filterOrdersByArea(rows, state.mapAreaFilter);
+        return rows;
       };
+
+      main.querySelectorAll('.map-area-chip').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.getAttribute('data-map-area') || 'All';
+          if (state.mapAreaFilter === next) return;
+          state.mapAreaFilter = next;
+          state.customRouteIds = null;
+          render();
+        });
+      });
+
+      const selectAreaBtn = main.querySelector('#btn-select-area');
+      if (selectAreaBtn) {
+        selectAreaBtn.addEventListener('click', () => {
+          const list = getActiveDispatchList();
+          list.forEach((o) => { state.selectedOrderIds[o.id] = true; });
+          showToast('Selected ' + list.length + ' in ' + getOrderAreaLabel(state.mapAreaFilter));
+          render();
+        });
+      }
 
       main.querySelectorAll('.move-stop-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
