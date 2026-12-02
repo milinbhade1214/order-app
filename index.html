@@ -294,7 +294,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=26';
+    } from './logic.js?v=27';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -526,7 +526,7 @@
           '<div class="top">' +
             '<div class="num">' + (idx + 1) + '</div>' +
             '<div class="identity">' +
-              '<div class="name">' + escapeHtml(name) + (area ? ' <span class="area">' + escapeHtml(area) + '</span>' : '') + '</div>' +
+              '<div class="name">' + escapeHtml(name) + '</div>' +
               '<div class="phone">' + escapeHtml(phone) + '</div>' +
             '</div>' +
           '</div>' +
@@ -542,6 +542,7 @@
             '</div>' +
             '<div class="col col-addr">' +
               '<div class="col-title">पत्ता</div>' +
+              (area ? '<div class="near-area">जवळ · ' + escapeHtml(area) + '</div>' : '') +
               '<div class="addr">' + escapeHtml(address) + '</div>' +
             '</div>' +
           '</div>' +
@@ -564,7 +565,6 @@
           '.num { width: 32px; flex-shrink: 0; font-size: 20px; font-weight: 800; color: #14532d; line-height: 1.2; padding-top: 2px; }' +
           '.identity { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 20px; flex-wrap: wrap; }' +
           '.name { font-size: 18px; font-weight: 800; line-height: 1.25; }' +
-          '.area { font-size: 12px; font-weight: 700; color: #4f46e5; }' +
           '.phone { font-size: 15px; font-weight: 700; white-space: nowrap; letter-spacing: 0.01em; }' +
           '.cols { display: grid; grid-template-columns: 1fr 1.15fr; gap: 18px; padding-left: 46px; }' +
           '.col { min-width: 0; }' +
@@ -574,6 +574,7 @@
           '.order-meta { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #374151; }' +
           '.order-meta .paid { color: #15803d; }' +
           '.order-meta .collect { color: #be123c; }' +
+          '.near-area { font-size: 14px; font-weight: 800; color: #4338ca; margin-bottom: 6px; }' +
           '.addr { font-size: 16px; font-weight: 600; line-height: 1.55; color: #111; white-space: pre-wrap; word-break: break-word; }' +
           '.foot { margin-top: 16px; font-size: 10px; color: #6b7280; display: flex; justify-content: space-between; }' +
           '@media print { .card { break-inside: avoid; } }' +
