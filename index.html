@@ -294,7 +294,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=32';
+    } from './logic.js?v=33';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -518,7 +518,7 @@
         '<div class="stop">' +
           '<span class="n" style="background:' + (s.paid ? '#16a34a' : '#e11d48') + '">' + s.n + '</span>' +
           '<div class="body">' +
-            '<div class="nm">' + escapeHtml(s.name) + (s.area ? ' <span class="ar">' + escapeHtml(s.area) + '</span>' : '') + '</div>' +
+            '<div class="nm">' + escapeHtml(s.name) + (s.area ? ' <span class="ar">Near ' + escapeHtml(s.area) + '</span>' : '') + '</div>' +
             '<div class="od">' + escapeHtml(s.order) + (s.total ? ' · ₹' + s.total : '') + '</div>' +
           '</div>' +
         '</div>'
@@ -538,40 +538,46 @@
         '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />' +
         '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>' +
         '<style>' +
-          '@page { size: A4 landscape; margin: 8mm; }' +
+          '@page { size: A4 landscape; margin: 7mm; }' +
           '* { box-sizing: border-box; }' +
-          'html, body { margin: 0; padding: 0; height: 100%; }' +
+          'html, body { margin: 0; padding: 0; }' +
           'body { font-family: Arial, Helvetica, sans-serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
-          '.sheet { width: 100%; height: 100%; min-height: 180mm; display: flex; flex-direction: column; gap: 8px; }' +
-          '.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-bottom: 2px solid #14532d; padding-bottom: 6px; }' +
+          '.page { page-break-after: always; break-after: page; width: 100%; }' +
+          '.page:last-child { page-break-after: auto; break-after: auto; }' +
+          '.page-map { height: 196mm; display: flex; flex-direction: column; gap: 6px; }' +
+          '.page-stops { min-height: 180mm; }' +
+          '.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-bottom: 2px solid #14532d; padding-bottom: 6px; flex-shrink: 0; }' +
           '.brand { font-size: 16px; font-weight: 800; color: #14532d; }' +
           '.sub { font-size: 11px; color: #4b5563; margin-top: 2px; }' +
           '.meta { text-align: right; font-size: 11px; color: #4b5563; }' +
-          '.main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.7fr 1fr; gap: 10px; }' +
-          '.map-wrap { border: 1.5px solid #cbd5e1; border-radius: 10px; overflow: hidden; min-height: 150mm; height: 100%; }' +
-          '#print-map { width: 100%; height: 100%; min-height: 150mm; }' +
-          '.side { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }' +
-          '.side h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #14532d; }' +
-          '.stops { flex: 1; overflow: hidden; }' +
-          '.stop { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-bottom: 1px solid #e5e7eb; }' +
-          '.stop:last-child { border-bottom: 0; }' +
-          '.n { width: 20px; height: 20px; border-radius: 9999px; color: #fff; font-size: 10px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }' +
-          '.nm { font-size: 12px; font-weight: 800; line-height: 1.2; }' +
-          '.ar { font-size: 10px; font-weight: 700; color: #4338ca; }' +
-          '.od { font-size: 10px; color: #4b5563; margin-top: 1px; }' +
-          '.miss { margin-top: 8px; font-size: 10px; color: #b45309; }' +
+          '.map-wrap { flex: 1; min-height: 0; border: 1.5px solid #cbd5e1; border-radius: 10px; overflow: hidden; }' +
+          '#print-map { width: 100%; height: 100%; min-height: 170mm; }' +
+          '.stops-title { margin: 0 0 12px; font-size: 14px; font-weight: 800; color: #14532d; letter-spacing: 0.04em; text-transform: uppercase; }' +
+          '.stops { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; }' +
+          '.stop { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid #e5e7eb; break-inside: avoid; }' +
+          '.n { width: 22px; height: 22px; border-radius: 9999px; color: #fff; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }' +
+          '.nm { font-size: 13px; font-weight: 800; line-height: 1.25; }' +
+          '.ar { font-size: 11px; font-weight: 700; color: #4338ca; }' +
+          '.od { font-size: 11px; color: #4b5563; margin-top: 2px; line-height: 1.35; }' +
+          '.miss { margin-top: 12px; font-size: 11px; color: #b45309; }' +
           '.leaflet-control-attribution { font-size: 9px !important; }' +
         '</style></head><body>' +
-          '<div class="sheet">' +
+          '<section class="page page-map">' +
             '<div class="head">' +
               '<div><div class="brand">' + escapeHtml(brand) + '</div><div class="sub">' + escapeHtml(title) + ' · Start: ' + escapeHtml(startLabel) + '</div></div>' +
               '<div class="meta"><strong>' + planned.length + '</strong> stops · ~' + totalKm.toFixed(1) + ' km · ~' + totalMins + ' min<br>' + escapeHtml(formatCallTime(Date.now())) + '</div>' +
             '</div>' +
-            '<div class="main">' +
-              '<div class="map-wrap"><div id="print-map"></div></div>' +
-              '<div class="side"><h3>Stop order</h3><div class="stops">' + stopListHtml + '</div>' + missingHtml + '</div>' +
+            '<div class="map-wrap"><div id="print-map"></div></div>' +
+          '</section>' +
+          '<section class="page page-stops">' +
+            '<div class="head">' +
+              '<div><div class="brand">' + escapeHtml(brand) + '</div><div class="sub">' + escapeHtml(title) + ' · Stop order</div></div>' +
+              '<div class="meta"><strong>' + planned.length + '</strong> stops<br>' + escapeHtml(formatCallTime(Date.now())) + '</div>' +
             '</div>' +
-          '</div>' +
+            '<h3 class="stops-title">Stop order</h3>' +
+            '<div class="stops">' + stopListHtml + '</div>' +
+            missingHtml +
+          '</section>' +
           '<script>window.__PRINT_MAP__ = ' + JSON.stringify(payload) + ';<\/script>' +
         '</body></html>';
 
@@ -632,7 +638,7 @@
               win.L.polyline(routeLine, { color: '#14532d', weight: 3, dashArray: '6,6', opacity: 0.9 }).addTo(map);
             }
             map.invalidateSize();
-            if (bounds.length > 1) map.fitBounds(bounds, { padding: [28, 28] });
+            if (bounds.length > 1) map.fitBounds(bounds, { padding: [36, 36] });
             else if (bounds.length === 1) map.setView(bounds[0], 14);
 
             // Wait for tiles, then print
