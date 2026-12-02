@@ -266,7 +266,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=17';
+    } from './logic.js?v=18';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -320,10 +320,13 @@
       showOrderedLeads: false,
       showFollowUps: false,
       orderFilter: 'All',
-      orderDateFilter: 'All', 
+      orderDateFilter: 'All',
+      orderViewMode: 'list',
+      selectedOrderIds: {},
       deliveryFilter: 'Today',
       deliveryViewMode: 'list',
-      fatherCoords: null,
+      // Default to Nagpur so developer GPS in another city does not skew routes
+      startLocation: { lat: 21.1458, lng: 79.0882, label: 'Nagpur', source: 'preset' },
       routeReturnToStart: false,
       customRouteIds: null,
       searchOpen: false,
@@ -351,6 +354,21 @@
       activePassToken: null,
       passExpiresAt: null
     };
+
+    try {
+      const savedStart = localStorage.getItem('orderdesk_start_location');
+      if (savedStart) {
+        const parsed = JSON.parse(savedStart);
+        if (parsed && Number.isFinite(Number(parsed.lat)) && Number.isFinite(Number(parsed.lng))) {
+          state.startLocation = {
+            lat: Number(parsed.lat),
+            lng: Number(parsed.lng),
+            label: String(parsed.label || '').trim() || 'Custom start',
+            source: parsed.source || 'manual'
+          };
+        }
+      }
+    } catch (e) {}
 
     let unsubscribers = [];
 
@@ -724,7 +742,7 @@
           // Ignore network errors cleanly
         }
       }
-      if (updatedAny && state.deliveryViewMode === 'map') {
+      if (updatedAny && ((state.deliveryViewMode === 'map' && state.activeTab === 'deliveries') || (state.orderViewMode === 'map' && state.activeTab === 'orders'))) {
         render();
       }
     }
@@ -825,6 +843,296 @@
       });
     }
 
+    const START_LOCATION_PRESETS = [
+      { label: 'Nagpur Center', lat: 21.1458, lng: 79.0882 },
+      { label: 'Manish Nagar', lat: 21.0915, lng: 79.0788 },
+      { label: 'Sadar', lat: 21.1612, lng: 79.0864 },
+      { label: 'Dharampeth', lat: 21.1415, lng: 79.0628 },
+      { label: 'Trimurti Nagar', lat: 21.1136, lng: 79.0478 },
+      { label: 'Wardha Road', lat: 21.0910, lng: 79.0555 }
+    ];
+
+    function getStartCoords() {
+      const s = state.startLocation;
+      if (!s || !Number.isFinite(Number(s.lat)) || !Number.isFinite(Number(s.lng))) return null;
+      return { lat: Number(s.lat), lng: Number(s.lng) };
+    }
+
+    function getStartLocationLabel() {
+      const s = state.startLocation;
+      if (!s) return 'Not set';
+      return s.label || ((Number(s.lat).toFixed(4) + ', ' + Number(s.lng).toFixed(4)));
+    }
+
+    function loadStartLocationLocal() {
+      try {
+        const raw = localStorage.getItem('orderdesk_start_location');
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !Number.isFinite(Number(parsed.lat)) || !Number.isFinite(Number(parsed.lng))) return null;
+        return {
+          lat: Number(parsed.lat),
+          lng: Number(parsed.lng),
+          label: String(parsed.label || '').trim() || 'Custom start',
+          source: parsed.source || 'manual'
+        };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function persistStartLocation(next, opts) {
+      const options = opts || {};
+      state.startLocation = next;
+      try {
+        localStorage.setItem('orderdesk_start_location', JSON.stringify(next));
+      } catch (e) {}
+      if (options.saveCloud && db && state.canManageSettings) {
+        setDoc(doc(db, 'settings', 'delivery'), {
+          startLat: next.lat,
+          startLng: next.lng,
+          startLabel: next.label || '',
+          startSource: next.source || 'manual',
+          updatedAt: Date.now()
+        }, { merge: true }).catch(() => {});
+      }
+    }
+
+    function applyStartLocationFromDeliveryDoc(d) {
+      if (!d) return;
+      if (Number.isFinite(Number(d.startLat)) && Number.isFinite(Number(d.startLng))) {
+        state.startLocation = {
+          lat: Number(d.startLat),
+          lng: Number(d.startLng),
+          label: String(d.startLabel || '').trim() || 'Depot',
+          source: d.startSource || 'manual'
+        };
+        try { localStorage.setItem('orderdesk_start_location', JSON.stringify(state.startLocation)); } catch (e) {}
+        return;
+      }
+      const local = loadStartLocationLocal();
+      if (local) state.startLocation = local;
+    }
+
+    function openStartLocationModal() {
+      const cur = state.startLocation || START_LOCATION_PRESETS[0];
+      const html =
+        '<div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">' +
+          '<div><h2 class="text-base font-bold text-slate-900">Dispatch Start Point</h2><p class="text-xs text-slate-500">Used for route sorting on Orders &amp; Deliveries map. Set Nagpur even if you are elsewhere.</p></div>' +
+          '<button type="button" data-close-modal class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<div class="p-5 space-y-3.5 overflow-y-auto">' +
+          '<div class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">Current: <strong>' + escapeHtml(getStartLocationLabel()) + '</strong> · ' + Number(cur.lat).toFixed(5) + ', ' + Number(cur.lng).toFixed(5) + '</div>' +
+          '<div>' +
+            '<p class="text-xs font-semibold text-slate-700 mb-1.5">Quick presets (Nagpur)</p>' +
+            '<div class="flex flex-wrap gap-1.5">' +
+              START_LOCATION_PRESETS.map((p) => '<button type="button" data-start-preset="' + escapeHtml(p.label) + '" class="start-preset-btn text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-emerald-50 hover:border-emerald-300">' + escapeHtml(p.label) + '</button>').join('') +
+            '</div>' +
+          '</div>' +
+          '<div>' +
+            '<label class="block text-xs font-semibold text-slate-700 mb-1">Label</label>' +
+            '<input id="start-label-input" type="text" value="' + escapeHtml(cur.label || '') + '" placeholder="e.g. Nagpur depot / Farm gate" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm" />' +
+          '</div>' +
+          '<div class="grid grid-cols-2 gap-2">' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Latitude</label><input id="start-lat-input" type="number" step="any" value="' + escapeHtml(String(cur.lat)) + '" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold" /></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Longitude</label><input id="start-lng-input" type="number" step="any" value="' + escapeHtml(String(cur.lng)) + '" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold" /></div>' +
+          '</div>' +
+          '<div>' +
+            '<label class="block text-xs font-semibold text-slate-700 mb-1">Or paste Google Maps link</label>' +
+            '<div class="flex gap-2">' +
+              '<input id="start-maps-url" type="url" placeholder="https://maps.google.com/..." class="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 text-sm" />' +
+              '<button id="btn-parse-start-maps" type="button" class="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold shrink-0">Use Link</button>' +
+            '</div>' +
+          '</div>' +
+          '<div class="flex flex-wrap items-center justify-between gap-2 pt-1">' +
+            '<button id="btn-use-device-gps" type="button" class="px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold">Use device GPS</button>' +
+            '<div class="flex items-center gap-2">' +
+              '<button type="button" data-close-modal class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
+              '<button id="btn-save-start-location" type="button" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-[#14532d] hover:bg-[#114224] text-white shadow-sm">Save Start</button>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+
+      openModal(html, (root) => {
+        const latEl = root.querySelector('#start-lat-input');
+        const lngEl = root.querySelector('#start-lng-input');
+        const labelEl = root.querySelector('#start-label-input');
+        root.querySelectorAll('.start-preset-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const preset = START_LOCATION_PRESETS.find((p) => p.label === btn.getAttribute('data-start-preset'));
+            if (!preset) return;
+            latEl.value = String(preset.lat);
+            lngEl.value = String(preset.lng);
+            labelEl.value = preset.label;
+          });
+        });
+        root.querySelector('#btn-parse-start-maps').addEventListener('click', () => {
+          const url = root.querySelector('#start-maps-url').value.trim();
+          const coords = extractLatLng(url, null);
+          if (!coords) {
+            showToast('Could not read coordinates from that link');
+            return;
+          }
+          latEl.value = String(coords.lat);
+          lngEl.value = String(coords.lng);
+          if (!labelEl.value.trim()) labelEl.value = 'Custom pin';
+          showToast('Coordinates filled from Maps link');
+        });
+        root.querySelector('#btn-use-device-gps').addEventListener('click', () => {
+          if (!navigator.geolocation) { showToast('GPS not available on this device'); return; }
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              latEl.value = String(pos.coords.latitude);
+              lngEl.value = String(pos.coords.longitude);
+              labelEl.value = 'Device GPS';
+              showToast('Filled from device GPS — save only if this is the real depot');
+            },
+            () => showToast('Location permission denied'),
+            { enableHighAccuracy: true, timeout: 10000 }
+          );
+        });
+        root.querySelector('#btn-save-start-location').addEventListener('click', () => {
+          const lat = Number(latEl.value);
+          const lng = Number(lngEl.value);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+            showToast('Enter valid latitude and longitude');
+            return;
+          }
+          if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+            showToast('Coordinates out of range');
+            return;
+          }
+          const label = labelEl.value.trim() || (lat.toFixed(4) + ', ' + lng.toFixed(4));
+          const source = label === 'Device GPS' ? 'gps' : 'manual';
+          closeModal();
+          persistStartLocation({ lat, lng, label, source }, { saveCloud: true });
+          state.customRouteIds = null;
+          showToast('Start point set: ' + label);
+          render();
+        });
+      });
+    }
+
+    function splitPinnedOrders(list) {
+      const pinned = [];
+      const unpinned = [];
+      (list || []).forEach((ord) => {
+        const coords = extractLatLng(ord.mapsUrl, ord.coords);
+        if (coords) pinned.push({ ord, coords });
+        else unpinned.push(ord);
+      });
+      return { pinned, unpinned };
+    }
+
+    function buildDispatchReadinessHtml(list) {
+      const rows = list || [];
+      const pinnedCount = rows.filter((o) => !!extractLatLng(o.mapsUrl, o.coords)).length;
+      const missingPin = rows.length - pinnedCount;
+      const missingAddress = rows.filter((o) => !(o.address || '').trim()).length;
+      const collectAmt = rows.filter((o) => o.paymentStatus === 'Collect').reduce((s, o) => s + getOrderTotal(o), 0);
+      return '<div class="bg-white rounded-2xl border border-slate-200/70 px-3.5 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">' +
+        '<span class="font-bold text-slate-800">' + rows.length + ' stops</span>' +
+        '<span class="text-emerald-700 font-semibold">' + pinnedCount + ' pinned</span>' +
+        '<span class="' + (missingPin ? 'text-amber-700 font-bold' : 'text-slate-500') + '">' + missingPin + ' missing pin</span>' +
+        '<span class="' + (missingAddress ? 'text-rose-700 font-bold' : 'text-slate-500') + '">' + missingAddress + ' missing address</span>' +
+        '<span class="' + (collectAmt > 0 ? 'text-rose-700 font-bold' : 'text-emerald-700 font-semibold') + '">Collect ₹' + collectAmt.toLocaleString('en-IN') + '</span>' +
+      '</div>';
+    }
+
+    function buildDispatchMapPanelHtml(list, opts) {
+      const options = opts || {};
+      const mode = options.mode || 'deliveries'; // deliveries | orders
+      const start = getStartCoords();
+      const startLabel = getStartLocationLabel();
+      const { pinned, unpinned } = splitPinnedOrders(list);
+      const plan = planShortestRoute(start, pinned);
+      const planned = plan.stops;
+      const multiStopUrl = buildMultiStopGoogleMapsUrl(start, planned, state.routeReturnToStart);
+      const totalHrs = Math.floor(plan.totalMins / 60);
+      const remMins = plan.totalMins % 60;
+      const totalTimeText = totalHrs > 0 ? (totalHrs + 'h ' + remMins + 'm') : (plan.totalMins + ' min');
+      const selectedCount = planned.filter((s) => !!state.selectedOrderIds[s.ord.id]).length;
+
+      const routeListHtml = planned.length === 0
+        ? '<div class="bg-white rounded-2xl border border-slate-200 p-5 text-center text-xs text-slate-500">No GPS pins in this list yet. Ask for Maps location or Set Pin so stops appear here.</div>'
+        : '<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 space-y-2.5">' +
+            '<div class="flex items-start justify-between gap-2 flex-wrap">' +
+              '<div>' +
+                '<h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">' + (state.customRouteIds ? 'Custom Stop Order' : 'Shortest Route') + ' (' + planned.length + ' stops)</h3>' +
+                '<p class="text-xs text-emerald-700 font-bold mt-0.5">~' + plan.totalRoadKm.toFixed(1) + ' km · ~' + totalTimeText + ' driving est.</p>' +
+                '<p class="text-[11px] text-slate-500 mt-0.5">From: <strong>' + escapeHtml(startLabel) + '</strong></p>' +
+              '</div>' +
+              '<div class="flex items-center gap-1.5">' +
+                '<a href="https://wa.me/?text=' + encodeURIComponent('🚚 Route (' + planned.length + ' stops · ~' + plan.totalRoadKm.toFixed(1) + ' km · ~' + totalTimeText + '):\nStart: ' + startLabel + '\n' + planned.map((st, i) => (i + 1) + '. ' + st.ord.customerName + ' — ' + formatOrderSummaryText(st.ord)).join('\n') + '\n\n🗺️ Maps:\n' + multiStopUrl) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm"><i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share</a>' +
+                '<a href="' + escapeHtml(multiStopUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"><i data-lucide="navigation" class="w-3.5 h-3.5"></i> Start Route</a>' +
+              '</div>' +
+            '</div>' +
+            '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px]">' +
+              '<label class="inline-flex items-center gap-1.5 font-semibold text-slate-600 cursor-pointer"><input id="chk-return-start" type="checkbox"' + (state.routeReturnToStart ? ' checked' : '') + ' class="rounded border-slate-300 text-emerald-700" /> Return to start</label>' +
+              (state.customRouteIds ? '<button id="btn-reset-shortest" type="button" class="font-bold text-blue-700 underline">Auto Shortest</button>' : '') +
+            '</div>' +
+            (mode === 'orders'
+              ? '<div class="flex items-center justify-between gap-2">' +
+                  '<button type="button" id="btn-select-all-route" class="text-[11px] font-bold text-slate-600 underline">Select all pinned</button>' +
+                  '<button type="button" id="btn-create-selected-deliveries" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold' + (selectedCount ? '' : ' opacity-50') + '">Create Delivery (' + selectedCount + ')</button>' +
+                '</div>'
+              : '') +
+            '<div class="space-y-1.5">' +
+              planned.map((stop, idx) => {
+                const ord = stop.ord;
+                const total = getOrderTotal(ord);
+                const isPaid = ord.paymentStatus === 'Paid';
+                const checked = !!state.selectedOrderIds[ord.id];
+                const legBadge = '<span class="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-md">↓ ~' + stop.legKm.toFixed(1) + ' km · ~' + stop.legMins + ' min' + (idx === 0 ? ' from start' : ' from #' + idx) + '</span>';
+                return '<div class="space-y-1">' +
+                  '<div class="pl-3">' + legBadge + '</div>' +
+                  '<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">' +
+                    '<div class="flex items-center gap-2.5 min-w-0">' +
+                      (mode === 'orders'
+                        ? '<input type="checkbox" data-select-order="' + ord.id + '" class="route-select-cb rounded border-slate-300 text-emerald-700 shrink-0"' + (checked ? ' checked' : '') + ' />'
+                        : '') +
+                      '<span class="w-7 h-7 rounded-full ' + (isPaid ? 'bg-emerald-600' : 'bg-rose-600') + ' text-white text-xs font-extrabold flex items-center justify-center shrink-0">' + (idx + 1) + '</span>' +
+                      '<div class="min-w-0">' +
+                        '<p class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + '</p>' +
+                        '<p class="text-xs text-slate-600 truncate">' + escapeHtml(formatOrderSummaryText(ord)) + ' · <span class="font-bold ' + (isPaid ? 'text-emerald-700' : 'text-rose-700') + '">' + (isPaid ? 'Paid' : ('Collect' + (total ? ' ₹' + total : ''))) + '</span></p>' +
+                      '</div>' +
+                    '</div>' +
+                    '<div class="flex items-center gap-1 shrink-0">' +
+                      (idx > 0 ? '<button type="button" data-move-stop="' + idx + '" data-move-dir="-1" class="move-stop-btn w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold">↑</button>' : '') +
+                      (idx < planned.length - 1 ? '<button type="button" data-move-stop="' + idx + '" data-move-dir="1" class="move-stop-btn w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold">↓</button>' : '') +
+                      '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">Go</a>' +
+                    '</div>' +
+                  '</div>' +
+                '</div>';
+              }).join('') +
+              (plan.returnLeg
+                ? '<div class="pl-3 pt-1"><span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">↩ Return to start: ~' + plan.returnLeg.roadKm.toFixed(1) + ' km · ~' + plan.returnLeg.mins + ' min</span></div>'
+                : '') +
+            '</div>' +
+          '</div>';
+
+      const unpinnedHtml = unpinned.length > 0
+        ? '<div class="bg-amber-50 rounded-2xl border border-amber-200 p-3.5 space-y-2">' +
+            '<p class="text-xs font-bold text-amber-900">Without GPS pin (' + unpinned.length + ')</p>' +
+            unpinned.map((ord) => '<div class="flex items-center justify-between gap-2 text-xs bg-white rounded-xl p-2.5 border border-amber-200/70"><div class="min-w-0"><p class="font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + '</p><p class="text-slate-500 truncate">' + escapeHtml(ord.address || 'No address') + '</p></div><div class="flex items-center gap-1.5 shrink-0">' + (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">Set Pin</button>' : '') + '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold">Maps</a></div></div>').join('') +
+          '</div>'
+        : '';
+
+      return buildDispatchReadinessHtml(list) +
+        '<div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">' +
+          '<div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm lg:sticky lg:top-20">' +
+            '<div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">' +
+              '<span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-blue-600"></i> ' + (mode === 'orders' ? 'Orders' : 'Delivery') + ' Map (' + pinned.length + ' pinned)</span>' +
+              '<div class="flex items-center gap-1.5">' +
+                '<button id="btn-edit-start-location" type="button" class="px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold flex items-center gap-1.5"><i data-lucide="map-pinned" class="w-3.5 h-3.5"></i> Start: ' + escapeHtml((startLabel || 'Set').slice(0, 18)) + '</button>' +
+              '</div>' +
+            '</div>' +
+            '<div id="dispatch-map" class="h-[340px] lg:h-[560px] w-full" style="z-index: 1;"></div>' +
+          '</div>' +
+          '<div class="lg:col-span-5 space-y-3">' + routeListHtml + unpinnedHtml + '</div>' +
+        '</div>';
+    }
+
     function showToast(message) {
       const root = document.getElementById('toast-root');
       const el = document.createElement('div');
@@ -905,6 +1213,7 @@
             vehicleNumber: d.vehicleNumber || '',
             farmPhone: d.farmPhone || ''
           };
+          applyStartLocationFromDeliveryDoc(d);
           render();
         }, onSnapErr('Delivery settings'))
       );
@@ -2029,6 +2338,28 @@
         return '<button type="button" data-order-filter="' + f.id + '" class="order-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') + '"><span>' + f.label + '</span><span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + f.count + '</span></button>';
       }).join('');
 
+      const viewToggleHtml =
+        '<div class="flex items-center justify-between gap-2 flex-wrap">' +
+          '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 flex-1">' + pillsHtml + '</div>' +
+          '<div class="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl shrink-0">' +
+            '<button type="button" data-order-view="list" class="order-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.orderViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i><span>List</span></button>' +
+            '<button type="button" data-order-view="map" class="order-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.orderViewMode === 'map' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i><span>Map</span></button>' +
+          '</div>' +
+        '</div>';
+
+      if (state.orderViewMode === 'map') {
+        // Map planning works best on one day — default All → today when available
+        let mapList = filtered;
+        if (state.orderDateFilter === 'All') {
+          const todayKey = getLocalDateStr(0);
+          const todayOnly = filtered.filter((o) => (o.deliveryDate || getLocalDateStr(0)) === todayKey);
+          if (todayOnly.length > 0) mapList = todayOnly;
+        }
+        return farmWidgetHtml + viewToggleHtml +
+          '<p class="text-[11px] text-slate-500 -mt-1">Plan scatter &amp; route from your Nagpur start point, then batch Create Delivery.</p>' +
+          buildDispatchMapPanelHtml(mapList, { mode: 'orders' });
+      }
+
       const cardsHtml = filtered.length === 0
         ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No pending orders here</p><p class="text-xs text-slate-500 mt-1">Confirmed orders appear here until you tap <strong>Create Delivery</strong> to send them to your father.</p></div>'
         : filtered.map((ord) => {
@@ -2059,7 +2390,7 @@
             '</div>';
           }).join('');
 
-      return farmWidgetHtml + datePillsHtml + '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">' + pillsHtml + '</div><div class="space-y-2.5">' + cardsHtml + '</div>';
+      return farmWidgetHtml + datePillsHtml + viewToggleHtml + '<div class="space-y-2.5">' + cardsHtml + '</div>';
     }
 
     function renderDeliveriesView() {
@@ -2116,88 +2447,7 @@
         '</div>';
 
       if (state.deliveryViewMode === 'map') {
-        const pinned = [];
-        const unpinned = [];
-        list.forEach((ord) => {
-          const coords = extractLatLng(ord.mapsUrl, ord.coords);
-          if (coords) pinned.push({ ord, coords });
-          else unpinned.push(ord);
-        });
-        const plan = planShortestRoute(state.fatherCoords, pinned);
-        const planned = plan.stops;
-        const multiStopUrl = buildMultiStopGoogleMapsUrl(state.fatherCoords, planned, state.routeReturnToStart);
-        const totalHrs = Math.floor(plan.totalMins / 60);
-        const remMins = plan.totalMins % 60;
-        const totalTimeText = totalHrs > 0 ? (totalHrs + 'h ' + remMins + 'm') : (plan.totalMins + ' min');
-
-        const routeListHtml = planned.length === 0
-          ? '<div class="bg-white rounded-2xl border border-slate-200 p-5 text-center text-xs text-slate-500">No GPS pins found in these deliveries yet. Paste a Google Maps link or use the WhatsApp address link so stops appear here automatically.</div>'
-          : '<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 space-y-2.5">' +
-              '<div class="flex items-start justify-between gap-2 flex-wrap">' +
-                '<div>' +
-                  '<h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">' + (state.customRouteIds ? 'Custom Stop Order' : 'Shortest Route') + ' (' + planned.length + ' stops)</h3>' +
-                  '<p class="text-xs text-emerald-700 font-bold mt-0.5">~' + plan.totalRoadKm.toFixed(1) + ' km · ~' + totalTimeText + ' driving est.</p>' +
-                  (!state.fatherCoords ? '<p class="text-[11px] text-slate-400">Tap "Locate Me" above to start from your live GPS</p>' : '') +
-                '</div>' +
-                '<div class="flex items-center gap-1.5">' +
-                  '<a href="https://wa.me/?text=' + encodeURIComponent('🚚 Delivery Route (' + planned.length + ' stops · ~' + plan.totalRoadKm.toFixed(1) + ' km · ~' + totalTimeText + '):\n' + planned.map((st, i) => (i + 1) + '. ' + st.ord.customerName + ' — ' + formatOrderSummaryText(st.ord)).join('\n') + '\n\n🗺️ Open Multi-Stop Google Maps:\n' + multiStopUrl) + '" target="_blank" rel="noopener noreferrer" title="Share route on WhatsApp" class="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm"><i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share</a>' +
-                  '<a href="' + escapeHtml(multiStopUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"><i data-lucide="navigation" class="w-3.5 h-3.5"></i> Start Route</a>' +
-                '</div>' +
-              '</div>' +
-              '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px]">' +
-                '<label class="inline-flex items-center gap-1.5 font-semibold text-slate-600 cursor-pointer"><input id="chk-return-start" type="checkbox"' + (state.routeReturnToStart ? ' checked' : '') + ' class="rounded border-slate-300 text-emerald-700" /> Return to start (round trip)</label>' +
-                (state.customRouteIds ? '<button id="btn-reset-shortest" type="button" class="font-bold text-blue-700 underline">Auto Shortest</button>' : '') +
-              '</div>' +
-              '<div class="space-y-1.5">' +
-                planned.map((stop, idx) => {
-                  const ord = stop.ord;
-                  const total = getOrderTotal(ord);
-                  const isPaid = ord.paymentStatus === 'Paid';
-                  const legBadge = (idx === 0 && !state.fatherCoords)
-                    ? '<span class="text-[10px] font-semibold text-slate-400">Start here</span>'
-                    : '<span class="text-[10px] font-bold text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded-md">↓ ~' + stop.legKm.toFixed(1) + ' km · ~' + stop.legMins + ' min' + (idx === 0 ? ' from you' : ' from #' + idx) + '</span>';
-                  return '<div class="space-y-1">' +
-                    '<div class="pl-3">' + legBadge + '</div>' +
-                    '<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/70">' +
-                      '<div class="flex items-center gap-2.5 min-w-0">' +
-                        '<span class="w-7 h-7 rounded-full ' + (isPaid ? 'bg-emerald-600' : 'bg-rose-600') + ' text-white text-xs font-extrabold flex items-center justify-center shrink-0">' + (idx + 1) + '</span>' +
-                        '<div class="min-w-0">' +
-                          '<p class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + '</p>' +
-                          '<p class="text-xs text-slate-600 truncate">' + escapeHtml(formatOrderSummaryText(ord)) + ' · <span class="font-bold ' + (isPaid ? 'text-emerald-700' : 'text-rose-700') + '">' + (isPaid ? 'Paid' : ('Collect' + (total ? ' ₹' + total : ''))) + '</span></p>' +
-                        '</div>' +
-                      '</div>' +
-                      '<div class="flex items-center gap-1 shrink-0">' +
-                        (idx > 0 ? '<button type="button" data-move-stop="' + idx + '" data-move-dir="-1" title="Move up" class="move-stop-btn w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold">↑</button>' : '') +
-                        (idx < planned.length - 1 ? '<button type="button" data-move-stop="' + idx + '" data-move-dir="1" title="Move down" class="move-stop-btn w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold">↓</button>' : '') +
-                        '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">Go</a>' +
-                      '</div>' +
-                    '</div>' +
-                  '</div>';
-                }).join('') +
-                (plan.returnLeg
-                  ? '<div class="pl-3 pt-1"><span class="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">↩ Return to start: ~' + plan.returnLeg.roadKm.toFixed(1) + ' km · ~' + plan.returnLeg.mins + ' min</span></div>'
-                  : '') +
-              '</div>' +
-            '</div>';
-
-        const unpinnedHtml = unpinned.length > 0
-          ? '<div class="bg-amber-50 rounded-2xl border border-amber-200 p-3.5 space-y-2">' +
-              '<p class="text-xs font-bold text-amber-900">Without GPS pin (' + unpinned.length + ') — navigate by text address:</p>' +
-              unpinned.map((ord) => '<div class="flex items-center justify-between gap-2 text-xs bg-white rounded-xl p-2.5 border border-amber-200/70"><div class="min-w-0"><p class="font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + '</p><p class="text-slate-500 truncate">' + escapeHtml(ord.address) + '</p></div><div class="flex items-center gap-1.5 shrink-0">' + (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">Set Pin</button>' : '') + '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold">Maps</a></div></div>').join('') +
-            '</div>'
-          : '';
-
-        return summaryHtml + toggleHtml +
-          '<div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">' +
-            '<div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm lg:sticky lg:top-20">' +
-              '<div class="px-3.5 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2">' +
-                '<span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-blue-600"></i> Delivery Map (' + pinned.length + ' pinned)</span>' +
-                '<button id="btn-locate-father" type="button" class="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold flex items-center gap-1.5"><i data-lucide="crosshair" class="w-3.5 h-3.5"></i> ' + (state.fatherCoords ? 'Update My GPS' : 'Locate Me & Sort') + '</button>' +
-              '</div>' +
-              '<div id="delivery-map" class="h-[340px] lg:h-[560px] w-full" style="z-index: 1;"></div>' +
-            '</div>' +
-            '<div class="lg:col-span-5 space-y-3">' + routeListHtml + unpinnedHtml + '</div>' +
-          '</div>';
+        return summaryHtml + toggleHtml + buildDispatchMapPanelHtml(list, { mode: 'deliveries' });
       }
 
       const emptyMsg = state.deliveryFilter === 'Today' ? 'All of today\'s deliveries completed!' : (state.deliveryFilter === 'Upcoming' ? 'No upcoming advance orders' : 'No delivered orders yet');
@@ -2429,7 +2679,8 @@
       document.getElementById('count-deliveries-tab').textContent = pendingDeliveries;
 
       const isFather = state.role === 'father' || state.lockedFather;
-      const isWideMap = (state.activeTab === 'deliveries' || isFather) && state.deliveryViewMode === 'map';
+      const isWideMap = ((state.activeTab === 'deliveries' || isFather) && state.deliveryViewMode === 'map')
+        || (state.activeTab === 'orders' && !isFather && state.orderViewMode === 'map');
       const appContainer = document.getElementById('app');
       appContainer.classList.toggle('max-w-6xl', isWideMap);
       appContainer.classList.toggle('max-w-2xl', !isWideMap);
@@ -2630,15 +2881,14 @@
       });
       main.querySelectorAll('.del-view-btn').forEach((btn) => btn.addEventListener('click', () => {
         state.deliveryViewMode = btn.getAttribute('data-del-view');
-        if (state.deliveryViewMode === 'map' && !state.fatherCoords && navigator.geolocation) {
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              state.fatherCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-              if (state.deliveryViewMode === 'map') render();
-            },
-            () => {},
-            { enableHighAccuracy: true, timeout: 8000 }
-          );
+        render();
+      }));
+      main.querySelectorAll('.order-view-btn').forEach((btn) => btn.addEventListener('click', () => {
+        state.orderViewMode = btn.getAttribute('data-order-view');
+        if (state.orderViewMode === 'map' && state.orderDateFilter === 'All') {
+          const todayKey = getLocalDateStr(0);
+          const hasToday = state.orders.some((o) => isInOrdersTab(o) && (o.deliveryDate || getLocalDateStr(0)) === todayKey);
+          if (hasToday) state.orderDateFilter = todayKey;
         }
         render();
       }));
@@ -2663,11 +2913,30 @@
         });
       }
 
+      const getActiveDispatchList = () => {
+        if (state.activeTab === 'orders') {
+          let rows = state.orders.filter(isInOrdersTab);
+          if (state.orderDateFilter !== 'All') {
+            rows = rows.filter((o) => (o.deliveryDate || getLocalDateStr(0)) === state.orderDateFilter);
+          } else {
+            const todayKey = getLocalDateStr(0);
+            const todayOnly = rows.filter((o) => (o.deliveryDate || getLocalDateStr(0)) === todayKey);
+            if (todayOnly.length > 0) rows = todayOnly;
+          }
+          if (state.orderFilter === 'Collect') rows = rows.filter((o) => o.paymentStatus === 'Collect');
+          if (state.orderFilter === 'Paid') rows = rows.filter((o) => o.paymentStatus === 'Paid');
+          return rows;
+        }
+        return state.deliveryFilter === 'Today'
+          ? state.orders.filter(isTodayOrDueOrder)
+          : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter(isDeliveredInDeliveries));
+      };
+
       main.querySelectorAll('.move-stop-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const list = state.deliveryFilter === 'Today' ? state.orders.filter(isTodayOrDueOrder) : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter(isDeliveredInDeliveries));
+          const list = getActiveDispatchList();
           const pinned = list.map((ord) => ({ ord, coords: extractLatLng(ord.mapsUrl, ord.coords) })).filter((p) => p.coords);
-          const curOrder = planShortestRoute(state.fatherCoords, pinned).stops.map((s) => s.ord.id);
+          const curOrder = planShortestRoute(getStartCoords(), pinned).stops.map((s) => s.ord.id);
           const idx = parseInt(btn.getAttribute('data-move-stop'), 10);
           const dir = parseInt(btn.getAttribute('data-move-dir'), 10);
           const swapIdx = idx + dir;
@@ -2687,35 +2956,61 @@
         });
       });
 
-      const locateBtn = main.querySelector('#btn-locate-father');
-      if (locateBtn) {
-        locateBtn.addEventListener('click', () => {
-          if (!navigator.geolocation) { showToast('GPS not available on this device'); return; }
-          locateBtn.textContent = 'Locating...';
-          navigator.geolocation.getCurrentPosition(
-            (pos) => {
-              state.fatherCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-              showToast('Route sorted from your current location');
-              render();
-            },
-            () => {
-              showToast('Please allow location access to sort route');
-              render();
-            },
-            { enableHighAccuracy: true, timeout: 10000 }
-          );
+      const editStartBtn = main.querySelector('#btn-edit-start-location');
+      if (editStartBtn) editStartBtn.addEventListener('click', openStartLocationModal);
+
+      main.querySelectorAll('.route-select-cb').forEach((cb) => {
+        cb.addEventListener('change', () => {
+          const id = cb.getAttribute('data-select-order');
+          if (cb.checked) state.selectedOrderIds[id] = true;
+          else delete state.selectedOrderIds[id];
+          render();
+        });
+      });
+      const selectAllRoute = main.querySelector('#btn-select-all-route');
+      if (selectAllRoute) {
+        selectAllRoute.addEventListener('click', () => {
+          const list = getActiveDispatchList();
+          splitPinnedOrders(list).pinned.forEach((p) => { state.selectedOrderIds[p.ord.id] = true; });
+          render();
+        });
+      }
+      const createSelectedBtn = main.querySelector('#btn-create-selected-deliveries');
+      if (createSelectedBtn) {
+        createSelectedBtn.addEventListener('click', async () => {
+          const ids = Object.keys(state.selectedOrderIds);
+          if (!ids.length) {
+            showToast('Select stops to create deliveries');
+            return;
+          }
+          const now = Date.now();
+          try {
+            await Promise.all(ids.map((id) => updateDoc(doc(db, 'orders', id), {
+              deliveryStage: 'Delivery',
+              deliveryStatus: 'Pending',
+              updatedAt: now
+            })));
+            state.selectedOrderIds = {};
+            state.activeTab = 'deliveries';
+            state.deliveryViewMode = 'map';
+            showToast('Created ' + ids.length + ' deliveries');
+            render();
+          } catch (err) {
+            showToast('Failed: ' + ((err && err.message) || String(err)));
+          }
         });
       }
 
-      const mapContainer = main.querySelector('#delivery-map');
+      const mapContainer = main.querySelector('#dispatch-map');
       if (mapContainer && window.L) {
-        const list = state.deliveryFilter === 'Today' ? state.orders.filter(isTodayOrDueOrder) : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter(isDeliveredInDeliveries));
+        const list = getActiveDispatchList();
         resolveShortMapLinks(list);
+        const start = getStartCoords();
         const pinned = list.map((ord) => ({ ord, coords: extractLatLng(ord.mapsUrl, ord.coords) })).filter((p) => p.coords);
-        const planned = planShortestRoute(state.fatherCoords, pinned).stops;
+        const planned = planShortestRoute(start, pinned).stops;
 
-        const defaultCenter = state.fatherCoords
-          ? [state.fatherCoords.lat, state.fatherCoords.lng]
+        const defaultCenter = start
+          ? [start.lat, start.lng]
           : (planned.length > 0 ? [planned[0].coords.lat, planned[0].coords.lng] : [21.1458, 79.0882]);
 
         const map = window.L.map(mapContainer, { zoomControl: true }).setView(defaultCenter, 12);
@@ -2727,8 +3022,8 @@
         const bounds = [];
         const routeLine = [];
 
-        if (state.fatherCoords) {
-          const fc = [state.fatherCoords.lat, state.fatherCoords.lng];
+        if (start) {
+          const fc = [start.lat, start.lng];
           bounds.push(fc);
           routeLine.push(fc);
           const myIcon = window.L.divIcon({
@@ -2737,7 +3032,7 @@
             iconSize: [18, 18],
             iconAnchor: [9, 9]
           });
-          window.L.marker(fc, { icon: myIcon }).addTo(map).bindPopup('<strong>Your Current Location</strong>');
+          window.L.marker(fc, { icon: myIcon }).addTo(map).bindPopup('<strong>Start · ' + escapeHtml(getStartLocationLabel()) + '</strong>');
         }
 
         planned.forEach((stop, idx) => {
@@ -2768,8 +3063,8 @@
           window.L.marker(pt, { icon: numIcon }).addTo(map).bindPopup(popupHtml);
         });
 
-        if (state.routeReturnToStart && state.fatherCoords && routeLine.length > 1) {
-          routeLine.push([state.fatherCoords.lat, state.fatherCoords.lng]);
+        if (state.routeReturnToStart && start && routeLine.length > 1) {
+          routeLine.push([start.lat, start.lng]);
         }
         if (routeLine.length > 1) {
           window.L.polyline(routeLine, { color: '#14532d', weight: 3.5, dashArray: '6, 6', opacity: 0.85 }).addTo(map);
