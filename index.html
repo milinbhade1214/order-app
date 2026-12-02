@@ -294,7 +294,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=27';
+    } from './logic.js?v=28';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -2587,7 +2587,7 @@
             ? '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">' +
                 '<span class="text-[11px] text-slate-500 truncate">' + (state.deliveryInfo.farmPhone ? ('Farm: ' + escapeHtml(state.deliveryInfo.farmPhone)) : 'Farm summary ready') + '</span>' +
                 '<div class="flex items-center gap-1.5 shrink-0">' +
-                  '<button type="button" id="btn-print-orders-list" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print All PDF</button>' +
+                  '<button type="button" id="btn-print-total-orders" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Total Order Print</button>' +
                   '<a href="' + escapeHtml(farmWaUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="send" class="w-3.5 h-3.5"></i> Send to Farm</a>' +
                 '</div>' +
               '</div>'
@@ -2619,7 +2619,7 @@
           '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 flex-1">' + pillsHtml + '</div>' +
           '<div class="flex items-center gap-1.5 shrink-0">' +
             (filtered.length > 0
-              ? '<button type="button" id="btn-print-orders-list-bar" class="px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1"><i data-lucide="printer" class="w-4 h-4"></i><span class="hidden sm:inline">Print PDF</span></button>'
+              ? '<button type="button" id="btn-print-filtered-orders" class="px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1" title="Print current list (filter / search)"><i data-lucide="printer" class="w-4 h-4"></i><span class="hidden sm:inline">List Print</span></button>'
               : '') +
             '<div class="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">' +
               '<button type="button" data-order-view="list" class="order-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.orderViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i><span>List</span></button>' +
@@ -3168,40 +3168,61 @@
         });
       });
 
-      const printOrdersList = () => {
+      const sortOrdersForPrint = (rows) => rows.slice().sort((a, b) => {
+        const da = String(a.deliveryDate || '');
+        const dbVal = String(b.deliveryDate || '');
+        if (da !== dbVal) return da.localeCompare(dbVal);
+        return String(a.customerName || '').localeCompare(String(b.customerName || ''), undefined, { sensitivity: 'base' });
+      });
+
+      const getDateScopedOrders = () => {
         let rows = state.orders.filter(isInOrdersTab);
         if (state.orderDateFilter !== 'All') {
           rows = rows.filter((o) => (o.deliveryDate || getLocalDateStr(0)) === state.orderDateFilter);
         }
-        if (state.orderFilter === 'Collect') rows = rows.filter((o) => o.paymentStatus === 'Collect');
-        if (state.orderFilter === 'Paid') rows = rows.filter((o) => o.paymentStatus === 'Paid');
-        const q = state.searchQuery.trim().toLowerCase();
-        if (q) {
-          rows = rows.filter((o) =>
-            (o.customerName || '').toLowerCase().includes(q) ||
-            (o.area || '').toLowerCase().includes(q) ||
-            (o.address || '').toLowerCase().includes(q) ||
-            (o.phone || '').toLowerCase().includes(q) ||
-            (o.fruit || '').toLowerCase().includes(q) ||
-            (o.notes || '').toLowerCase().includes(q)
-          );
-        }
-        // Stable serial: delivery date then name
-        rows.sort((a, b) => {
-          const da = String(a.deliveryDate || '');
-          const dbVal = String(b.deliveryDate || '');
-          if (da !== dbVal) return da.localeCompare(dbVal);
-          return String(a.customerName || '').localeCompare(String(b.customerName || ''), undefined, { sensitivity: 'base' });
-        });
-        const scopeLabel = state.orderDateFilter === 'All'
-          ? 'सर्व ऑर्डर'
-          : ('ऑर्डर · ' + marathiDeliveryDateLabel(state.orderDateFilter));
-        printOrdersDirectory(rows, { scopeLabel: scopeLabel });
+        return rows;
       };
-      const printOrdersBtn = main.querySelector('#btn-print-orders-list');
-      if (printOrdersBtn) printOrdersBtn.addEventListener('click', printOrdersList);
-      const printOrdersBarBtn = main.querySelector('#btn-print-orders-list-bar');
-      if (printOrdersBarBtn) printOrdersBarBtn.addEventListener('click', printOrdersList);
+
+      // Farm widget: all orders for selected date(s) — Total Order Print
+      const printTotalOrdersBtn = main.querySelector('#btn-print-total-orders');
+      if (printTotalOrdersBtn) {
+        printTotalOrdersBtn.addEventListener('click', () => {
+          const rows = sortOrdersForPrint(getDateScopedOrders());
+          const scopeLabel = state.orderDateFilter === 'All'
+            ? 'एकूण ऑर्डर · सर्व तारखा'
+            : ('एकूण ऑर्डर · ' + marathiDeliveryDateLabel(state.orderDateFilter));
+          printOrdersDirectory(rows, { scopeLabel: scopeLabel });
+        });
+      }
+
+      // Above list: current filtered view (Ready / Collect / Paid + search)
+      const printFilteredOrdersBtn = main.querySelector('#btn-print-filtered-orders');
+      if (printFilteredOrdersBtn) {
+        printFilteredOrdersBtn.addEventListener('click', () => {
+          let rows = getDateScopedOrders();
+          if (state.orderFilter === 'Collect') rows = rows.filter((o) => o.paymentStatus === 'Collect');
+          if (state.orderFilter === 'Paid') rows = rows.filter((o) => o.paymentStatus === 'Paid');
+          const q = state.searchQuery.trim().toLowerCase();
+          if (q) {
+            rows = rows.filter((o) =>
+              (o.customerName || '').toLowerCase().includes(q) ||
+              (o.area || '').toLowerCase().includes(q) ||
+              (o.address || '').toLowerCase().includes(q) ||
+              (o.phone || '').toLowerCase().includes(q) ||
+              (o.fruit || '').toLowerCase().includes(q) ||
+              (o.notes || '').toLowerCase().includes(q)
+            );
+          }
+          rows = sortOrdersForPrint(rows);
+          const filterPart = state.orderFilter === 'Collect'
+            ? 'वसूल'
+            : (state.orderFilter === 'Paid' ? 'भरलेले' : 'यादी');
+          const datePart = state.orderDateFilter === 'All'
+            ? 'सर्व तारखा'
+            : marathiDeliveryDateLabel(state.orderDateFilter);
+          printOrdersDirectory(rows, { scopeLabel: 'ऑर्डर ' + filterPart + ' · ' + datePart });
+        });
+      }
 
       const printDeliveriesBtn = main.querySelector('#btn-print-deliveries-list');
       if (printDeliveriesBtn) {
