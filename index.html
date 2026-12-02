@@ -294,7 +294,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=21';
+    } from './logic.js?v=22';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -446,6 +446,89 @@
         d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     }
 
+    function printHtmlDocument(html) {
+      let frame = document.getElementById('print-label-frame');
+      if (frame) frame.remove();
+      frame = document.createElement('iframe');
+      frame.id = 'print-label-frame';
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+      document.body.appendChild(frame);
+
+      const doc = frame.contentDocument || frame.contentWindow.document;
+      doc.open();
+      doc.write(html);
+      doc.close();
+
+      setTimeout(() => {
+        try {
+          frame.contentWindow.focus();
+          frame.contentWindow.print();
+        } catch (err) {
+          showToast('Could not open print dialog');
+        }
+      }, 250);
+    }
+
+    function printOrdersDirectory(orders, opts) {
+      const options = opts || {};
+      const list = Array.isArray(orders) ? orders.slice() : [];
+      if (!list.length) {
+        showToast('No orders to print');
+        return;
+      }
+      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const scopeLabel = options.scopeLabel || 'Orders';
+      const printedAt = formatCallTime(Date.now());
+      const rowsHtml = list.map((ord, idx) => {
+        const name = String(ord.customerName || '').trim() || 'Customer';
+        const phone = String(ord.phone || '').trim() || '—';
+        const address = String(ord.address || '').trim() || 'Address not set';
+        const area = String(ord.area || '').trim();
+        return '<tr>' +
+          '<td class="num">' + (idx + 1) + '</td>' +
+          '<td class="name">' + escapeHtml(name) + (area ? '<div class="area">' + escapeHtml(area) + '</div>' : '') + '</td>' +
+          '<td class="phone">' + escapeHtml(phone) + '</td>' +
+          '<td class="addr">' + escapeHtml(address) + '</td>' +
+        '</tr>';
+      }).join('');
+
+      const html =
+        '<!DOCTYPE html><html><head><meta charset="utf-8" /><title>' + escapeHtml(brand) + ' — ' + escapeHtml(scopeLabel) + '</title>' +
+        '<style>' +
+          '@page { size: A4 portrait; margin: 12mm; }' +
+          '* { box-sizing: border-box; }' +
+          'body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+          '.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-bottom: 2px solid #14532d; padding-bottom: 8px; margin-bottom: 12px; }' +
+          '.brand { font-size: 18px; font-weight: 800; color: #14532d; }' +
+          '.sub { font-size: 11px; color: #4b5563; margin-top: 2px; }' +
+          '.meta { text-align: right; font-size: 11px; color: #4b5563; }' +
+          'table { width: 100%; border-collapse: collapse; }' +
+          'th { text-align: left; font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: #14532d; border-bottom: 1.5px solid #111; padding: 6px 8px; }' +
+          'td { vertical-align: top; padding: 8px; border-bottom: 1px solid #e5e7eb; }' +
+          'tr:nth-child(even) td { background: #f8fafc; }' +
+          '.num { width: 36px; font-weight: 800; color: #14532d; }' +
+          '.name { width: 22%; font-weight: 700; font-size: 13px; }' +
+          '.area { font-size: 10px; font-weight: 600; color: #6b7280; margin-top: 2px; }' +
+          '.phone { width: 18%; font-weight: 600; white-space: nowrap; }' +
+          '.addr { width: auto; line-height: 1.4; white-space: pre-wrap; word-break: break-word; }' +
+          '.foot { margin-top: 10px; font-size: 10px; color: #6b7280; display: flex; justify-content: space-between; }' +
+        '</style></head><body>' +
+          '<div class="head">' +
+            '<div><div class="brand">' + escapeHtml(brand) + '</div><div class="sub">' + escapeHtml(scopeLabel) + ' · serial list</div></div>' +
+            '<div class="meta"><strong>' + list.length + '</strong> orders<br>' + escapeHtml(printedAt) + '</div>' +
+          '</div>' +
+          '<table>' +
+            '<thead><tr><th>#</th><th>Name</th><th>Phone</th><th>Address</th></tr></thead>' +
+            '<tbody>' + rowsHtml + '</tbody>' +
+          '</table>' +
+          '<div class="foot"><span>Print → Save as PDF</span><span>' + escapeHtml(brand) + '</span></div>' +
+        '</body></html>';
+
+      printHtmlDocument(html);
+      showToast('Print dialog: choose Save as PDF');
+    }
+
     function printDeliveryLabel(ord) {
       if (!ord) return;
       const brand = (state.settings.companyName || '').trim() || 'Order Desk';
@@ -528,30 +611,7 @@
           '<div class="footer"><span>A5 · ' + escapeHtml(brand) + '</span><span>' + escapeHtml(formatCallTime(Date.now())) + '</span></div>' +
         '</div></body></html>';
 
-      // Same-page iframe avoids popup blockers (common in PWA / mobile Chrome).
-      let frame = document.getElementById('print-label-frame');
-      if (frame) frame.remove();
-      frame = document.createElement('iframe');
-      frame.id = 'print-label-frame';
-      frame.setAttribute('aria-hidden', 'true');
-      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
-      document.body.appendChild(frame);
-
-      const doc = frame.contentDocument || frame.contentWindow.document;
-      doc.open();
-      doc.write(html);
-      doc.close();
-
-      const triggerPrint = () => {
-        try {
-          frame.contentWindow.focus();
-          frame.contentWindow.print();
-        } catch (err) {
-          showToast('Could not open print dialog');
-        }
-      };
-
-      setTimeout(triggerPrint, 250);
+      printHtmlDocument(html);
     }
 
     async function recordLeadCall(lead, connected, extraNote) {
@@ -2462,9 +2522,12 @@
             : '') +
           datePillsInline +
           (dateScopedOrders.length > 0
-            ? '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
+            ? '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">' +
                 '<span class="text-[11px] text-slate-500 truncate">' + (state.deliveryInfo.farmPhone ? ('Farm: ' + escapeHtml(state.deliveryInfo.farmPhone)) : 'Farm summary ready') + '</span>' +
-                '<a href="' + escapeHtml(farmWaUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold flex items-center gap-1.5 shrink-0"><i data-lucide="send" class="w-3.5 h-3.5"></i> Send to Farm</a>' +
+                '<div class="flex items-center gap-1.5 shrink-0">' +
+                  '<button type="button" id="btn-print-orders-list" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print All PDF</button>' +
+                  '<a href="' + escapeHtml(farmWaUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="send" class="w-3.5 h-3.5"></i> Send to Farm</a>' +
+                '</div>' +
               '</div>'
             : '') +
         '</div>';
@@ -2492,9 +2555,14 @@
       const viewToggleHtml =
         '<div class="flex items-center justify-between gap-2 flex-wrap">' +
           '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 flex-1">' + pillsHtml + '</div>' +
-          '<div class="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl shrink-0">' +
-            '<button type="button" data-order-view="list" class="order-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.orderViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i><span>List</span></button>' +
-            '<button type="button" data-order-view="map" class="order-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.orderViewMode === 'map' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i><span>Map</span></button>' +
+          '<div class="flex items-center gap-1.5 shrink-0">' +
+            (filtered.length > 0
+              ? '<button type="button" id="btn-print-orders-list-bar" class="px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1"><i data-lucide="printer" class="w-4 h-4"></i><span class="hidden sm:inline">Print PDF</span></button>'
+              : '') +
+            '<div class="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">' +
+              '<button type="button" data-order-view="list" class="order-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.orderViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i><span>List</span></button>' +
+              '<button type="button" data-order-view="map" class="order-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.orderViewMode === 'map' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i><span>Map</span></button>' +
+            '</div>' +
           '</div>' +
         '</div>';
 
@@ -2591,9 +2659,14 @@
             '<button type="button" data-delivery-filter="Upcoming" class="delivery-filter-btn py-2 rounded-lg text-xs font-bold transition ' + (state.deliveryFilter === 'Upcoming' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-700') + '">Upcoming (' + upcomingOrders.length + ')</button>' +
             '<button type="button" data-delivery-filter="Delivered" class="delivery-filter-btn py-2 rounded-lg text-xs font-bold transition ' + (state.deliveryFilter === 'Delivered' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-700') + '">Done (' + deliveredOrders.length + ')</button>' +
           '</div>' +
-          '<div class="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl shrink-0">' +
-            '<button type="button" data-del-view="list" title="List view" class="del-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.deliveryViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i><span>List</span></button>' +
-            '<button type="button" data-del-view="map" title="Map & Shortest Route" class="del-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.deliveryViewMode === 'map' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i><span>Map</span></button>' +
+          '<div class="flex items-center gap-1.5 shrink-0">' +
+            (list.length > 0
+              ? '<button type="button" id="btn-print-deliveries-list" class="px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1"><i data-lucide="printer" class="w-4 h-4"></i><span class="hidden sm:inline">Print PDF</span></button>'
+              : '') +
+            '<div class="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">' +
+              '<button type="button" data-del-view="list" title="List view" class="del-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.deliveryViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i><span>List</span></button>' +
+              '<button type="button" data-del-view="map" title="Map & Shortest Route" class="del-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.deliveryViewMode === 'map' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i><span>Map</span></button>' +
+            '</div>' +
           '</div>' +
         '</div>';
 
@@ -3032,6 +3105,52 @@
           if (ord) printDeliveryLabel(ord);
         });
       });
+
+      const printOrdersList = () => {
+        let rows = state.orders.filter(isInOrdersTab);
+        if (state.orderDateFilter !== 'All') {
+          rows = rows.filter((o) => (o.deliveryDate || getLocalDateStr(0)) === state.orderDateFilter);
+        }
+        if (state.orderFilter === 'Collect') rows = rows.filter((o) => o.paymentStatus === 'Collect');
+        if (state.orderFilter === 'Paid') rows = rows.filter((o) => o.paymentStatus === 'Paid');
+        const q = state.searchQuery.trim().toLowerCase();
+        if (q) {
+          rows = rows.filter((o) =>
+            (o.customerName || '').toLowerCase().includes(q) ||
+            (o.area || '').toLowerCase().includes(q) ||
+            (o.address || '').toLowerCase().includes(q) ||
+            (o.phone || '').toLowerCase().includes(q) ||
+            (o.fruit || '').toLowerCase().includes(q) ||
+            (o.notes || '').toLowerCase().includes(q)
+          );
+        }
+        // Stable serial: delivery date then name
+        rows.sort((a, b) => {
+          const da = String(a.deliveryDate || '');
+          const dbVal = String(b.deliveryDate || '');
+          if (da !== dbVal) return da.localeCompare(dbVal);
+          return String(a.customerName || '').localeCompare(String(b.customerName || ''), undefined, { sensitivity: 'base' });
+        });
+        const scopeLabel = state.orderDateFilter === 'All'
+          ? 'All Orders'
+          : ('Orders · ' + formatDeliveryDateLabel(state.orderDateFilter));
+        printOrdersDirectory(rows, { scopeLabel: scopeLabel });
+      };
+      const printOrdersBtn = main.querySelector('#btn-print-orders-list');
+      if (printOrdersBtn) printOrdersBtn.addEventListener('click', printOrdersList);
+      const printOrdersBarBtn = main.querySelector('#btn-print-orders-list-bar');
+      if (printOrdersBarBtn) printOrdersBarBtn.addEventListener('click', printOrdersList);
+
+      const printDeliveriesBtn = main.querySelector('#btn-print-deliveries-list');
+      if (printDeliveriesBtn) {
+        printDeliveriesBtn.addEventListener('click', () => {
+          const rows = state.deliveryFilter === 'Today'
+            ? state.orders.filter(isTodayOrDueOrder)
+            : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter(isDeliveredInDeliveries));
+          const sorted = rows.slice().sort((a, b) => String(a.customerName || '').localeCompare(String(b.customerName || ''), undefined, { sensitivity: 'base' }));
+          printOrdersDirectory(sorted, { scopeLabel: 'Deliveries · ' + state.deliveryFilter });
+        });
+      }
       main.querySelectorAll('.del-view-btn').forEach((btn) => btn.addEventListener('click', () => {
         state.deliveryViewMode = btn.getAttribute('data-del-view');
         render();
