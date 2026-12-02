@@ -294,7 +294,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=30';
+    } from './logic.js?v=31';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -446,13 +446,19 @@
         d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
     }
 
-    function printHtmlDocument(html) {
+    function printHtmlDocument(html, opts) {
+      const options = opts || {};
       let frame = document.getElementById('print-label-frame');
       if (frame) frame.remove();
       frame = document.createElement('iframe');
       frame.id = 'print-label-frame';
       frame.setAttribute('aria-hidden', 'true');
-      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+      // Keep a real size while map tiles load for landscape map prints
+      if (options.widePreview) {
+        frame.style.cssText = 'position:fixed;left:-9999px;top:0;width:1123px;height:794px;border:0;opacity:0;pointer-events:none;';
+      } else {
+        frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+      }
       document.body.appendChild(frame);
 
       const doc = frame.contentDocument || frame.contentWindow.document;
@@ -460,14 +466,199 @@
       doc.write(html);
       doc.close();
 
-      setTimeout(() => {
+      const runPrint = () => {
         try {
           frame.contentWindow.focus();
           frame.contentWindow.print();
         } catch (err) {
           showToast('Could not open print dialog');
         }
-      }, 250);
+      };
+
+      if (typeof options.onReady === 'function') {
+        options.onReady(frame, runPrint);
+      } else {
+        setTimeout(runPrint, options.delayMs || 250);
+      }
+    }
+
+    function printDispatchMapA4(list, opts) {
+      const options = opts || {};
+      const mode = options.mode || 'deliveries';
+      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const start = getStartCoords();
+      const startLabel = getStartLocationLabel();
+      const dayList = list || [];
+      const scoped = filterOrdersByArea(dayList, state.mapAreaFilter);
+      const { pinned, unpinned } = splitPinnedOrders(scoped);
+      const planned = planShortestRoute(start, pinned).stops;
+      if (!planned.length && !start) {
+        showToast('No map pins to print');
+        return;
+      }
+
+      const stopsData = planned.map((stop, idx) => ({
+        n: idx + 1,
+        lat: stop.coords.lat,
+        lng: stop.coords.lng,
+        name: String(stop.ord.customerName || 'Customer').trim(),
+        area: String(stop.ord.area || '').trim(),
+        order: formatOrderSummaryText(stop.ord) || '',
+        paid: stop.ord.paymentStatus === 'Paid',
+        total: getOrderTotal(stop.ord),
+        legKm: Number(stop.legKm) || 0,
+        legMins: Number(stop.legMins) || 0
+      }));
+      const plan = planShortestRoute(start, pinned);
+      const totalKm = Number(plan.totalRoadKm) || 0;
+      const totalMins = Number(plan.totalMins) || 0;
+      const areaPart = state.mapAreaFilter !== 'All' ? (' · ' + getOrderAreaLabel(state.mapAreaFilter)) : '';
+      const title = (mode === 'orders' ? 'Orders Map' : 'Delivery Map') + areaPart;
+      const stopListHtml = stopsData.map((s) =>
+        '<div class="stop">' +
+          '<span class="n" style="background:' + (s.paid ? '#16a34a' : '#e11d48') + '">' + s.n + '</span>' +
+          '<div class="body">' +
+            '<div class="nm">' + escapeHtml(s.name) + (s.area ? ' <span class="ar">' + escapeHtml(s.area) + '</span>' : '') + '</div>' +
+            '<div class="od">' + escapeHtml(s.order) + (s.total ? ' · ₹' + s.total : '') + '</div>' +
+          '</div>' +
+        '</div>'
+      ).join('');
+      const missingHtml = unpinned.length
+        ? '<div class="miss">Without pin: ' + unpinned.map((o) => escapeHtml(o.customerName || '?')).join(', ') + '</div>'
+        : '';
+
+      const payload = {
+        start: start ? { lat: start.lat, lng: start.lng, label: startLabel } : null,
+        stops: stopsData,
+        returnToStart: !!state.routeReturnToStart
+      };
+
+      const html =
+        '<!DOCTYPE html><html><head><meta charset="utf-8" /><title>' + escapeHtml(brand) + ' — Map</title>' +
+        '<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />' +
+        '<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"><\/script>' +
+        '<style>' +
+          '@page { size: A4 landscape; margin: 8mm; }' +
+          '* { box-sizing: border-box; }' +
+          'html, body { margin: 0; padding: 0; height: 100%; }' +
+          'body { font-family: Arial, Helvetica, sans-serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+          '.sheet { width: 100%; height: 100%; min-height: 180mm; display: flex; flex-direction: column; gap: 8px; }' +
+          '.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-bottom: 2px solid #14532d; padding-bottom: 6px; }' +
+          '.brand { font-size: 16px; font-weight: 800; color: #14532d; }' +
+          '.sub { font-size: 11px; color: #4b5563; margin-top: 2px; }' +
+          '.meta { text-align: right; font-size: 11px; color: #4b5563; }' +
+          '.main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.7fr 1fr; gap: 10px; }' +
+          '.map-wrap { border: 1.5px solid #cbd5e1; border-radius: 10px; overflow: hidden; min-height: 150mm; height: 100%; }' +
+          '#print-map { width: 100%; height: 100%; min-height: 150mm; }' +
+          '.side { border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 8px 10px; overflow: hidden; display: flex; flex-direction: column; min-height: 0; }' +
+          '.side h3 { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: #14532d; }' +
+          '.stops { flex: 1; overflow: hidden; }' +
+          '.stop { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-bottom: 1px solid #e5e7eb; }' +
+          '.stop:last-child { border-bottom: 0; }' +
+          '.n { width: 20px; height: 20px; border-radius: 9999px; color: #fff; font-size: 10px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }' +
+          '.nm { font-size: 12px; font-weight: 800; line-height: 1.2; }' +
+          '.ar { font-size: 10px; font-weight: 700; color: #4338ca; }' +
+          '.od { font-size: 10px; color: #4b5563; margin-top: 1px; }' +
+          '.miss { margin-top: 8px; font-size: 10px; color: #b45309; }' +
+          '.leaflet-control-attribution { font-size: 9px !important; }' +
+        '</style></head><body>' +
+          '<div class="sheet">' +
+            '<div class="head">' +
+              '<div><div class="brand">' + escapeHtml(brand) + '</div><div class="sub">' + escapeHtml(title) + ' · Start: ' + escapeHtml(startLabel) + '</div></div>' +
+              '<div class="meta"><strong>' + planned.length + '</strong> stops · ~' + totalKm.toFixed(1) + ' km · ~' + totalMins + ' min<br>' + escapeHtml(formatCallTime(Date.now())) + '</div>' +
+            '</div>' +
+            '<div class="main">' +
+              '<div class="map-wrap"><div id="print-map"></div></div>' +
+              '<div class="side"><h3>Stop order</h3><div class="stops">' + stopListHtml + '</div>' + missingHtml + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<script>window.__PRINT_MAP__ = ' + JSON.stringify(payload) + ';<\/script>' +
+        '</body></html>';
+
+      printHtmlDocument(html, {
+        widePreview: true,
+        onReady: (frame, runPrint) => {
+          const win = frame.contentWindow;
+          const tryInit = () => {
+            if (!win || !win.L || !win.document.getElementById('print-map')) {
+              setTimeout(tryInit, 80);
+              return;
+            }
+            const data = win.__PRINT_MAP__ || {};
+            const mapEl = win.document.getElementById('print-map');
+            const center = data.start
+              ? [data.start.lat, data.start.lng]
+              : (data.stops && data.stops[0] ? [data.stops[0].lat, data.stops[0].lng] : [21.1458, 79.0882]);
+            const map = win.L.map(mapEl, { zoomControl: false, attributionControl: true }).setView(center, 12);
+            win.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+              maxZoom: 19,
+              attribution: '&copy; OSM'
+            }).addTo(map);
+
+            const bounds = [];
+            const routeLine = [];
+            if (data.start) {
+              const pt = [data.start.lat, data.start.lng];
+              bounds.push(pt);
+              routeLine.push(pt);
+              const startIcon = win.L.divIcon({
+                className: '',
+                html: '<div style="width:16px;height:16px;border-radius:9999px;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 3px rgba(37,99,235,0.25);"></div>',
+                iconSize: [16, 16],
+                iconAnchor: [8, 8]
+              });
+              win.L.marker(pt, { icon: startIcon }).addTo(map);
+            }
+            (data.stops || []).forEach((s) => {
+              const pt = [s.lat, s.lng];
+              bounds.push(pt);
+              routeLine.push(pt);
+              const bg = s.paid ? '#16a34a' : '#e11d48';
+              const label = String(s.name || '').slice(0, 14);
+              const icon = win.L.divIcon({
+                className: '',
+                html: '<div style="display:inline-flex;align-items:center;gap:3px;background:' + bg + ';color:#fff;font:700 10px Arial,sans-serif;padding:2px 7px 2px 3px;border-radius:9999px;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,0.25);white-space:nowrap;transform:translate(-50%,-50%);">' +
+                  '<span style="width:16px;height:16px;border-radius:9999px;background:rgba(255,255,255,0.25);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:9px;">' + s.n + '</span>' +
+                  '<span>' + label.replace(/[<>&]/g, '') + '</span></div>',
+                iconSize: [0, 0],
+                iconAnchor: [0, 0]
+              });
+              win.L.marker(pt, { icon: icon }).addTo(map);
+            });
+            if (data.returnToStart && data.start && routeLine.length > 1) {
+              routeLine.push([data.start.lat, data.start.lng]);
+            }
+            if (routeLine.length > 1) {
+              win.L.polyline(routeLine, { color: '#14532d', weight: 3, dashArray: '6,6', opacity: 0.9 }).addTo(map);
+            }
+            map.invalidateSize();
+            if (bounds.length > 1) map.fitBounds(bounds, { padding: [28, 28] });
+            else if (bounds.length === 1) map.setView(bounds[0], 14);
+
+            // Wait for tiles, then print
+            let printed = false;
+            const finish = () => {
+              if (printed) return;
+              printed = true;
+              try { map.invalidateSize(); } catch (e) {}
+              setTimeout(runPrint, 200);
+            };
+            let pending = 0;
+            map.eachLayer((layer) => {
+              if (layer.on && layer._url) {
+                layer.on('loading', () => { pending += 1; });
+                layer.on('load', () => {
+                  pending = Math.max(0, pending - 1);
+                  if (pending === 0) setTimeout(finish, 350);
+                });
+              }
+            });
+            setTimeout(finish, 1400);
+          };
+          setTimeout(tryInit, 120);
+        }
+      });
+      showToast('Preparing A4 landscape map…');
     }
 
     function marathiItemName(name) {
@@ -1481,7 +1672,8 @@
           '<div class="lg:col-span-7 xl:col-span-8 bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-sm lg:sticky lg:top-[4.5rem]">' +
             '<div class="px-3.5 lg:px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">' +
               '<span class="text-xs font-bold text-slate-700 flex items-center gap-1.5"><i data-lucide="map-pin" class="w-4 h-4 text-blue-600"></i> ' + (mode === 'orders' ? 'Orders' : 'Delivery') + ' Map (' + pinned.length + ' pinned' + (state.mapAreaFilter !== 'All' ? ' · ' + escapeHtml(getOrderAreaLabel(state.mapAreaFilter)) : '') + ')</span>' +
-              '<div class="flex items-center gap-1.5">' +
+              '<div class="flex items-center gap-1.5 flex-wrap justify-end">' +
+                '<button id="btn-print-dispatch-map" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5" title="Print map A4 landscape"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print Map</button>' +
                 '<button id="btn-edit-start-location" type="button" class="px-3 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold flex items-center gap-1.5"><i data-lucide="map-pinned" class="w-3.5 h-3.5"></i> Start: ' + escapeHtml((startLabel || 'Set').slice(0, 22)) + '</button>' +
               '</div>' +
             '</div>' +
@@ -3425,6 +3617,15 @@
 
       const editStartBtn = main.querySelector('#btn-edit-start-location');
       if (editStartBtn) editStartBtn.addEventListener('click', openStartLocationModal);
+
+      const printMapBtn = main.querySelector('#btn-print-dispatch-map');
+      if (printMapBtn) {
+        printMapBtn.addEventListener('click', () => {
+          const list = getActiveDispatchList({ ignoreArea: true });
+          const mode = state.activeTab === 'orders' ? 'orders' : 'deliveries';
+          printDispatchMapA4(list, { mode: mode });
+        });
+      }
 
       main.querySelectorAll('.route-select-cb').forEach((cb) => {
         cb.addEventListener('change', () => {
