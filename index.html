@@ -294,7 +294,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=33';
+    } from './logic.js?v=34';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -620,14 +620,11 @@
               bounds.push(pt);
               routeLine.push(pt);
               const bg = s.paid ? '#16a34a' : '#e11d48';
-              const label = String(s.name || '').slice(0, 14);
               const icon = win.L.divIcon({
                 className: '',
-                html: '<div style="display:inline-flex;align-items:center;gap:3px;background:' + bg + ';color:#fff;font:700 10px Arial,sans-serif;padding:2px 7px 2px 3px;border-radius:9999px;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,0.25);white-space:nowrap;transform:translate(-50%,-50%);">' +
-                  '<span style="width:16px;height:16px;border-radius:9999px;background:rgba(255,255,255,0.25);display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:9px;">' + s.n + '</span>' +
-                  '<span>' + label.replace(/[<>&]/g, '') + '</span></div>',
-                iconSize: [0, 0],
-                iconAnchor: [0, 0]
+                html: '<div style="width:24px;height:24px;border-radius:9999px;background:' + bg + ';color:#fff;font:800 12px Arial,sans-serif;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,0.28);transform:translate(-50%,-50%);">' + s.n + '</div>',
+                iconSize: [24, 24],
+                iconAnchor: [12, 12]
               });
               win.L.marker(pt, { icon: icon }).addTo(map);
             });
