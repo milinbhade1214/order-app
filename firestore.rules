@@ -95,5 +95,23 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow write: if isPermanentOwner();
     }
+
+    // Budget Desk (personal) — owner only
+    function isBudgetOwner() {
+      return isSignedIn() && authEmail() == 'milinbhade1214@gmail.com';
+    }
+
+    match /budget_accounts/{id} {
+      allow read, write: if isBudgetOwner();
+    }
+    match /budget_income/{id} {
+      allow read, write: if isBudgetOwner();
+    }
+    match /budget_events/{id} {
+      allow read, write: if isBudgetOwner();
+    }
+    match /budget_settings/{id} {
+      allow read, write: if isBudgetOwner();
+    }
   }
 }
