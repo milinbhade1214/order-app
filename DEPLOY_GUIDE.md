@@ -13,4 +13,11 @@ Your Firebase keys (`order-app-7dba7`), 1-tap Google Sign-In, and authorized acc
 3. Repository name: `order-app` → keep it **Public** → tap **Create repository**.
 4. Tap **uploading an existing file** → select all files inside the unzipped `order-app` folder (`index.html`, `firebase-config.js`, `manifest.webmanifest`, `icon.svg`, `sw.js`) → tap **Commit changes**.
 5. Tap **Settings → Pages** → under **Branch**, choose **main** and **/ (root)** → tap **Save**.
-6. Wait 1–2 minutes, then open **https://milinbhade1214.github.io/order-app/** in Chrome on both phones and tap Chrome menu (`⋮`) → **Add to Home screen / Install app**.
+6. Wait 1–2 minutes, then open the live site in Chrome and tap Chrome menu (`⋮`) → **Add to Home screen / Install app**.
+
+## Live site (use this for customer links)
+**https://tribhuvan-fruits.pages.dev/**
+
+GitHub Pages (`milinbhade1214.github.io/order-app`) is **not** active — customer track/rate/address links must use the Cloudflare URL above (or whatever origin you have open when you tap Notify / Feedback in the desk).
+
+Redeploy: `npx wrangler pages deploy . --project-name tribhuvan-fruits --commit-dirty=true`
