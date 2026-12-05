@@ -22,6 +22,12 @@ import {
   normalizeCoords,
   buildCoordsMapsUrl,
   isDeliveryPassValid,
+  endOfLocalDayMs,
+  buildDeliveryRunStops,
+  updateRunStopStatus,
+  getRunCurrentArea,
+  findRunStop,
+  isDeliveryRunActive,
   haversineKm,
   estimateRoadLeg,
   attachLegMetrics,
@@ -238,6 +244,42 @@ describe('delivery pass validity', () => {
     assert.equal(isDeliveryPassValid({ expiresAt: 3000 }, 2000), true);
     assert.equal(isDeliveryPassValid({ expiresAt: 2000 }, 2000), false);
     assert.equal(isDeliveryPassValid({}), true);
+  });
+});
+
+describe('live delivery run', () => {
+  it('builds numbered sanitized stops from planned route', () => {
+    const stops = buildDeliveryRunStops([
+      { ord: { id: 'o1', area: 'Dharampeth', deliveryStatus: 'Pending' }, coords: { lat: 21.1, lng: 79.1 } },
+      { ord: { id: 'o2', area: 'Civil Lines', deliveryStatus: 'Delivered' }, coords: { lat: 21.2, lng: 79.2 } }
+    ]);
+    assert.equal(stops.length, 2);
+    assert.equal(stops[0].n, 1);
+    assert.equal(stops[0].orderId, 'o1');
+    assert.equal(stops[0].area, 'Dharampeth');
+    assert.equal(stops[0].status, 'Pending');
+    assert.equal(stops[1].n, 2);
+    assert.equal(stops[1].status, 'Delivered');
+    assert.equal(stops[1].lat, 21.2);
+  });
+
+  it('updates stop status and resolves current area', () => {
+    const base = buildDeliveryRunStops([
+      { ord: { id: 'o1', area: 'A', deliveryStatus: 'Pending' }, coords: { lat: 1, lng: 1 } },
+      { ord: { id: 'o2', area: 'B', deliveryStatus: 'Pending' }, coords: { lat: 2, lng: 2 } }
+    ]);
+    const next = updateRunStopStatus(base, 'o1', 'Delivered');
+    assert.equal(findRunStop({ stops: next }, 'o1').status, 'Delivered');
+    assert.equal(getRunCurrentArea({ stops: next }), 'B');
+    assert.equal(getRunCurrentArea({ stops: next, activeStopN: 1 }), 'A');
+    assert.equal(getRunCurrentArea({ stops: next, driverLocation: { areaHint: 'Sitabuldi' } }), 'Sitabuldi');
+  });
+
+  it('detects active vs expired runs', () => {
+    assert.equal(isDeliveryRunActive({ expiresAt: 5000 }, 4000), true);
+    assert.equal(isDeliveryRunActive({ expiresAt: 5000 }, 5000), false);
+    assert.equal(isDeliveryRunActive({ expiresAt: 9000, active: false }, 1000), false);
+    assert.ok(endOfLocalDayMs(fixedNow.getTime()) > fixedNow.getTime());
   });
 });
 

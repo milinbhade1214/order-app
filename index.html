@@ -59,6 +59,37 @@
 </head>
 <body class="min-h-screen flex flex-col bg-[#eef1ef]">
   <!-- Public Customer Address Form (opened via ?address=LEAD_ID&name=...) -->
+  <div id="track-screen" class="hidden min-h-screen w-full bg-[#f3f5f4]">
+    <div class="max-w-lg mx-auto min-h-screen flex flex-col">
+      <div class="bg-[#144d29] text-white px-5 py-4 flex items-center gap-3">
+        <div id="track-logo-wrap" class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 overflow-hidden border border-white/20">
+          <i data-lucide="truck" class="w-5 h-5 text-emerald-100"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 id="track-company-name" class="text-base font-extrabold truncate">Order Desk</h1>
+          <p class="text-xs text-emerald-200">Live delivery tracking</p>
+        </div>
+      </div>
+      <div id="track-body" class="flex-1 p-4 space-y-3">
+        <div id="track-status-card" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm space-y-1.5">
+          <p id="track-stop-line" class="text-lg font-extrabold text-slate-900">Loading…</p>
+          <p id="track-area-line" class="text-sm font-semibold text-slate-600"></p>
+          <p id="track-driver-line" class="text-xs text-slate-500"></p>
+        </div>
+        <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+          <div id="track-map" class="h-[380px] w-full" style="z-index:1;"></div>
+        </div>
+        <p class="text-[11px] text-slate-500 text-center px-2">Numbers only · green = delivered · your stop is highlighted</p>
+      </div>
+      <div id="track-error" class="hidden flex-1 p-6 flex items-center justify-center">
+        <div class="bg-white rounded-2xl border border-rose-200 p-6 text-center space-y-2 max-w-sm">
+          <p id="track-error-title" class="text-base font-bold text-rose-700">Tracking unavailable</p>
+          <p id="track-error-msg" class="text-xs text-slate-500">Ask the shop for a fresh tracking link.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="customer-form-screen" class="hidden min-h-screen w-full flex items-center justify-center p-4 bg-[#f3f5f4]">
     <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden">
       <div class="bg-[#144d29] text-white px-5 py-4 flex items-center gap-3">
@@ -252,13 +283,15 @@
       collection,
       doc,
       getDoc,
+      getDocs,
       addDoc,
       setDoc,
       updateDoc,
       deleteDoc,
       onSnapshot,
       query,
-      orderBy
+      orderBy,
+      where
     } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
     import { firebaseConfig, OWNER_EMAIL, FATHER_EMAIL } from './firebase-config.js';
     import {
@@ -282,6 +315,12 @@
       normalizeCoords,
       buildCoordsMapsUrl,
       isDeliveryPassValid,
+      endOfLocalDayMs,
+      buildDeliveryRunStops,
+      updateRunStopStatus,
+      getRunCurrentArea,
+      findRunStop,
+      isDeliveryRunActive,
       planShortestRoute as planShortestRoutePure,
       buildMultiStopGoogleMapsUrl,
       parseReceiverFromNote,
@@ -294,7 +333,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=34';
+    } from './logic.js?v=35';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -372,7 +411,7 @@
         welcome: '👋 नमस्कार {name} जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
         address: '👋 नमस्कार {name} जी!\n\n{company} ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n{link}\n\n❤️ {company}',
         confirmed: '✅ नमस्कार {name} जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
-        delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}',
+        delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n📍 आपला स्टॉप नंबर: #{stop_number}\n🗺️ लाइव्ह ट्रॅक: {track_link}\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}',
         groupLink: 'https://chat.whatsapp.com/K2UMhSEDoMnAGFswuxa4gM',
         feedback: 'Hi {name} Ji! 😊\n\nHope you liked the product from {company}! Please share your feedback — it will really help us improve.\n\nFor future updates regarding availability and new products, please join our WhatsApp group:\n{group_link}\n\nThank you! ❤️\n{company}'
       },
@@ -381,7 +420,12 @@
       teamUsers: [],
       deliveryPasses: [],
       activePassToken: null,
-      passExpiresAt: null
+      passExpiresAt: null,
+      activeRunId: null,
+      activeRun: null,
+      trackTokensByOrderId: {},
+      geoWatchId: null,
+      sharingLocation: false
     };
 
     try {
@@ -417,6 +461,371 @@
 
     function getDriverPassLink(token) {
       return window.location.origin + window.location.pathname + '?pass=' + encodeURIComponent(token);
+    }
+
+    function getTrackLink(token) {
+      return window.location.origin + window.location.pathname + '?track=' + encodeURIComponent(token);
+    }
+
+    function generateTrackToken() {
+      const chars = 'abcdefghijkmnpqrstuvwxyz23456789';
+      const arr = new Uint8Array(20);
+      if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(arr);
+      else for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+      let out = 'tr_';
+      for (let i = 0; i < arr.length; i++) out += chars[arr[i] % chars.length];
+      return out;
+    }
+
+    function getPlannedDeliveryStopsForRun() {
+      const todayList = state.orders.filter(isTodayOrDueOrder);
+      const scoped = filterOrdersByArea(todayList, state.mapAreaFilter);
+      const { pinned } = splitPinnedOrders(scoped);
+      const plan = planShortestRoute(getStartCoords(), pinned);
+      return plan.stops || [];
+    }
+
+    async function syncRunStopStatus(orderId, deliveryStatus) {
+      const runId = state.activeRunId;
+      if (!runId || !db) return;
+      try {
+        const ref = doc(db, 'delivery_runs', runId);
+        const snap = await getDoc(ref);
+        if (!snap.exists()) return;
+        const data = snap.data() || {};
+        if (!isDeliveryRunActive(data)) return;
+        const stops = updateRunStopStatus(data.stops || [], orderId, deliveryStatus);
+        await updateDoc(ref, { stops, updatedAt: Date.now() });
+        if (state.activeRun && state.activeRun.id === runId) {
+          state.activeRun = { ...state.activeRun, stops, updatedAt: Date.now() };
+        }
+      } catch (e) {}
+    }
+
+    async function updateRunDriverLocation(patch) {
+      const runId = state.activeRunId;
+      if (!runId || !db) return;
+      const payload = {
+        driverLocation: {
+          lat: patch.lat != null ? Number(patch.lat) : null,
+          lng: patch.lng != null ? Number(patch.lng) : null,
+          updatedAt: Date.now(),
+          areaHint: String(patch.areaHint || state.activeRun?.driverLocation?.areaHint || '').trim()
+        },
+        updatedAt: Date.now()
+      };
+      if (patch.activeStopN != null) payload.activeStopN = Number(patch.activeStopN) || null;
+      if (patch.areaHint != null) {
+        payload.areaHint = String(patch.areaHint || '').trim();
+        payload.driverLocation.areaHint = payload.areaHint;
+      }
+      try {
+        await updateDoc(doc(db, 'delivery_runs', runId), payload);
+        if (state.activeRun && state.activeRun.id === runId) {
+          state.activeRun = { ...state.activeRun, ...payload, driverLocation: payload.driverLocation };
+        }
+      } catch (e) {
+        showToast('Could not update live location');
+      }
+    }
+
+    function stopSharingLocation() {
+      if (state.geoWatchId != null && navigator.geolocation) {
+        try { navigator.geolocation.clearWatch(state.geoWatchId); } catch (e) {}
+      }
+      state.geoWatchId = null;
+      state.sharingLocation = false;
+    }
+
+    function startSharingLocation() {
+      if (!navigator.geolocation) {
+        showToast('GPS not available on this phone');
+        return;
+      }
+      stopSharingLocation();
+      state.sharingLocation = true;
+      state.geoWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          updateRunDriverLocation({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude
+          });
+        },
+        () => {
+          showToast('Allow location, or tap an area / stop below');
+          stopSharingLocation();
+          render();
+        },
+        { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 }
+      );
+      showToast('Sharing live location — keep this page open');
+      render();
+    }
+
+    async function startLiveDeliveryRun() {
+      if (!db) return;
+      const planned = getPlannedDeliveryStopsForRun();
+      if (!planned.length) {
+        showToast('Add GPS pins on today’s deliveries first');
+        return;
+      }
+      const stops = buildDeliveryRunStops(planned);
+      if (!stops.length) {
+        showToast('No stops to track');
+        return;
+      }
+      const now = Date.now();
+      const expiresAt = endOfLocalDayMs(now);
+      const runId = uid('run');
+      const passToken = state.activePassToken || (state.deliveryPasses[0] && isDeliveryPassValid(state.deliveryPasses[0]) ? state.deliveryPasses[0].id : null);
+      const runDoc = {
+        expiresAt,
+        createdAt: now,
+        updatedAt: now,
+        active: true,
+        stops,
+        driverLocation: null,
+        activeStopN: null,
+        areaHint: '',
+        passToken: passToken || '',
+        driverName: String(state.deliveryInfo.driverName || '').trim(),
+        driverPhones: String(state.deliveryInfo.driverPhones || '').trim(),
+        vehicleNumber: String(state.deliveryInfo.vehicleNumber || '').trim(),
+        companyName: String(state.settings.companyName || '').trim()
+      };
+      const trackMap = {};
+      const batchWrites = [];
+      await setDoc(doc(db, 'delivery_runs', runId), runDoc);
+      for (const stop of stops) {
+        const token = generateTrackToken();
+        trackMap[stop.orderId] = token;
+        batchWrites.push(setDoc(doc(db, 'delivery_track', token), {
+          runId,
+          orderId: stop.orderId,
+          n: stop.n,
+          expiresAt,
+          createdAt: now
+        }));
+      }
+      await Promise.all(batchWrites);
+      if (passToken) {
+        try {
+          await updateDoc(doc(db, 'delivery_passes', passToken), { runId, updatedAt: now });
+        } catch (e) {}
+      }
+      state.activeRunId = runId;
+      state.activeRun = { id: runId, ...runDoc };
+      state.trackTokensByOrderId = trackMap;
+      try { localStorage.setItem('orderdesk_active_run_id', runId); } catch (e) {}
+      showToast('Live tracking on · ' + stops.length + ' stops');
+      render();
+    }
+
+    async function loadTrackTokensForRun(runId) {
+      if (!db || !runId || state.activePassToken) return;
+      try {
+        const snap = await getDocs(query(collection(db, 'delivery_track'), where('runId', '==', runId)));
+        const map = {};
+        snap.forEach((d) => {
+          const data = d.data() || {};
+          if (data.orderId) map[data.orderId] = d.id;
+        });
+        state.trackTokensByOrderId = map;
+      } catch (e) {}
+    }
+
+    async function loadActiveRun(runId) {
+      if (!db || !runId) return null;
+      try {
+        const snap = await getDoc(doc(db, 'delivery_runs', runId));
+        if (!snap.exists()) return null;
+        const data = snap.data() || {};
+        if (!isDeliveryRunActive(data)) return null;
+        state.activeRunId = runId;
+        state.activeRun = { id: runId, ...data };
+        await loadTrackTokensForRun(runId);
+        return state.activeRun;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function showTrackError(title, msg) {
+      document.getElementById('track-body').classList.add('hidden');
+      const err = document.getElementById('track-error');
+      err.classList.remove('hidden');
+      err.classList.add('flex');
+      document.getElementById('track-error-title').textContent = title || 'Tracking unavailable';
+      document.getElementById('track-error-msg').textContent = msg || 'Ask the shop for a fresh tracking link.';
+    }
+
+    function renderTrackMap(run, myStop) {
+      const el = document.getElementById('track-map');
+      if (!el || !window.L) return;
+      el.innerHTML = '';
+      const stops = Array.isArray(run.stops) ? run.stops : [];
+      const withCoords = stops.filter((s) => Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng)));
+      const driver = run.driverLocation && Number.isFinite(Number(run.driverLocation.lat)) && Number.isFinite(Number(run.driverLocation.lng))
+        ? { lat: Number(run.driverLocation.lat), lng: Number(run.driverLocation.lng) }
+        : null;
+      const center = driver
+        || (myStop && Number.isFinite(Number(myStop.lat)) ? { lat: Number(myStop.lat), lng: Number(myStop.lng) } : null)
+        || (withCoords[0] ? { lat: Number(withCoords[0].lat), lng: Number(withCoords[0].lng) } : { lat: 21.1458, lng: 79.0882 });
+      const map = window.L.map(el, { zoomControl: true, attributionControl: true }).setView([center.lat, center.lng], 13);
+      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(map);
+      const bounds = [];
+      withCoords.forEach((s) => {
+        const delivered = String(s.status) === 'Delivered';
+        const mine = myStop && String(s.orderId) === String(myStop.orderId);
+        const bg = delivered ? '#059669' : (mine ? '#2563eb' : '#64748b');
+        const ring = mine ? 'box-shadow:0 0 0 3px rgba(37,99,235,0.35);' : '';
+        const icon = window.L.divIcon({
+          className: '',
+          html: '<div style="width:28px;height:28px;border-radius:999px;background:' + bg + ';color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;' + ring + '">' + s.n + '</div>',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        const m = window.L.marker([Number(s.lat), Number(s.lng)], { icon }).addTo(map);
+        bounds.push([Number(s.lat), Number(s.lng)]);
+        if (mine) m.bindPopup('You are stop #' + s.n).openPopup();
+      });
+      if (driver) {
+        const dIcon = window.L.divIcon({
+          className: '',
+          html: '<div style="width:16px;height:16px;border-radius:999px;background:#111827;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.25)"></div>',
+          iconSize: [16, 16],
+          iconAnchor: [8, 8]
+        });
+        window.L.marker([driver.lat, driver.lng], { icon: dIcon }).addTo(map).bindPopup('Delivery person');
+        bounds.push([driver.lat, driver.lng]);
+      }
+      if (bounds.length > 1) map.fitBounds(bounds, { padding: [36, 36] });
+      setTimeout(() => map.invalidateSize(), 80);
+    }
+
+    function paintTrackView(run, trackMeta) {
+      const myStop = findRunStop(run, trackMeta.orderId) || { n: trackMeta.n, orderId: trackMeta.orderId };
+      const area = getRunCurrentArea(run);
+      const delivered = String(myStop.status) === 'Delivered';
+      document.getElementById('track-stop-line').textContent = delivered
+        ? 'Stop #' + myStop.n + ' delivered'
+        : 'You are stop #' + myStop.n;
+      document.getElementById('track-area-line').textContent = delivered
+        ? 'Thank you — enjoy your order'
+        : (area ? ('Currently in ' + area + ' · Delivering') : 'Out for delivery');
+      const phones = String(run.driverPhones || '').trim();
+      const dName = String(run.driverName || '').trim();
+      document.getElementById('track-driver-line').textContent = (dName || phones)
+        ? ('Driver: ' + (dName || 'Delivery') + (phones ? ' · ' + phones : ''))
+        : '';
+      if (run.companyName) {
+        document.getElementById('track-company-name').textContent = run.companyName;
+        document.title = run.companyName + ' — Track delivery';
+      }
+      renderTrackMap(run, myStop);
+    }
+
+    async function bootCustomerTrack(trackToken) {
+      document.getElementById('auth-screen').classList.add('hidden');
+      document.getElementById('app').classList.add('hidden');
+      document.getElementById('customer-form-screen').classList.add('hidden');
+      document.getElementById('track-screen').classList.remove('hidden');
+      if (window.lucide) window.lucide.createIcons();
+
+      getDoc(doc(db, 'settings', 'company')).then((snap) => {
+        if (!snap.exists()) return;
+        const d = snap.data() || {};
+        if (d.companyName) {
+          document.getElementById('track-company-name').textContent = d.companyName;
+          document.title = d.companyName + ' — Track delivery';
+        }
+        if (d.logoDataUrl) {
+          document.getElementById('track-logo-wrap').innerHTML = '<img src="' + escapeHtml(d.logoDataUrl) + '" alt="Logo" class="w-full h-full object-cover" />';
+        }
+      }).catch(() => {});
+
+      try {
+        const trackSnap = await getDoc(doc(db, 'delivery_track', trackToken));
+        if (!trackSnap.exists()) {
+          showTrackError('Link expired', 'Ask the shop for a fresh tracking link.');
+          return;
+        }
+        const trackMeta = trackSnap.data() || {};
+        if (trackMeta.expiresAt && Date.now() >= Number(trackMeta.expiresAt)) {
+          showTrackError('Link expired', 'Ask the shop for a fresh tracking link.');
+          return;
+        }
+        const unsub = onSnapshot(doc(db, 'delivery_runs', trackMeta.runId), (runSnap) => {
+          if (!runSnap.exists()) {
+            showTrackError('Tracking ended', 'This delivery run is no longer available.');
+            return;
+          }
+          const run = { id: runSnap.id, ...(runSnap.data() || {}) };
+          if (!isDeliveryRunActive(run)) {
+            showTrackError('Tracking ended', 'This delivery run has finished for today.');
+            return;
+          }
+          document.getElementById('track-error').classList.add('hidden');
+          document.getElementById('track-error').classList.remove('flex');
+          document.getElementById('track-body').classList.remove('hidden');
+          paintTrackView(run, trackMeta);
+        }, () => showTrackError('Could not load', 'Check your internet and try again.'));
+        window.__trackUnsub = unsub;
+      } catch (e) {
+        showTrackError('Could not load', 'Check your internet and try again.');
+      }
+    }
+
+    function buildLiveTrackingBarHtml() {
+      const run = state.activeRun;
+      const active = run && isDeliveryRunActive(run);
+      if (state.activePassToken) {
+        const areas = [];
+        (active ? (run.stops || []) : []).forEach((s) => {
+          const a = String(s.area || '').trim();
+          if (a && !areas.includes(a)) areas.push(a);
+        });
+        const stops = active ? (run.stops || []).filter((s) => s.status !== 'Delivered') : [];
+        return '<div class="bg-white rounded-2xl border border-blue-200 p-3.5 space-y-2.5 shadow-sm">' +
+          '<div class="flex items-center justify-between gap-2">' +
+            '<div><p class="text-sm font-extrabold text-slate-900">Live tracking</p>' +
+              '<p class="text-[11px] text-slate-500">' + (active
+                ? (state.sharingLocation ? 'GPS sharing · keep page open' : 'Tap Share location or pick area / stop')
+                : 'Ask owner to Start Live Track first') + '</p></div>' +
+            (active
+              ? '<button type="button" id="btn-toggle-share-location" class="px-3 py-2 rounded-xl text-xs font-bold ' +
+                  (state.sharingLocation ? 'bg-slate-900 text-white' : 'bg-blue-600 text-white') + '">' +
+                  (state.sharingLocation ? 'Stop GPS' : 'Share location') + '</button>'
+              : '') +
+          '</div>' +
+          (active && areas.length
+            ? '<div class="flex flex-wrap gap-1.5">' + areas.map((a) =>
+                '<button type="button" data-run-area="' + escapeHtml(a) + '" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ' +
+                  ((run.areaHint || run.driverLocation?.areaHint) === a ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-indigo-50 text-indigo-800 border-indigo-200') +
+                  '">Now in ' + escapeHtml(a) + '</button>'
+              ).join('') + '</div>'
+            : '') +
+          (active && stops.length
+            ? '<div class="flex flex-wrap gap-1.5">' + stops.slice(0, 12).map((s) =>
+                '<button type="button" data-run-stop="' + s.n + '" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ' +
+                  (Number(run.activeStopN) === s.n ? 'bg-amber-500 text-white border-amber-500' : 'bg-amber-50 text-amber-900 border-amber-200') +
+                  '">At #' + s.n + (s.area ? ' · ' + escapeHtml(s.area) : '') + '</button>'
+              ).join('') + '</div>'
+            : '') +
+        '</div>';
+      }
+      return '<div class="bg-white rounded-2xl border border-emerald-200 p-3.5 flex items-center justify-between gap-3 shadow-sm">' +
+        '<div class="min-w-0"><p class="text-sm font-extrabold text-slate-900">' + (active ? 'Live tracking on' : 'Live customer tracking') + '</p>' +
+          '<p class="text-[11px] text-slate-500 truncate">' + (active
+            ? ((run.stops || []).length + ' stops · customers see numbers + your area')
+            : 'Freeze today’s map order and send track links via Notify') + '</p></div>' +
+        '<button type="button" id="btn-start-live-run" class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold ' +
+          (active ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' : 'bg-emerald-600 text-white') + '">' +
+          (active ? 'Restart track' : 'Start Live Track') + '</button>' +
+      '</div>';
     }
 
     function formatTimeAgo(ts) {
@@ -999,7 +1408,7 @@
       welcome: '👋 नमस्कार {name} जी!\n{company} मध्ये आपले मनःपूर्वक स्वागत आहे! 😊\n\nकृपया आपले नाव आणि आपल्याला किती किलो ऑर्डर करायचे आहे ते कळवा. 🍊🍈\n\n❤️ {company}',
       address: '👋 नमस्कार {name} जी!\n\n{company} ला ऑर्डर दिल्याबद्दल मनःपूर्वक धन्यवाद! 😊\n\n📍 डिलिव्हरीसाठी कृपया खालील लिंकवर आपला पत्ता आणि Google Maps लोकेशन शेअर करा:\n{link}\n\n❤️ {company}',
       confirmed: '✅ नमस्कार {name} जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
-      delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}',
+      delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n📍 आपला स्टॉप नंबर: #{stop_number}\n🗺️ लाइव्ह ट्रॅक: {track_link}\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}',
       groupLink: 'https://chat.whatsapp.com/K2UMhSEDoMnAGFswuxa4gM',
       feedback: 'Hi {name} Ji! 😊\n\nHope you liked the product from {company}! Please share your feedback — it will really help us improve.\n\nFor future updates regarding availability and new products, please join our WhatsApp group:\n{group_link}\n\nThank you! ❤️\n{company}'
     };
@@ -1054,6 +1463,10 @@
       const driver = (state.deliveryInfo.driverName || 'Narayan Bhade').trim();
       const driverPhone = (state.deliveryInfo.driverPhones || '9403248854, 9765620674').trim();
       const vehicle = (state.deliveryInfo.vehicleNumber || '').trim();
+      const stop = findRunStop(state.activeRun, ord.id);
+      const stopNumber = stop ? String(stop.n) : '—';
+      const trackToken = state.trackTokensByOrderId[ord.id] || '';
+      const trackLink = trackToken ? getTrackLink(trackToken) : (window.location.origin + window.location.pathname + ' (start Live Track first)');
       const msg = fillTemplate(state.templates.delivery || DEFAULT_TEMPLATES.delivery, {
         name: fullName,
         full_name: fullName,
@@ -1063,7 +1476,9 @@
         driver,
         driver_phone: driverPhone,
         vehicle,
-        vehicle_line: vehicle ? ('🚐 गाडी क्र.: ' + vehicle) : ''
+        vehicle_line: vehicle ? ('🚐 गाडी क्र.: ' + vehicle) : '',
+        stop_number: stopNumber,
+        track_link: trackLink
       });
       return getWhatsAppUrl(ord.phone, msg);
     }
@@ -3043,8 +3458,12 @@
           '</div>' +
         '</div>';
 
+      const liveBar = (state.deliveryFilter === 'Today' || state.activePassToken)
+        ? buildLiveTrackingBarHtml()
+        : '';
+
       if (state.deliveryViewMode === 'map') {
-        return summaryHtml + toggleHtml + buildDispatchMapPanelHtml(list, { mode: 'deliveries' });
+        return summaryHtml + toggleHtml + liveBar + buildDispatchMapPanelHtml(list, { mode: 'deliveries' });
       }
 
       const emptyMsg = state.deliveryFilter === 'Today' ? 'All of today\'s deliveries completed!' : (state.deliveryFilter === 'Upcoming' ? 'No upcoming advance orders' : 'No delivered orders yet');
@@ -3102,7 +3521,7 @@
             '</div>';
           }).join('');
 
-      return summaryHtml + toggleHtml + '<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">' + cardsHtml + '</div>';
+      return summaryHtml + toggleHtml + liveBar + '<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">' + cardsHtml + '</div>';
     }
 
     function renderMoreView() {
@@ -3217,7 +3636,7 @@
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">1. Lead Welcome Message</label><textarea id="tpl-welcome" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.welcome) + '</textarea></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">2. Request Address Link Message</label><textarea id="tpl-address" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.address) + '</textarea></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">3. Order Confirmed Message</label><textarea id="tpl-confirmed" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.confirmed) + '</textarea></div>' +
-            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">4. Out for Delivery Today Message</label><textarea id="tpl-delivery" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.delivery) + '</textarea></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">4. Out for Delivery Today Message</label><p class="text-[10px] text-slate-500 mb-1">Use {stop_number} and {track_link} after Start Live Track</p><textarea id="tpl-delivery" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.delivery) + '</textarea></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">WhatsApp Group Invite Link (used by {group_link})</label><input id="tpl-group-link" type="url" value="' + escapeHtml(state.templates.groupLink || DEFAULT_TEMPLATES.groupLink) + '" placeholder="https://chat.whatsapp.com/..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" /></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">5. After Delivered — Feedback &amp; Group Invite</label><textarea id="tpl-feedback" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.feedback || DEFAULT_TEMPLATES.feedback) + '</textarea></div>' +
             '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Save All Templates</button>' +
@@ -3849,11 +4268,52 @@
             ord.deliveryStatus = next;
             ord.deliveredAt = deliveredAt;
             await updateDoc(doc(db, 'delivery_passes', state.activePassToken), { orders: state.orders, updatedAt: Date.now() });
+            await syncRunStopStatus(ord.id, next);
             render();
           } else {
             await updateDoc(doc(db, 'orders', ord.id), { deliveryStatus: next, deliveredAt });
+            await syncRunStopStatus(ord.id, next);
           }
           showToast(next === 'Delivered' ? 'Marked delivered: ' + ord.customerName : 'Moved back to pending');
+        });
+      });
+
+      const btnStartLive = main.querySelector('#btn-start-live-run');
+      if (btnStartLive) {
+        btnStartLive.addEventListener('click', () => startLiveDeliveryRun());
+      }
+      const btnShareLoc = main.querySelector('#btn-toggle-share-location');
+      if (btnShareLoc) {
+        btnShareLoc.addEventListener('click', () => {
+          if (state.sharingLocation) stopSharingLocation();
+          else startSharingLocation();
+          render();
+        });
+      }
+      main.querySelectorAll('[data-run-area]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const area = btn.getAttribute('data-run-area') || '';
+          await updateRunDriverLocation({
+            lat: state.activeRun?.driverLocation?.lat ?? null,
+            lng: state.activeRun?.driverLocation?.lng ?? null,
+            areaHint: area
+          });
+          showToast('Now in ' + area);
+          render();
+        });
+      });
+      main.querySelectorAll('[data-run-stop]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const n = Number(btn.getAttribute('data-run-stop'));
+          const stop = (state.activeRun?.stops || []).find((s) => Number(s.n) === n);
+          await updateRunDriverLocation({
+            lat: stop?.lat ?? state.activeRun?.driverLocation?.lat ?? null,
+            lng: stop?.lng ?? state.activeRun?.driverLocation?.lng ?? null,
+            areaHint: stop?.area || '',
+            activeStopN: n
+          });
+          showToast('At stop #' + n);
+          render();
         });
       });
 
@@ -3992,13 +4452,26 @@
           const expiresAt = Date.now() + (dur === '3d' ? 72 * hr : 24 * hr);
           const token = generateSecureToken();
           const activeDeliveries = state.orders.filter((o) => isInDeliveriesTab(o) && o.deliveryStatus === 'Pending');
-          await setDoc(doc(db, 'delivery_passes', token), {
+          const passPayload = {
             label,
             expiresAt,
             createdAt: Date.now(),
             updatedAt: Date.now(),
             orders: activeDeliveries
-          });
+          };
+          if (state.activeRunId && state.activeRun && isDeliveryRunActive(state.activeRun)) {
+            passPayload.runId = state.activeRunId;
+          }
+          await setDoc(doc(db, 'delivery_passes', token), passPayload);
+          if (passPayload.runId) {
+            try {
+              await updateDoc(doc(db, 'delivery_runs', passPayload.runId), {
+                passToken: token,
+                updatedAt: Date.now()
+              });
+              if (state.activeRun) state.activeRun.passToken = token;
+            } catch (err) {}
+          }
           const link = getDriverPassLink(token);
           try { await navigator.clipboard.writeText(link); showToast('Delivery link created & copied!'); }
           catch (err) { showToast('Delivery link created!'); }
@@ -4154,8 +4627,11 @@
     const customerLeadId = urlParams.get('address');
     const customerNameParam = urlParams.get('name') || '';
     const driverPassToken = urlParams.get('pass');
+    const trackTokenParam = urlParams.get('track');
 
-    if (driverPassToken && db) {
+    if (trackTokenParam && db) {
+      bootCustomerTrack(trackTokenParam);
+    } else if (driverPassToken && db) {
       state.activePassToken = driverPassToken;
       state.lockedFather = true;
       state.role = 'father';
@@ -4189,8 +4665,16 @@
         }
         state.orders = Array.isArray(p.orders) ? p.orders : [];
         state.passExpiresAt = p.expiresAt || null;
-        render();
-        document.getElementById('btn-header-signout').classList.add('hidden');
+        const runId = p.runId || null;
+        if (runId) {
+          loadActiveRun(runId).finally(() => {
+            render();
+            document.getElementById('btn-header-signout').classList.add('hidden');
+          });
+        } else {
+          render();
+          document.getElementById('btn-header-signout').classList.add('hidden');
+        }
       }).catch(() => {
         document.getElementById('main-content').innerHTML = '<div class="bg-white rounded-2xl border border-rose-200 p-8 text-center space-y-2"><p class="text-base font-bold text-rose-700">Delivery link expired or revoked</p><p class="text-xs text-slate-500">Ask the owner for a fresh delivery link.</p></div>';
       });
@@ -4337,6 +4821,10 @@
           appEl.classList.remove('hidden');
           appEl.classList.add('flex');
           startSync();
+          try {
+            const savedRun = localStorage.getItem('orderdesk_active_run_id');
+            if (savedRun) loadActiveRun(savedRun).then(() => render());
+          } catch (e) {}
           render();
         } else {
           stopSync();

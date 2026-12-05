@@ -46,10 +46,73 @@ service cloud.firestore {
       allow get: if true;
       allow list: if isSignedIn();
       // Driver may only refresh order payment/delivery fields while pass is valid
+      // Owners may also attach runId when starting live tracking
       allow update: if passNotExpired()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['orders', 'updatedAt'])
-        && request.resource.data.orders is list
-        && request.resource.data.updatedAt is number;
+        && (
+          (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['orders', 'updatedAt'])
+            && request.resource.data.orders is list
+            && request.resource.data.updatedAt is number
+          )
+          || (
+            isSignedIn()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['runId', 'updatedAt'])
+            && request.resource.data.updatedAt is number
+          )
+        );
+    }
+
+    function runNotExpired() {
+      return resource.data.expiresAt is number
+        && request.time.toMillis() < resource.data.expiresAt;
+    }
+
+    function isValidRunCreate() {
+      return request.resource.data.keys().hasAll(['expiresAt', 'createdAt', 'stops', 'updatedAt'])
+        && request.resource.data.expiresAt is number
+        && request.resource.data.createdAt is number
+        && request.resource.data.updatedAt is number
+        && request.resource.data.stops is list
+        && request.resource.data.expiresAt > request.time.toMillis();
+    }
+
+    function linkedPassStillValid() {
+      return resource.data.passToken is string
+        && resource.data.passToken.size() > 0
+        && exists(/databases/$(database)/documents/delivery_passes/$(resource.data.passToken))
+        && get(/databases/$(database)/documents/delivery_passes/$(resource.data.passToken)).data.expiresAt is number
+        && request.time.toMillis() < get(/databases/$(database)/documents/delivery_passes/$(resource.data.passToken)).data.expiresAt;
+    }
+
+    // Live delivery run — sanitized stops only (numbers/areas/status/coords). Public read for customer track map.
+    match /delivery_runs/{runId} {
+      allow create: if isSignedIn() && isValidRunCreate();
+      allow delete, list: if isSignedIn();
+      allow get: if true;
+      allow update: if runNotExpired()
+        && request.resource.data.updatedAt is number
+        && (
+          isSignedIn()
+          || (
+            linkedPassStillValid()
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['stops', 'driverLocation', 'activeStopN', 'areaHint', 'updatedAt'])
+          )
+        );
+    }
+
+    // Per-customer track token → run + stop number. Public get by secret token.
+    match /delivery_track/{token} {
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasAll(['runId', 'orderId', 'n', 'expiresAt', 'createdAt'])
+        && request.resource.data.runId is string
+        && request.resource.data.orderId is string
+        && request.resource.data.n is number
+        && request.resource.data.expiresAt is number
+        && request.resource.data.createdAt is number
+        && request.resource.data.expiresAt > request.time.toMillis();
+      allow get: if true;
+      allow list, update, delete: if isSignedIn();
     }
 
     function authEmail() {
@@ -96,9 +159,12 @@ service cloud.firestore {
       allow write: if isPermanentOwner();
     }
 
-    // Budget Desk (personal) — owner only
+    // Budget Desk — allowlisted accounts
     function isBudgetOwner() {
-      return isSignedIn() && authEmail() == 'milinbhade1214@gmail.com';
+      return isSignedIn() && (
+        authEmail() == 'milinbhade1214@gmail.com'
+        || authEmail() == 'pandaprashansa1306@gmail.com'
+      );
     }
 
     match /budget_accounts/{id} {
@@ -111,6 +177,9 @@ service cloud.firestore {
       allow read, write: if isBudgetOwner();
     }
     match /budget_settings/{id} {
+      allow read, write: if isBudgetOwner();
+    }
+    match /budget_ledger/{id} {
       allow read, write: if isBudgetOwner();
     }
   }

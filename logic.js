@@ -182,6 +182,72 @@ export function isDeliveryPassValid(pass, now) {
   return true;
 }
 
+/** End of local calendar day (ms) for run/track expiry. */
+export function endOfLocalDayMs(now = Date.now()) {
+  const d = new Date(typeof now === 'number' ? now : Date.now());
+  d.setHours(23, 59, 59, 999);
+  return d.getTime();
+}
+
+/**
+ * Build sanitized numbered stops for a live delivery run from planned route stops.
+ * plannedStops: [{ ord, coords }] from planShortestRoute (or compatible).
+ */
+export function buildDeliveryRunStops(plannedStops) {
+  const list = Array.isArray(plannedStops) ? plannedStops : [];
+  return list.map((stop, idx) => {
+    const ord = stop?.ord || stop?.order || {};
+    const coords = normalizeCoords(stop?.coords) || normalizeCoords(ord.coords) || null;
+    const status = String(ord.deliveryStatus || '') === 'Delivered' ? 'Delivered' : 'Pending';
+    return {
+      orderId: String(ord.id || ''),
+      n: idx + 1,
+      area: String(ord.area || '').trim(),
+      lat: coords ? coords.lat : null,
+      lng: coords ? coords.lng : null,
+      status
+    };
+  }).filter((s) => s.orderId);
+}
+
+export function updateRunStopStatus(stops, orderId, status) {
+  const nextStatus = String(status) === 'Delivered' ? 'Delivered' : 'Pending';
+  const id = String(orderId || '');
+  return (Array.isArray(stops) ? stops : []).map((s) => (
+    String(s.orderId) === id ? { ...s, status: nextStatus } : s
+  ));
+}
+
+/** Prefer explicit areaHint, else active stop area, else first pending stop area. */
+export function getRunCurrentArea(run) {
+  if (!run || typeof run !== 'object') return '';
+  const hint = String(run.driverLocation?.areaHint || run.areaHint || '').trim();
+  if (hint) return hint;
+  const stops = Array.isArray(run.stops) ? run.stops : [];
+  const activeN = Number(run.activeStopN);
+  if (Number.isFinite(activeN) && activeN > 0) {
+    const hit = stops.find((s) => Number(s.n) === activeN);
+    if (hit && String(hit.area || '').trim()) return String(hit.area).trim();
+  }
+  const pending = stops.find((s) => String(s.status) !== 'Delivered' && String(s.area || '').trim());
+  if (pending) return String(pending.area).trim();
+  const any = stops.find((s) => String(s.area || '').trim());
+  return any ? String(any.area).trim() : '';
+}
+
+export function findRunStop(run, orderId) {
+  const id = String(orderId || '');
+  return (Array.isArray(run?.stops) ? run.stops : []).find((s) => String(s.orderId) === id) || null;
+}
+
+export function isDeliveryRunActive(run, now = Date.now()) {
+  if (!run) return false;
+  const ts = typeof now === 'number' ? now : Date.now();
+  if (run.expiresAt && ts >= Number(run.expiresAt)) return false;
+  if (run.active === false) return false;
+  return true;
+}
+
 /** Pure farm WhatsApp body (no phone / URL wrapping). */
 export function buildFarmRequirementMessage(ordersList, dateFilterLabel, brand = '', now) {
   const byDate = {};
