@@ -115,6 +115,50 @@ service cloud.firestore {
       allow list, update, delete: if isSignedIn();
     }
 
+    function ratingNotExpired() {
+      return resource.data.expiresAt is number
+        && request.time.toMillis() < resource.data.expiresAt;
+    }
+
+    function ratingNotSubmitted() {
+      return !('submittedAt' in resource.data)
+        || resource.data.submittedAt == null;
+    }
+
+    function isValidRatingCreate() {
+      return request.resource.data.keys().hasAll(['orderId', 'items', 'expiresAt', 'createdAt'])
+        && request.resource.data.orderId is string
+        && request.resource.data.orderId.size() > 0
+        && request.resource.data.orderId.size() < 128
+        && request.resource.data.items is list
+        && request.resource.data.expiresAt is number
+        && request.resource.data.createdAt is number
+        && request.resource.data.expiresAt > request.time.toMillis()
+        && (!('customerName' in request.resource.data) || (request.resource.data.customerName is string && request.resource.data.customerName.size() < 200))
+        && (!('companyName' in request.resource.data) || (request.resource.data.companyName is string && request.resource.data.companyName.size() < 200))
+        && (!('submittedAt' in request.resource.data) || request.resource.data.submittedAt == null);
+    }
+
+    function isValidRatingSubmit() {
+      return ratingNotExpired()
+        && ratingNotSubmitted()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['ratings', 'note', 'submittedAt'])
+        && request.resource.data.ratings is list
+        && request.resource.data.ratings.size() > 0
+        && request.resource.data.ratings.size() < 40
+        && request.resource.data.submittedAt is number
+        && (!('note' in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() < 1000));
+    }
+
+    // Per-order item rating form — public get + one-time submit by secret token
+    match /order_ratings/{token} {
+      allow create: if isSignedIn() && isValidRatingCreate();
+      allow get: if true;
+      allow list, delete: if isSignedIn();
+      allow update: if isSignedIn() || isValidRatingSubmit();
+    }
+
     function authEmail() {
       return request.auth != null && request.auth.token.email is string
         ? request.auth.token.email.lower()

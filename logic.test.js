@@ -36,6 +36,10 @@ import {
   buildMultiStopGoogleMapsUrl,
   parseReceiverFromNote,
   formatOrderSummaryText,
+  clampStars,
+  formatStarsText,
+  averageStars,
+  buildRatingItemsFromOrder,
   buildFarmRequirementMessage,
   summarizeDeliveryDay,
   hasFollowUp,
@@ -187,6 +191,18 @@ describe('order totals', () => {
     assert.equal(formatItemEmoji('Nagpur Orange'), '🍊 ');
     assert.equal(formatItemEmoji('Sweet Mosambi'), '🍈 ');
     assert.equal(formatItemEmoji('Cow Ghee'), '📦 ');
+  });
+
+  it('clamps and formats star ratings', () => {
+    assert.equal(clampStars(4.6), 5);
+    assert.equal(clampStars(0), 0);
+    assert.equal(clampStars(9), 5);
+    assert.equal(formatStarsText(3), '★★★☆☆');
+    assert.equal(averageStars([{ stars: 5 }, { stars: 3 }]), 4);
+    assert.deepEqual(
+      buildRatingItemsFromOrder({ items: [{ name: 'Orange', quantityKg: 5 }] }),
+      [{ name: 'Orange', quantityKg: 5 }]
+    );
   });
 });
 

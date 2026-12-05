@@ -115,6 +115,33 @@ export function formatOrderSummaryText(ord) {
   return getOrderItems(ord).map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
 }
 
+/** Clamp stars to 1–5 integers; 0 means unset. */
+export function clampStars(n) {
+  const v = Math.round(Number(n));
+  if (!Number.isFinite(v) || v < 1) return 0;
+  return Math.min(5, v);
+}
+
+export function formatStarsText(stars) {
+  const n = clampStars(stars);
+  if (!n) return '—';
+  return '★'.repeat(n) + '☆'.repeat(5 - n);
+}
+
+export function averageStars(ratings) {
+  const list = Array.isArray(ratings) ? ratings : [];
+  const vals = list.map((r) => clampStars(r?.stars)).filter((n) => n > 0);
+  if (!vals.length) return 0;
+  return Math.round((vals.reduce((s, n) => s + n, 0) / vals.length) * 10) / 10;
+}
+
+export function buildRatingItemsFromOrder(ord) {
+  return getOrderItems(ord).map((it) => ({
+    name: String(it.name || 'Item').trim() || 'Item',
+    quantityKg: Number(it.quantityKg) || 0
+  }));
+}
+
 export function fillTemplate(tpl, vars) {
   let out = String(tpl || '');
   Object.keys(vars || {}).forEach((k) => {
