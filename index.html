@@ -380,7 +380,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=37';
+    } from './logic.js?v=38';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -530,6 +530,20 @@
       return out;
     }
 
+    async function getCompanyBrandName() {
+      let name = String(state.settings.companyName || '').trim();
+      if (name) return name;
+      if (!db) return '';
+      try {
+        const snap = await getDoc(doc(db, 'settings', 'company'));
+        if (snap.exists()) {
+          name = String(snap.data().companyName || '').trim();
+          if (name) state.settings = { ...state.settings, companyName: name, logoDataUrl: snap.data().logoDataUrl || state.settings.logoDataUrl || '' };
+        }
+      } catch (e) {}
+      return name;
+    }
+
     async function ensureOrderRatingToken(ord) {
       if (!db || !ord || !ord.id) return null;
       if (ord.ratingToken) return ord.ratingToken;
@@ -537,10 +551,11 @@
       const now = Date.now();
       const expiresAt = now + 14 * 24 * 60 * 60 * 1000;
       const items = buildRatingItemsFromOrder(ord);
+      const companyName = await getCompanyBrandName();
       await setDoc(doc(db, 'order_ratings', token), {
         orderId: ord.id,
         customerName: String(ord.customerName || '').trim(),
-        companyName: String(state.settings.companyName || '').trim(),
+        companyName,
         items,
         expiresAt,
         createdAt: now,
@@ -614,17 +629,21 @@
       document.getElementById('rate-screen').classList.remove('hidden');
       if (window.lucide) window.lucide.createIcons();
 
-      getDoc(doc(db, 'settings', 'company')).then((snap) => {
-        if (!snap.exists()) return;
-        const d = snap.data() || {};
-        if (d.companyName) {
-          document.getElementById('rate-company-name').textContent = d.companyName;
-          document.title = d.companyName + ' — डिलिव्हरी रेटिंग';
+      let settingsBrand = '';
+      try {
+        const companySnap = await getDoc(doc(db, 'settings', 'company'));
+        if (companySnap.exists()) {
+          const d = companySnap.data() || {};
+          settingsBrand = String(d.companyName || '').trim();
+          if (settingsBrand) {
+            document.getElementById('rate-company-name').textContent = settingsBrand;
+            document.title = settingsBrand + ' — डिलिव्हरी रेटिंग';
+          }
+          if (d.logoDataUrl) {
+            document.getElementById('rate-logo-wrap').innerHTML = '<img src="' + escapeHtml(d.logoDataUrl) + '" alt="Logo" class="w-full h-full object-cover" />';
+          }
         }
-        if (d.logoDataUrl) {
-          document.getElementById('rate-logo-wrap').innerHTML = '<img src="' + escapeHtml(d.logoDataUrl) + '" alt="Logo" class="w-full h-full object-cover" />';
-        }
-      }).catch(() => {});
+      } catch (e) {}
 
       try {
         const snap = await getDoc(doc(db, 'order_ratings', rateToken));
@@ -645,9 +664,11 @@
         }
         const firstName = String(data.customerName || '').trim().split(/\s+/)[0] || 'जी';
         document.getElementById('rate-greeting-name').textContent = firstName;
-        if (data.companyName) {
-          document.getElementById('rate-company-name').textContent = data.companyName;
-          document.title = data.companyName + ' — डिलिव्हरी रेटिंग';
+        // Settings company name wins; rating doc is only a fallback
+        const brand = settingsBrand || String(data.companyName || '').trim();
+        if (brand) {
+          document.getElementById('rate-company-name').textContent = brand;
+          document.title = brand + ' — डिलिव्हरी रेटिंग';
         }
 
         const items = Array.isArray(data.items) ? data.items : [];
@@ -1735,9 +1756,9 @@
       return getWhatsAppUrl(ord.phone, msg);
     }
 
-    function getFeedbackWhatsAppUrl(ord, ratingToken) {
+    function getFeedbackWhatsAppUrl(ord, ratingToken, companyName) {
       const fullName = (ord.customerName || '').trim();
-      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const brand = String(companyName || state.settings.companyName || '').trim();
       const groupLink = (state.templates.groupLink || DEFAULT_TEMPLATES.groupLink).trim();
       const token = ratingToken || ord.ratingToken || '';
       const ratingLink = token
@@ -4124,8 +4145,9 @@
           if (!ord || state.activePassToken) return;
           btn.disabled = true;
           try {
+            const brand = await getCompanyBrandName();
             const token = await ensureOrderRatingToken(ord);
-            const url = getFeedbackWhatsAppUrl(ord, token);
+            const url = getFeedbackWhatsAppUrl(ord, token, brand);
             if (!ord.feedbackSent) {
               await updateDoc(doc(db, 'orders', id), { feedbackSent: true, ratingToken: token });
               ord.feedbackSent = true;
