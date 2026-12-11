@@ -1,4 +1,4 @@
-const CACHE_NAME = 'order-desk-shell-v45';
+const CACHE_NAME = 'order-desk-shell-v46';
 const SHELL_ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './firebase-config.js', './logic.js', './logic.js?v=42'];
 
 self.addEventListener('install', (event) => {

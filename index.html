@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#2a3d34" />
+  <meta name="theme-color" content="#0e7a3f" />
   <title>Order Desk — Leads &amp; Delivery Coordinator</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
@@ -15,24 +15,24 @@
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap');
     :root {
-      --od-ink: #1f2933;
-      --od-muted: #6b7280;
-      --od-bg: #f4f4f5;
+      --od-ink: #15231c;
+      --od-muted: #5b6b62;
+      --od-bg: #f3f8f4;
       --od-surface: #ffffff;
-      --od-brand: #3d5a4c;
-      --od-brand-deep: #2a3d34;
-      --od-brand-mid: #4a6b5a;
-      --od-brand-soft: #e7ebe8;
-      --od-brand-mist: #f1f3f1;
-      --od-chip: #eef0ee;
-      --od-chip-text: #374151;
-      --od-border: #e5e7eb;
-      --od-collect-bg: #f5f0ec;
-      --od-collect-text: #6b5344;
-      --od-collect-border: #e5ddd6;
-      --od-paid-bg: #eef2ef;
-      --od-paid-text: #3d5a4c;
-      --od-paid-border: #d5ddd7;
+      --od-brand: #1b9e55;
+      --od-brand-deep: #0e7a3f;
+      --od-brand-mid: #2aad66;
+      --od-brand-soft: #e3f6ea;
+      --od-brand-mist: #eef8f1;
+      --od-chip: #e8f3ec;
+      --od-chip-text: #245c41;
+      --od-border: #d5e6db;
+      --od-collect-bg: #f7f1ec;
+      --od-collect-text: #7a5644;
+      --od-collect-border: #e8ddd4;
+      --od-paid-bg: #e8f6ee;
+      --od-paid-text: #0e7a3f;
+      --od-paid-border: #bfe5cd;
       --od-radius: 2px;
     }
     body {
@@ -48,7 +48,7 @@
     }
     .chip-meta {
       background: var(--od-brand-mist);
-      color: var(--od-brand);
+      color: var(--od-brand-deep);
       border: 1px solid var(--od-border);
     }
     .status-paid {
@@ -70,7 +70,7 @@
       background: var(--od-brand-soft);
       color: var(--od-brand-deep);
     }
-    .btn-soft:hover { background: #d9e0db; }
+    .btn-soft:hover { background: #cfeedd; }
     /* Kill leftover Tailwind pill/bubble radii + soft shadows in the desk */
     #app [class*="rounded-"],
     #fab-primary {
@@ -89,7 +89,7 @@
       border-radius: var(--od-radius);
     }
     #app header { border-radius: 0 !important; }
-    #fab-primary { box-shadow: none; }
+    #fab-primary { box-shadow: 0 8px 24px rgba(14, 122, 63, 0.22); }
     .modal-sheet { border-radius: var(--od-radius) var(--od-radius) 0 0 !important; }
     @media (min-width: 640px) {
       .modal-sheet { border-radius: var(--od-radius) !important; }
@@ -111,6 +111,21 @@
     .modal-sheet { animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     @keyframes slideUp { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+    /* Keep long addresses / Hindi lines from blowing out rows */
+    #main-content, #main-content * {
+      min-width: 0;
+    }
+    #main-content .lead-card p,
+    #main-content .od-card p {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    #main-content .truncate {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 100%;
+    }
     /* Desktop shell: phone column on mobile; laptop desk with side rail */
     #app, #bottom-nav {
       max-width: 42rem;
@@ -131,7 +146,13 @@
         bottom: 5.25rem;
       }
       #fab-primary i { width: 1.25rem; height: 1.25rem; }
-      #main-content { padding-top: 0.75rem; padding-left: 0.75rem; padding-right: 0.75rem; }
+      #main-content {
+        padding-top: 0.75rem;
+        padding-left: 0.75rem;
+        padding-right: 0.75rem;
+        padding-bottom: 7.5rem !important;
+        overflow-x: hidden;
+      }
       .desk-only { display: none !important; }
       .mobile-hide { display: none !important; }
       .lead-card-mobile .lead-note-row { display: none; }
@@ -143,38 +164,80 @@
     @media (min-width: 1024px) {
       html, body.desk-logged-in {
         height: 100%;
+        width: 100%;
         overflow: hidden;
-        background: #f4f4f5;
+        background: var(--od-bg);
       }
       #app, #bottom-nav {
-        max-width: 88rem;
+        max-width: none;
+        width: 100%;
+        margin-left: 0;
+        margin-right: 0;
       }
       #app {
         display: grid !important;
-        grid-template-columns: 14.5rem minmax(0, 1fr);
+        grid-template-columns: 15rem minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr);
         height: 100vh;
         max-height: 100vh;
         min-height: 0;
+        width: 100%;
+        max-width: none !important;
+        margin: 0 !important;
         overflow: hidden;
         border: none;
         box-shadow: none;
-        background: transparent;
+        background: var(--od-bg);
       }
+      /* Fresh light header on desktop */
       #app > header {
         grid-column: 2;
         grid-row: 1;
         border-radius: 0;
         margin: 0;
-        border-bottom: 1px solid rgba(255,255,255,0.08);
+        background: #ffffff !important;
+        color: var(--od-ink) !important;
+        border-bottom: 1px solid var(--od-border);
       }
+      #app > header #header-company-name { color: var(--od-ink); }
+      #app > header #header-subtitle { color: var(--od-muted) !important; }
+      #app > header #header-logo-wrap {
+        background: var(--od-brand-mist) !important;
+        border-color: var(--od-border) !important;
+        color: var(--od-brand-deep);
+      }
+      #app > header #header-logo-wrap i { color: var(--od-brand-deep) !important; }
+      #app > header #btn-toggle-search,
+      #app > header #btn-header-signout {
+        color: var(--od-ink);
+      }
+      #app > header #btn-toggle-search:hover,
+      #app > header #btn-header-signout:hover {
+        background: var(--od-brand-mist);
+      }
+      #app > header #btn-role-switch {
+        background: var(--od-brand-mist) !important;
+        color: var(--od-brand-deep) !important;
+        border-color: var(--od-border) !important;
+      }
+      #app > header #search-input {
+        background: var(--od-brand-mist) !important;
+        color: var(--od-ink) !important;
+      }
+      #app > header #search-input::placeholder { color: var(--od-muted); }
+      #app > header #search-bar-wrap i { color: var(--od-muted) !important; }
       #app > #main-content {
         grid-column: 2;
         grid-row: 2;
         min-height: 0;
+        min-width: 0;
+        overflow-x: hidden;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding-bottom: 5rem !important;
+        /* Clear fixed FAB so Book / row actions are never covered */
+        padding-bottom: 7.5rem !important;
+        padding-right: 8.75rem !important;
+        padding-left: 1.5rem !important;
       }
       #desk-side-nav {
         display: flex;
@@ -186,20 +249,20 @@
         margin: 0;
         border-radius: 0;
         background: var(--od-brand-deep);
-        color: #eef2ef;
+        color: #eef8f1;
         box-shadow: none;
-        border-right: 1px solid rgba(255,255,255,0.06);
+        border-right: 1px solid rgba(255,255,255,0.08);
       }
       #desk-side-nav .side-nav-btn[aria-current="page"],
       #desk-side-nav .side-nav-btn.bg-white\/10 {
-        background: rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.14);
       }
       #desk-side-nav #btn-side-book-order {
-        background: rgba(255, 255, 255, 0.12);
-        color: #fff;
+        background: #fff;
+        color: var(--od-brand-deep);
       }
       #desk-side-nav #btn-side-book-order:hover {
-        background: rgba(255, 255, 255, 0.18);
+        background: var(--od-brand-mist);
       }
       #bottom-nav {
         display: none !important;
@@ -210,7 +273,7 @@
       }
       #app[data-wide="true"] #main-content {
         padding-left: 1rem;
-        padding-right: 1rem;
+        padding-right: 8.75rem !important;
       }
       #dispatch-map {
         min-height: 560px;
@@ -2076,8 +2139,8 @@
         '.name-block { background: #f1f3f1; display: flex; flex-direction: column; }' +
         '.order-block { display: flex; flex-direction: column; }' +
         '.address-block { flex: 1; min-height: 0; }' +
-        '.address-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 5mm; align-items: start; height: 100%; }' +
-        '.address-grid:has(.address-side:empty), .address-main:only-child { grid-column: 1 / -1; }' +
+        '.address-grid { display: grid; grid-template-columns: 1fr; gap: 5mm; align-items: start; height: 100%; }' +
+        '.address-grid.has-side { grid-template-columns: 1.6fr 1fr; }' +
         '.address-side { border-left: 1.5px dashed #b7c4bc; padding-left: 5mm; display: flex; flex-direction: column; gap: 3.5mm; }' +
         '.kicker { font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 800; color: #3d5a4c; margin-bottom: 2.5mm; }' +
         '.kicker.inline { display: block; margin: 0 0 1.5mm 0; letter-spacing: 0.12em; }' +
@@ -4299,12 +4362,12 @@
               '<i data-lucide="' + (state.showOrderedLeads ? 'chevron-up' : 'chevron-down') + '" class="w-4 h-4 text-[var(--od-muted)]"></i>' +
             '</button>' +
             (state.showOrderedLeads
-              ? '<div class="mt-1 border border-[var(--od-border)] bg-white divide-y divide-[var(--od-border)]">' +
+              ? '<div class="mt-1 border border-[var(--od-border)] bg-white divide-y divide-[var(--od-border)] overflow-hidden">' +
                   pastVisible.map((lead) => {
-                    return '<div data-open-lead="' + lead.id + '" class="lead-card px-3 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer hover:bg-[var(--od-brand-mist)] transition">' +
-                      '<div class="min-w-0 flex-1">' +
+                    return '<div data-open-lead="' + lead.id + '" class="lead-card px-3 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer hover:bg-[var(--od-brand-mist)] transition min-w-0">' +
+                      '<div class="min-w-0 flex-1 overflow-hidden">' +
                         '<h3 class="text-sm font-semibold text-[var(--od-ink)] truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3>' +
-                        '<p class="text-xs text-[var(--od-muted)] truncate mt-0.5">' + escapeHtml(lead.address || lead.phone) + '</p>' +
+                        '<p class="text-xs text-[var(--od-muted)] truncate mt-0.5" title="' + escapeHtml(lead.address || lead.phone || '') + '">' + escapeHtml(lead.address || lead.phone) + '</p>' +
                       '</div>' +
                       '<div class="flex items-center gap-1.5 shrink-0">' +
                         '<button type="button" data-open-customer-360="' + lead.id + '" data-stop-prop="true" class="open-customer-360-btn desk-only px-2.5 py-1.5 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] text-[var(--od-ink)] text-xs font-semibold">Profile</button>' +
@@ -4324,11 +4387,12 @@
         pipelineCompact +
         pipelineStrip +
         followUpAlert +
-        '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' + filterPills + '</div>' +
+        '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 min-w-0">' + filterPills + '</div>' +
         followUpsSectionHtml +
-        '<div class="grid grid-cols-1 lg:grid-cols-2 gap-2 lg:gap-3">' + cardsHtml + '</div>' +
+        '<div class="grid grid-cols-1 lg:grid-cols-2 gap-2 lg:gap-3 min-w-0">' + cardsHtml + '</div>' +
         orderedSectionHtml +
-        depSectionHtml;
+        depSectionHtml +
+        '<div class="h-4" aria-hidden="true"></div>';
     }
 
     function renderOrdersView() {
