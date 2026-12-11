@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#144d29" />
+  <meta name="theme-color" content="#2d6a4f" />
   <title>Order Desk — Leads &amp; Delivery Coordinator</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
@@ -13,12 +13,67 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap');
+    :root {
+      --od-ink: #1a2e24;
+      --od-muted: #5c7166;
+      --od-bg: #f2f6f3;
+      --od-surface: #ffffff;
+      --od-brand: #2d6a4f;
+      --od-brand-deep: #1b4332;
+      --od-brand-mid: #40916c;
+      --od-brand-soft: #d8efe3;
+      --od-brand-mist: #eaf3ee;
+      --od-chip: #e8f0eb;
+      --od-chip-text: #2f4a3c;
+      --od-border: #d5e3da;
+      --od-collect-bg: #f4eee9;
+      --od-collect-text: #7a5644;
+      --od-collect-border: #e3d5cb;
+      --od-paid-bg: #e7f3ec;
+      --od-paid-text: #2d6a4f;
+      --od-paid-border: #bfd9cb;
+    }
     body {
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background-color: #f6f7f6;
-      color: #0f172a;
+      font-family: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background-color: var(--od-bg);
+      color: var(--od-ink);
       -webkit-tap-highlight-color: transparent;
+    }
+    .chip-item {
+      background: var(--od-chip);
+      color: var(--od-chip-text);
+      border: 1px solid var(--od-border);
+    }
+    .chip-meta {
+      background: var(--od-brand-mist);
+      color: var(--od-brand);
+      border: 1px solid var(--od-border);
+    }
+    .status-paid {
+      background: var(--od-paid-bg);
+      color: var(--od-paid-text);
+      border-color: var(--od-paid-border);
+    }
+    .status-collect {
+      background: var(--od-collect-bg);
+      color: var(--od-collect-text);
+      border-color: var(--od-collect-border);
+    }
+    .btn-brand {
+      background: var(--od-brand);
+      color: #fff;
+    }
+    .btn-brand:hover { background: var(--od-brand-deep); }
+    .btn-soft {
+      background: var(--od-brand-soft);
+      color: var(--od-brand-deep);
+    }
+    .btn-soft:hover { background: #c9e8d7; }
+    .od-card {
+      background: var(--od-surface);
+      border: 1px solid rgba(45, 106, 79, 0.12);
+      box-shadow: 0 1px 2px rgba(27, 67, 50, 0.04);
     }
     details > summary { list-style: none; }
     details > summary::-webkit-details-marker { display: none; }
@@ -61,9 +116,9 @@
     @media (min-width: 1024px) {
       body.desk-logged-in {
         background:
-          radial-gradient(1200px 500px at 10% -10%, rgba(20, 77, 41, 0.08), transparent 55%),
-          radial-gradient(900px 400px at 100% 0%, rgba(245, 158, 11, 0.06), transparent 50%),
-          #e8ece9;
+          radial-gradient(1100px 480px at 8% -8%, rgba(64, 145, 108, 0.14), transparent 55%),
+          radial-gradient(900px 420px at 100% 0%, rgba(45, 106, 79, 0.08), transparent 50%),
+          #e8f0eb;
       }
       #app, #bottom-nav {
         max-width: 88rem;
@@ -97,9 +152,20 @@
         padding: 1rem 0.75rem;
         margin: 0.75rem 0 0.75rem 0.75rem;
         border-radius: 1.25rem;
-        background: #0f3d24;
-        color: #ecfdf5;
-        box-shadow: 0 10px 30px rgba(15, 61, 36, 0.25);
+        background: linear-gradient(180deg, #245c41 0%, #1b4332 100%);
+        color: #eaf3ee;
+        box-shadow: 0 8px 24px rgba(27, 67, 50, 0.16);
+      }
+      #desk-side-nav .side-nav-btn[aria-current="page"],
+      #desk-side-nav .side-nav-btn.bg-white\/10 {
+        background: rgba(255, 255, 255, 0.14);
+      }
+      #desk-side-nav #btn-side-book-order {
+        background: #d8efe3;
+        color: #1b4332;
+      }
+      #desk-side-nav #btn-side-book-order:hover {
+        background: #c5e6d4;
       }
       #bottom-nav {
         display: none !important;
@@ -129,11 +195,11 @@
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col bg-[#eef1ef]">
+<body class="min-h-screen flex flex-col" style="background: var(--od-bg);">
   <!-- Public Customer Address Form (opened via ?address=LEAD_ID&name=...) -->
-  <div id="rate-screen" class="hidden min-h-screen w-full flex items-center justify-center p-4 bg-[#f3f5f4]">
-    <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden">
-      <div class="bg-[#144d29] text-white px-5 py-4 flex items-center gap-3">
+  <div id="rate-screen" class="hidden min-h-screen w-full flex items-center justify-center p-4" style="background: var(--od-bg);">
+    <div class="w-full max-w-md bg-white rounded-2xl border shadow-lg overflow-hidden" style="border-color: var(--od-border);">
+      <div class="text-white px-5 py-4 flex items-center gap-3" style="background: var(--od-brand-deep);">
         <div id="rate-logo-wrap" class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 overflow-hidden border border-white/20">
           <i data-lucide="star" class="w-5 h-5 text-emerald-100"></i>
         </div>
@@ -155,7 +221,7 @@
             <textarea id="rate-note" rows="2" placeholder="चव, ताजेपणा, पॅकिंग…" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30 focus:border-emerald-700"></textarea>
           </div>
           <p id="rate-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2.5"></p>
-          <button id="btn-rate-submit" type="submit" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition">रेटिंग पाठवा</button>
+          <button id="btn-rate-submit" type="submit" class="w-full py-3 px-4 rounded-xl btn-brand text-white font-bold text-sm shadow-sm transition">रेटिंग पाठवा</button>
         </form>
       </div>
 
@@ -174,9 +240,9 @@
     </div>
   </div>
 
-  <div id="track-screen" class="hidden min-h-screen w-full bg-[#f3f5f4]">
+  <div id="track-screen" class="hidden min-h-screen w-full" style="background: var(--od-bg);">
     <div class="max-w-lg mx-auto min-h-screen flex flex-col">
-      <div class="bg-[#144d29] text-white px-5 py-4 flex items-center gap-3">
+      <div class="text-white px-5 py-4 flex items-center gap-3" style="background: var(--od-brand-deep);">
         <div id="track-logo-wrap" class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 overflow-hidden border border-white/20">
           <i data-lucide="truck" class="w-5 h-5 text-emerald-100"></i>
         </div>
@@ -205,9 +271,9 @@
     </div>
   </div>
 
-  <div id="customer-form-screen" class="hidden min-h-screen w-full flex items-center justify-center p-4 bg-[#f3f5f4]">
-    <div class="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden">
-      <div class="bg-[#144d29] text-white px-5 py-4 flex items-center gap-3">
+  <div id="customer-form-screen" class="hidden min-h-screen w-full flex items-center justify-center p-4" style="background: var(--od-bg);">
+    <div class="w-full max-w-md bg-white rounded-2xl border shadow-lg overflow-hidden" style="border-color: var(--od-border);">
+      <div class="text-white px-5 py-4 flex items-center gap-3" style="background: var(--od-brand-deep);">
         <div id="cust-logo-wrap" class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0 overflow-hidden border border-white/20">
           <i data-lucide="package" class="w-5 h-5 text-emerald-100"></i>
         </div>
@@ -231,7 +297,7 @@
 
           <div class="space-y-2">
             <label class="block text-xs font-semibold text-slate-700">Google Maps Location Pin</label>
-            <button id="btn-cust-gps" type="button" class="w-full py-2.5 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition">
+            <button id="btn-cust-gps" type="button" class="w-full py-2.5 px-3.5 rounded-xl btn-brand text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition">
               <i data-lucide="map-pin" class="w-4 h-4"></i>
               <span id="cust-gps-label">Tap to Use My Current GPS Location</span>
             </button>
@@ -257,7 +323,7 @@
 
           <p id="cust-error" class="hidden text-xs font-semibold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl p-2.5"></p>
 
-          <button id="btn-cust-submit" type="submit" class="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm transition">Submit Delivery Details</button>
+          <button id="btn-cust-submit" type="submit" class="w-full py-3 px-4 rounded-xl btn-brand text-white font-bold text-sm shadow-sm transition">Submit Delivery Details</button>
         </form>
       </div>
 
@@ -275,7 +341,7 @@
   <div id="auth-screen" class="hidden min-h-screen w-full flex items-center justify-center p-4 bg-[#f3f5f4]">
     <div class="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-lg p-6 space-y-5">
       <div class="flex items-center gap-3">
-        <div class="w-11 h-11 rounded-xl bg-[#144d29] flex items-center justify-center text-white shrink-0">
+        <div class="w-11 h-11 rounded-xl flex items-center justify-center text-white shrink-0" style="background: var(--od-brand);">
           <i data-lucide="package" class="w-6 h-6"></i>
         </div>
         <div>
@@ -306,7 +372,7 @@
   </div>
 
   <!-- Main App Shell -->
-  <div id="app" class="hidden w-full mx-auto min-h-screen flex-col bg-[#f6f7f6] relative lg:shadow-sm lg:border-x lg:border-slate-200/80">
+  <div id="app" class="hidden w-full mx-auto min-h-screen flex-col relative lg:shadow-sm" style="background: var(--od-bg);">
     <aside id="desk-side-nav" aria-label="Desk navigation">
       <div class="px-2.5 pb-3 mb-2 border-b border-white/10">
         <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-200/80">Pipeline</p>
@@ -325,7 +391,7 @@
       <button type="button" data-tab="deliveries" class="side-nav-btn bottom-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition relative">
         <i data-lucide="truck" class="w-4 h-4 shrink-0"></i>
         <span class="flex-1 text-left">Deliveries</span>
-        <span id="count-deliveries-side" class="min-w-[1.25rem] h-5 px-1.5 rounded-full bg-amber-400 text-emerald-950 text-[10px] font-bold flex items-center justify-center">0</span>
+        <span id="count-deliveries-side" class="min-w-[1.25rem] h-5 px-1.5 rounded-full bg-white/20 text-[10px] font-bold flex items-center justify-center">0</span>
       </button>
       <button type="button" data-tab="more" class="side-nav-btn bottom-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition">
         <i data-lucide="settings" class="w-4 h-4 shrink-0"></i>
@@ -333,18 +399,18 @@
       </button>
       <div class="mt-auto pt-4 px-2.5 space-y-2 border-t border-white/10">
         <p class="text-[10px] leading-relaxed text-emerald-100/70">Lead → Book → Deliver → Feedback</p>
-        <button type="button" id="btn-side-book-order" class="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-emerald-950 text-xs font-extrabold transition">+ Book Order</button>
+        <button type="button" id="btn-side-book-order" class="w-full py-2.5 rounded-xl text-xs font-extrabold transition">+ Book Order</button>
       </div>
     </aside>
-    <header class="bg-[#144d29] text-white sticky top-0 z-30 shadow-md">
+    <header class="text-white sticky top-0 z-30 shadow-sm" style="background: var(--od-brand-deep);">
       <div class="px-4 lg:px-6 pt-3.5 pb-3 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
-          <div id="header-logo-wrap" class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0 overflow-hidden border border-white/15">
-            <i data-lucide="package" class="w-5 h-5 text-emerald-100"></i>
+          <div id="header-logo-wrap" class="w-9 h-9 rounded-xl bg-white/12 flex items-center justify-center shrink-0 overflow-hidden border border-white/12">
+            <i data-lucide="package" class="w-5 h-5 text-emerald-50"></i>
           </div>
           <div class="min-w-0">
             <h1 id="header-company-name" class="text-lg font-bold tracking-tight leading-tight truncate">Order Desk</h1>
-            <p id="header-subtitle" class="text-[11px] text-emerald-200 leading-tight truncate">Owner View • Live Sync</p>
+            <p id="header-subtitle" class="text-[11px] text-emerald-100/80 leading-tight truncate">Owner View • Live Sync</p>
           </div>
         </div>
 
@@ -377,7 +443,7 @@
 
     <main id="main-content" class="flex-1 px-3.5 lg:px-6 pt-3.5 lg:pt-5 pb-28 space-y-3 lg:space-y-4"></main>
 
-    <button id="fab-primary" type="button" class="fixed bottom-20 right-4 z-20 bg-[#14532d] hover:bg-[#114224] active:scale-95 text-white font-semibold text-sm px-4 py-3 rounded-full shadow-lg flex items-center gap-2 transition">
+    <button id="fab-primary" type="button" class="btn-brand fixed bottom-20 right-4 z-20 active:scale-95 font-semibold text-sm px-4 py-3 rounded-full shadow-md flex items-center gap-2 transition">
       <i data-lucide="plus" class="w-4 h-4"></i>
       <span id="fab-label">Add Lead</span>
     </button>
@@ -401,7 +467,7 @@
         <button type="button" data-tab="deliveries" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
           <div class="relative">
             <i data-lucide="truck" class="w-5 h-5"></i>
-            <span id="count-deliveries-tab" class="absolute -top-1.5 -right-3.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-400 text-emerald-950 text-[10px] font-bold flex items-center justify-center">0</span>
+            <span id="count-deliveries-tab" class="absolute -top-1.5 -right-3.5 min-w-[16px] h-4 px-1 rounded-full bg-[var(--od-brand-soft)] text-[var(--od-brand-deep)] text-[10px] font-bold flex items-center justify-center">0</span>
           </div>
           <span>Deliveries</span>
         </button>
@@ -486,7 +552,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=40';
+    } from './logic.js?v=41';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -1176,7 +1242,7 @@
                 : 'Ask owner to Start Live Track first') + '</p></div>' +
             (active
               ? '<button type="button" id="btn-toggle-share-location" class="px-3 py-2 rounded-xl text-xs font-bold ' +
-                  (state.sharingLocation ? 'bg-slate-900 text-white' : 'bg-blue-600 text-white') + '">' +
+                  (state.sharingLocation ? 'bg-slate-900 text-white' : 'btn-brand') + '">' +
                   (state.sharingLocation ? 'Stop GPS' : 'Share location') + '</button>'
               : '') +
           '</div>' +
@@ -1190,7 +1256,7 @@
           (active && stops.length
             ? '<div class="flex flex-wrap gap-1.5">' + stops.slice(0, 12).map((s) =>
                 '<button type="button" data-run-stop="' + s.n + '" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ' +
-                  (Number(run.activeStopN) === s.n ? 'bg-amber-500 text-white border-amber-500' : 'bg-amber-50 text-amber-900 border-amber-200') +
+                  (Number(run.activeStopN) === s.n ? 'btn-brand border-[var(--od-brand)]' : 'bg-[var(--od-brand-mist)] text-[var(--od-brand-deep)] border-[var(--od-border)]') +
                   '">At #' + s.n + (s.area ? ' · ' + escapeHtml(s.area) : '') + '</button>'
               ).join('') + '</div>'
             : '') +
@@ -1202,7 +1268,7 @@
             ? ((run.stops || []).length + ' stops · customers see numbers + your area')
             : 'Freeze today’s map order and send track links via Notify') + '</p></div>' +
         '<button type="button" id="btn-start-live-run" class="shrink-0 px-3 py-2 rounded-xl text-xs font-bold ' +
-          (active ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' : 'bg-emerald-600 text-white') + '">' +
+          (active ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' : 'btn-brand') + '">' +
           (active ? 'Restart track' : 'Start Live Track') + '</button>' +
       '</div>';
     }
@@ -1334,13 +1400,13 @@
           '.page:last-child { page-break-after: auto; break-after: auto; }' +
           '.page-map { height: 196mm; display: flex; flex-direction: column; gap: 6px; }' +
           '.page-stops { min-height: 180mm; }' +
-          '.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-bottom: 2px solid #14532d; padding-bottom: 6px; flex-shrink: 0; }' +
-          '.brand { font-size: 16px; font-weight: 800; color: #14532d; }' +
+          '.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; border-bottom: 2px solid #2d6a4f; padding-bottom: 6px; flex-shrink: 0; }' +
+          '.brand { font-size: 16px; font-weight: 800; color: #2d6a4f; }' +
           '.sub { font-size: 11px; color: #4b5563; margin-top: 2px; }' +
           '.meta { text-align: right; font-size: 11px; color: #4b5563; }' +
           '.map-wrap { flex: 1; min-height: 0; border: 1.5px solid #cbd5e1; border-radius: 10px; overflow: hidden; }' +
           '#print-map { width: 100%; height: 100%; min-height: 170mm; }' +
-          '.stops-title { margin: 0 0 12px; font-size: 14px; font-weight: 800; color: #14532d; letter-spacing: 0.04em; text-transform: uppercase; }' +
+          '.stops-title { margin: 0 0 12px; font-size: 14px; font-weight: 800; color: #2d6a4f; letter-spacing: 0.04em; text-transform: uppercase; }' +
           '.stops { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; }' +
           '.stop { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-bottom: 1px solid #e5e7eb; break-inside: avoid; }' +
           '.n { width: 22px; height: 22px; border-radius: 9999px; color: #fff; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }' +
@@ -1420,7 +1486,7 @@
               routeLine.push([data.start.lat, data.start.lng]);
             }
             if (routeLine.length > 1) {
-              win.L.polyline(routeLine, { color: '#14532d', weight: 3, dashArray: '6,6', opacity: 0.9 }).addTo(map);
+              win.L.polyline(routeLine, { color: '#2d6a4f', weight: 3, dashArray: '6,6', opacity: 0.9 }).addTo(map);
             }
             map.invalidateSize();
             if (bounds.length > 1) map.fitBounds(bounds, { padding: [36, 36] });
@@ -1541,19 +1607,19 @@
             '@page { size: A4 portrait; margin: 16mm; }' +
             '* { box-sizing: border-box; }' +
             'body { margin: 0; font-family: "Noto Sans Devanagari", "Mangal", "Arial Unicode MS", Arial, Helvetica, sans-serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
-            '.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 2.5px solid #14532d; padding-bottom: 12px; margin-bottom: 22px; }' +
-            '.brand { font-size: 22px; font-weight: 800; color: #14532d; }' +
+            '.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 2.5px solid #2d6a4f; padding-bottom: 12px; margin-bottom: 22px; }' +
+            '.brand { font-size: 22px; font-weight: 800; color: #2d6a4f; }' +
             '.sub { font-size: 13px; color: #4b5563; margin-top: 4px; }' +
             '.meta { text-align: right; font-size: 12px; color: #4b5563; line-height: 1.5; }' +
-            '.totals-title { font-size: 15px; font-weight: 800; color: #14532d; margin-bottom: 14px; }' +
+            '.totals-title { font-size: 15px; font-weight: 800; color: #2d6a4f; margin-bottom: 14px; }' +
             '.tot-table { width: 100%; border-collapse: collapse; }' +
-            '.tot-table th { text-align: left; font-size: 12px; font-weight: 800; color: #14532d; border-bottom: 2px solid #14532d; padding: 10px 12px; }' +
+            '.tot-table th { text-align: left; font-size: 12px; font-weight: 800; color: #2d6a4f; border-bottom: 2px solid #2d6a4f; padding: 10px 12px; }' +
             '.tot-table td { padding: 14px 12px; border-bottom: 1px solid #e5e7eb; font-size: 18px; font-weight: 700; }' +
             '.tot-table tr:nth-child(even) td { background: #f8fafc; }' +
             '.tot-table .item { font-size: 18px; }' +
-            '.tot-table .kg { font-size: 20px; font-weight: 800; color: #14532d; white-space: nowrap; }' +
+            '.tot-table .kg { font-size: 20px; font-weight: 800; color: #2d6a4f; white-space: nowrap; }' +
             '.tot-table .rupee { font-size: 16px; color: #374151; white-space: nowrap; }' +
-            '.totals-foot { margin-top: 18px; padding-top: 14px; border-top: 2px solid #14532d; display: flex; flex-wrap: wrap; gap: 10px 20px; font-size: 15px; font-weight: 600; color: #166534; }' +
+            '.totals-foot { margin-top: 18px; padding-top: 14px; border-top: 2px solid #2d6a4f; display: flex; flex-wrap: wrap; gap: 10px 20px; font-size: 15px; font-weight: 600; color: #166534; }' +
             '.totals-foot .collect { color: #be123c; }' +
             '.foot { margin-top: 24px; font-size: 10px; color: #6b7280; display: flex; justify-content: space-between; }' +
           '</style></head><body>' +
@@ -1622,20 +1688,20 @@
           '@page { size: A4 portrait; margin: 12mm; }' +
           '* { box-sizing: border-box; }' +
           'body { margin: 0; font-family: "Noto Sans Devanagari", "Mangal", "Arial Unicode MS", Arial, Helvetica, sans-serif; color: #111; font-size: 13px; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
-          '.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 2.5px solid #14532d; padding-bottom: 12px; margin-bottom: 18px; }' +
-          '.brand { font-size: 22px; font-weight: 800; color: #14532d; }' +
+          '.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 2.5px solid #2d6a4f; padding-bottom: 12px; margin-bottom: 18px; }' +
+          '.brand { font-size: 22px; font-weight: 800; color: #2d6a4f; }' +
           '.sub { font-size: 12px; color: #4b5563; margin-top: 4px; }' +
           '.meta { text-align: right; font-size: 12px; color: #4b5563; line-height: 1.5; }' +
           '.card { border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; page-break-inside: avoid; background: #fff; }' +
           '.card:nth-child(even) { background: #f8fafc; }' +
           '.top { display: flex; align-items: flex-start; gap: 14px; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; }' +
-          '.num { width: 32px; flex-shrink: 0; font-size: 20px; font-weight: 800; color: #14532d; line-height: 1.2; padding-top: 2px; }' +
+          '.num { width: 32px; flex-shrink: 0; font-size: 20px; font-weight: 800; color: #2d6a4f; line-height: 1.2; padding-top: 2px; }' +
           '.identity { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 20px; flex-wrap: wrap; }' +
           '.name { font-size: 18px; font-weight: 800; line-height: 1.25; }' +
           '.phone { font-size: 15px; font-weight: 700; white-space: nowrap; letter-spacing: 0.01em; }' +
           '.cols { display: grid; grid-template-columns: 1fr 1.15fr; gap: 18px; padding-left: 46px; }' +
           '.col { min-width: 0; }' +
-          '.col-title { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; color: #14532d; margin-bottom: 8px; }' +
+          '.col-title { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; color: #2d6a4f; margin-bottom: 8px; }' +
           '.order-items { font-size: 15px; font-weight: 700; line-height: 1.5; }' +
           '.order-items div + div { margin-top: 4px; }' +
           '.order-meta { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #374151; }' +
@@ -1684,11 +1750,11 @@
           'html, body { margin: 0; padding: 0; height: 100%; }' +
           'body { font-family: Arial, Helvetica, sans-serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
           '.sheet { width: 100%; min-height: 100vh; display: flex; flex-direction: column; gap: 10px; }' +
-          '.brand-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid #14532d; }' +
+          '.brand-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid #2d6a4f; }' +
           '.brand-left { display: flex; align-items: center; gap: 10px; min-width: 0; }' +
           '.brand-logo { width: 42px; height: 42px; border-radius: 8px; object-fit: cover; border: 1px solid #d1d5db; }' +
-          '.brand-mark { width: 42px; height: 42px; border-radius: 8px; background: #14532d; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; }' +
-          '.brand-name { font-size: 16px; font-weight: 800; color: #14532d; line-height: 1.15; }' +
+          '.brand-mark { width: 42px; height: 42px; border-radius: 8px; background: #2d6a4f; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; }' +
+          '.brand-name { font-size: 16px; font-weight: 800; color: #2d6a4f; line-height: 1.15; }' +
           '.brand-sub { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #6b7280; margin-top: 2px; }' +
           '.brand-date { text-align: right; font-size: 11px; color: #4b5563; white-space: nowrap; }' +
           '.name-block { border: 2.5px solid #111; border-radius: 10px; padding: 14px 16px; background: #f8fafc; }' +
@@ -1698,7 +1764,7 @@
           '.name-meta span { display: inline-flex; align-items: center; }' +
           '.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }' +
           '.col { border: 2px solid #111; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; min-height: 160px; }' +
-          '.col-title { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 800; color: #14532d; border-bottom: 1px solid #d1d5db; padding-bottom: 6px; margin-bottom: 10px; }' +
+          '.col-title { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 800; color: #2d6a4f; border-bottom: 1px solid #d1d5db; padding-bottom: 6px; margin-bottom: 10px; }' +
           '.order-list { font-size: 18px; font-weight: 700; line-height: 1.35; }' +
           '.order-list div + div { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #d1d5db; }' +
           '.pay { margin-top: auto; padding-top: 10px; font-size: 13px; font-weight: 700; }' +
@@ -1910,12 +1976,12 @@
 
     function getAvatarStyle(name) {
       const palettes = [
-        'bg-emerald-100 text-emerald-800',
-        'bg-purple-100 text-purple-800',
-        'bg-rose-100 text-rose-800',
-        'bg-sky-100 text-sky-800',
-        'bg-amber-100 text-amber-800',
-        'bg-teal-100 text-teal-800'
+        'bg-[#d8efe3] text-[#1b4332]',
+        'bg-[#eaf3ee] text-[#2d6a4f]',
+        'bg-[#e2ebe5] text-[#245c41]',
+        'bg-[#dcefe6] text-[#2f4a3c]',
+        'bg-[#e7f3ec] text-[#1b4332]',
+        'bg-[#edf5f0] text-[#40916c]'
       ];
       let hash = 0;
       const s = String(name || 'A');
@@ -1925,12 +1991,12 @@
 
     function getLeadStatusBadge(status) {
       switch (status) {
-        case 'New': return 'bg-sky-100 text-sky-800';
-        case 'Contacted': return 'bg-amber-100 text-amber-800';
-        case 'Interested': return 'bg-purple-100 text-purple-800';
-        case 'Ordered': return 'bg-emerald-100 text-emerald-800';
-        case 'Not Interested': return 'bg-slate-200 text-slate-600';
-        default: return 'bg-slate-100 text-slate-700';
+        case 'New': return 'bg-[#eaf3ee] text-[#2d6a4f] border border-[#d5e3da]';
+        case 'Contacted': return 'bg-[#eef2f0] text-[#4a5f54] border border-[#d5e3da]';
+        case 'Interested': return 'bg-[#d8efe3] text-[#1b4332] border border-[#bfd9cb]';
+        case 'Ordered': return 'bg-[#d8efe3] text-[#1b4332] border border-[#bfd9cb]';
+        case 'Not Interested': return 'bg-slate-100 text-slate-500 border border-slate-200';
+        default: return 'bg-slate-50 text-slate-600 border border-slate-200';
       }
     }
 
@@ -2032,7 +2098,7 @@
         '<div class="p-4 space-y-3">' +
           '<form id="pin-search-form" class="flex gap-2">' +
             '<input id="pin-search-input" type="text" value="' + escapeHtml(ord.address || ord.area || '') + '" placeholder="Search area, landmark, or address..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-600" />' +
-            '<button id="btn-pin-search" type="submit" class="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shrink-0">Search</button>' +
+            '<button id="btn-pin-search" type="submit" class="px-3.5 py-2 rounded-xl btn-brand text-white text-xs font-bold shrink-0">Search</button>' +
           '</form>' +
           '<div id="pin-picker-map" style="height: 320px; width: 100%;" class="rounded-xl overflow-hidden border border-slate-200"></div>' +
           '<p id="pin-picker-coords" class="text-xs font-semibold text-slate-500 text-center">Search above or tap anywhere on the map to place the pin</p>' +
@@ -2232,7 +2298,7 @@
             '<button id="btn-use-device-gps" type="button" class="px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-bold">Use device GPS</button>' +
             '<div class="flex items-center gap-2">' +
               '<button type="button" data-close-modal class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
-              '<button id="btn-save-start-location" type="button" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-[#14532d] hover:bg-[#114224] text-white shadow-sm">Save Start</button>' +
+              '<button id="btn-save-start-location" type="button" class="px-5 py-2.5 rounded-xl text-sm font-bold btn-brand text-white shadow-sm">Save Start</button>' +
             '</div>' +
           '</div>' +
         '</div>';
@@ -2378,7 +2444,7 @@
       const scopedCount = filterOrdersByArea(rows, state.mapAreaFilter).length;
       const chips =
         '<button type="button" data-map-area="All" class="map-area-chip shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ' +
-          (state.mapAreaFilter === 'All' ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') +
+          (state.mapAreaFilter === 'All' ? 'btn-brand shadow-sm' : 'bg-white text-[var(--od-ink)] border hover:bg-[var(--od-brand-mist)]') +
           '"><span>All areas</span><span class="text-[11px] px-1.5 rounded-full ' + (state.mapAreaFilter === 'All' ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + rows.length + '</span></button>' +
         keys.map((key) => {
           const active = state.mapAreaFilter === key;
@@ -2388,7 +2454,7 @@
         }).join('');
 
       const selectAreaAction = (mode === 'orders' && state.mapAreaFilter !== 'All')
-        ? '<button type="button" id="btn-select-area" class="shrink-0 px-3 py-1.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold">Select ' + escapeHtml(areaLabel) + ' (' + scopedCount + ')</button>'
+        ? '<button type="button" id="btn-select-area" class="btn-brand shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold">Select ' + escapeHtml(areaLabel) + ' (' + scopedCount + ')</button>'
         : '';
 
       return '<div class="space-y-1.5">' +
@@ -2442,8 +2508,8 @@
                 '<p class="text-[11px] text-slate-500 mt-0.5">From: <strong>' + escapeHtml(startLabel) + '</strong>' + (state.mapAreaFilter !== 'All' ? ' · Area: <strong>' + escapeHtml(getOrderAreaLabel(state.mapAreaFilter)) + '</strong>' : '') + '</p>' +
               '</div>' +
               '<div class="flex items-center gap-1.5">' +
-                '<a href="https://wa.me/?text=' + encodeURIComponent('🚚 Route (' + planned.length + ' stops · ~' + plan.totalRoadKm.toFixed(1) + ' km · ~' + totalTimeText + '):\nStart: ' + startLabel + '\n' + planned.map((st, i) => (i + 1) + '. ' + st.ord.customerName + ' — ' + formatOrderSummaryText(st.ord)).join('\n') + '\n\n🗺️ Maps:\n' + multiStopUrl) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm"><i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share</a>' +
-                '<a href="' + escapeHtml(multiStopUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"><i data-lucide="navigation" class="w-3.5 h-3.5"></i> Start Route</a>' +
+                '<a href="https://wa.me/?text=' + encodeURIComponent('🚚 Route (' + planned.length + ' stops · ~' + plan.totalRoadKm.toFixed(1) + ' km · ~' + totalTimeText + '):\nStart: ' + startLabel + '\n' + planned.map((st, i) => (i + 1) + '. ' + st.ord.customerName + ' — ' + formatOrderSummaryText(st.ord)).join('\n') + '\n\n🗺️ Maps:\n' + multiStopUrl) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-2 rounded-xl btn-brand text-white text-xs font-bold flex items-center gap-1 shadow-sm"><i data-lucide="share-2" class="w-3.5 h-3.5"></i> Share</a>' +
+                '<a href="' + escapeHtml(multiStopUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-2 rounded-xl btn-brand text-white text-xs font-bold flex items-center gap-1.5 shadow-sm"><i data-lucide="navigation" class="w-3.5 h-3.5"></i> Start Route</a>' +
               '</div>' +
             '</div>' +
             '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 text-[11px]">' +
@@ -2453,7 +2519,7 @@
             (mode === 'orders'
               ? '<div class="flex items-center justify-between gap-2">' +
                   '<button type="button" id="btn-select-all-route" class="text-[11px] font-bold text-slate-600 underline">' + escapeHtml(selectLabel) + '</button>' +
-                  '<button type="button" id="btn-create-selected-deliveries" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold' + (selectedCount ? '' : ' opacity-50') + '">Create Delivery (' + selectedCount + ')</button>' +
+                  '<button type="button" id="btn-create-selected-deliveries" class="btn-brand px-3 py-1.5 rounded-lg text-[11px] font-bold' + (selectedCount ? '' : ' opacity-50') + '">Create Delivery (' + selectedCount + ')</button>' +
                 '</div>'
               : '') +
             '<div class="space-y-1.5">' +
@@ -2481,7 +2547,7 @@
                       (idx > 0 ? '<button type="button" data-move-stop="' + idx + '" data-move-dir="-1" class="move-stop-btn w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold">↑</button>' : '') +
                       (idx < planned.length - 1 ? '<button type="button" data-move-stop="' + idx + '" data-move-dir="1" class="move-stop-btn w-7 h-7 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center text-xs font-bold">↓</button>' : '') +
                       (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn px-2 py-1.5 rounded-lg bg-white border border-emerald-200 text-emerald-800 hover:bg-emerald-50 text-[11px] font-bold" title="Edit pin">Pin</button>' : '') +
-                      '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address, ord.coords || stop.coords)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold">Go</a>' +
+                      '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address, ord.coords || stop.coords)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg btn-brand text-white text-xs font-bold">Go</a>' +
                     '</div>' +
                   '</div>' +
                 '</div>';
@@ -2495,7 +2561,7 @@
       const unpinnedHtml = unpinned.length > 0
         ? '<div class="bg-amber-50 rounded-2xl border border-amber-200 p-3.5 space-y-2">' +
             '<p class="text-xs font-bold text-amber-900">Without GPS pin (' + unpinned.length + ')</p>' +
-            unpinned.map((ord) => '<div class="flex items-center justify-between gap-2 text-xs bg-white rounded-xl p-2.5 border border-amber-200/70"><div class="min-w-0"><p class="font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + (ord.area ? ' · ' + escapeHtml(ord.area) : '') + '</p><p class="text-slate-500 truncate">' + escapeHtml(ord.address || 'No address') + '</p></div><div class="flex items-center gap-1.5 shrink-0">' + (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-bold">Set Pin</button>' : '') + '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address, ord.coords)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold">Maps</a></div></div>').join('') +
+            unpinned.map((ord) => '<div class="flex items-center justify-between gap-2 text-xs bg-white rounded-xl p-2.5 border border-amber-200/70"><div class="min-w-0"><p class="font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + (ord.area ? ' · ' + escapeHtml(ord.area) : '') + '</p><p class="text-slate-500 truncate">' + escapeHtml(ord.address || 'No address') + '</p></div><div class="flex items-center gap-1.5 shrink-0">' + (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn px-2.5 py-1 rounded-lg btn-brand font-bold">Set Pin</button>' : '') + '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address, ord.coords)) + '" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1 rounded-lg btn-brand font-bold">Maps</a></div></div>').join('') +
           '</div>'
         : '';
 
@@ -2653,7 +2719,7 @@
           '</div>' +
           (lead.address ? '<div class="rounded-xl border border-slate-200 bg-white p-3"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Saved address</p><p class="text-sm text-slate-800">' + escapeHtml(lead.address) + '</p>' + (lead.receiverName ? '<p class="text-xs text-slate-500 mt-1">Receiver: ' + escapeHtml(lead.receiverName) + (lead.receiverPhone ? ' · ' + escapeHtml(lead.receiverPhone) : '') + '</p>' : '') + '</div>' : '') +
           '<div class="flex gap-2">' +
-            '<button type="button" id="btn-360-book" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">Book again</button>' +
+            '<button type="button" id="btn-360-book" class="flex-1 py-2.5 rounded-xl btn-brand text-white text-sm font-bold">Book again</button>' +
             '<button type="button" id="btn-360-open-lead" class="px-3 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-50">Lead card</button>' +
             '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" class="px-3 py-2.5 rounded-xl border border-teal-200 bg-teal-50 text-teal-900 text-sm font-bold">Call</a>' +
           '</div>' +
@@ -2895,7 +2961,7 @@
           '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Vehicle Number (optional)</label><input name="vehicleNumber" value="' + escapeHtml(d.vehicleNumber) + '" placeholder="e.g. MH-31-AB-1234" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
           '<div class="pt-2 flex items-center justify-end gap-2">' +
             '<button type="button" data-close-modal class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
-            '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-[#14532d] hover:bg-[#114224] text-white shadow-sm">Save Contact Info</button>' +
+            '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold btn-brand text-white shadow-sm">Save Contact Info</button>' +
           '</div>' +
         '</form>';
 
@@ -2954,7 +3020,7 @@
             (isEdit ? '<button type="button" id="btn-delete-lead" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200">Delete Lead</button>' : '<span></span>') +
             '<div class="flex items-center gap-2">' +
               '<button type="button" data-close-modal class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
-              '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold bg-[#14532d] hover:bg-[#114224] text-white shadow-sm">' + (isEdit ? 'Save Changes' : 'Save Lead') + '</button>' +
+              '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-semibold btn-brand text-white shadow-sm">' + (isEdit ? 'Save Changes' : 'Save Lead') + '</button>' +
             '</div>' +
           '</div>' +
         '</form>';
@@ -3078,9 +3144,9 @@
             ? '<div class="bg-slate-50 rounded-xl p-3 border border-slate-100 text-xs text-slate-600 flex items-start gap-2"><i data-lucide="map-pin" class="w-4 h-4 text-slate-400 shrink-0 mt-0.5"></i><span>' + escapeHtml(lead.address) + '</span></div>'
             : '<div class="bg-slate-50 rounded-xl px-3 py-2 border border-dashed border-slate-200 text-xs text-slate-400 flex items-center gap-2"><i data-lucide="map-pin" class="w-3.5 h-3.5 shrink-0"></i><span>No address yet — enter it when confirming the order.</span></div>') +
           '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' +
-            '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="map-pin" class="w-4 h-4"></i> Request Address</a>' +
-            '<button id="btn-show-followup" type="button" class="w-full py-2.5 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="bell" class="w-4 h-4"></i> Set Follow-up' + (hasFollowUp(lead) ? ' · ' + escapeHtml(formatFollowUpLabel(lead.followUpDate)) : '') + '</button>' +
-            '<button id="btn-confirm-order-from-lead" type="button" class="w-full py-2.5 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Confirm Order</button>' +
+            '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 px-3.5 rounded-xl btn-brand text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="map-pin" class="w-4 h-4"></i> Request Address</a>' +
+            '<button id="btn-show-followup" type="button" class="btn-soft w-full py-2.5 px-3.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition border" style="border-color: var(--od-border);"><i data-lucide="bell" class="w-4 h-4"></i> Set Follow-up' + (hasFollowUp(lead) ? ' · ' + escapeHtml(formatFollowUpLabel(lead.followUpDate)) : '') + '</button>' +
+            '<button id="btn-confirm-order-from-lead" type="button" class="btn-brand w-full py-2.5 px-3.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition"><i data-lucide="check-circle-2" class="w-4 h-4"></i> Confirm Order</button>' +
           '</div>' +
           '<div id="log-call-panel" class="hidden border border-sky-300 rounded-xl p-3.5 bg-sky-50 space-y-3">' +
             '<div class="flex items-center justify-between gap-2">' +
@@ -3126,7 +3192,7 @@
             '</div>' +
             '<div class="flex items-center justify-end gap-2">' +
               (hasFollowUp(lead) ? '<button id="btn-clear-followup" type="button" class="px-3 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-white border border-slate-200">Clear</button>' : '') +
-              '<button id="btn-save-followup" type="button" class="px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-600 text-white shadow-sm">Save Follow-up</button>' +
+              '<button id="btn-save-followup" type="button" class="btn-brand px-4 py-2.5 rounded-xl text-xs font-bold">Save Follow-up</button>' +
             '</div>' +
           '</div>' +
           '<div class="border border-slate-200 rounded-xl p-3.5 bg-white space-y-2.5">' +
@@ -3217,7 +3283,7 @@
             const connected = key === 'connected';
             b.className = 'call-outcome-btn py-2.5 rounded-xl text-xs font-bold border transition ' +
               (active
-                ? (connected ? 'bg-emerald-600 text-white border-emerald-700' : 'bg-slate-700 text-white border-slate-800')
+                ? (connected ? 'btn-brand border-emerald-700' : 'bg-slate-700 text-white border-slate-800')
                 : 'bg-white border-sky-300 text-sky-950 hover:bg-sky-100');
           });
         };
@@ -3370,7 +3436,7 @@
             '<div class="flex items-center justify-between gap-2">' +
               '<label class="text-xs font-semibold text-slate-700">Order Items *</label>' +
               '<div class="flex items-center gap-1.5">' +
-                '<button type="button" id="btn-quick-add-orange" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-800 border border-orange-200">+ Orange</button>' +
+                '<button type="button" id="btn-quick-add-orange" class="text-[11px] font-semibold px-2 py-1 rounded-lg btn-soft border" style="border-color: var(--od-border);">+ Orange</button>' +
                 '<button type="button" id="btn-quick-add-mosambi" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-lime-50 hover:bg-lime-100 text-lime-800 border border-lime-200">+ Mosambi</button>' +
                 '<button type="button" id="btn-add-custom-item" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200">+ Other</button>' +
               '</div>' +
@@ -3412,7 +3478,7 @@
             (isEdit ? '<button type="button" id="btn-delete-order" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200">Delete Order</button>' : '<span></span>') +
             '<div class="flex items-center gap-2">' +
               '<button type="button" data-close-modal class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
-              '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">' + (isEdit ? 'Save Changes' : 'Confirm Booking') + '</button>' +
+              '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold btn-brand text-white shadow-sm">' + (isEdit ? 'Save Changes' : 'Confirm Booking') + '</button>' +
             '</div>' +
           '</div>' +
         '</form>';
@@ -3719,7 +3785,7 @@
       const filteredDep = deprioritizedLeads.filter(matchesSearch);
 
       const setupBanner = !state.settings.companyName
-        ? '<div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i data-lucide="sparkles" class="w-4 h-4 text-[#14532d] shrink-0"></i><span class="text-xs font-medium text-emerald-950 truncate">One-time setup: add your company name &amp; logo</span></div><button type="button" id="btn-goto-setup" class="text-xs font-bold text-[#14532d] bg-white border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100 shrink-0">Set Up</button></div>'
+        ? '<div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i data-lucide="sparkles" class="w-4 h-4 text-[#2d6a4f] shrink-0"></i><span class="text-xs font-medium text-emerald-950 truncate">One-time setup: add your company name &amp; logo</span></div><button type="button" id="btn-goto-setup" class="text-xs font-bold text-[#2d6a4f] bg-white border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100 shrink-0">Set Up</button></div>'
         : '';
 
       const pipe = leadPipelineCounts(state.leads);
@@ -3735,16 +3801,16 @@
         '<div class="desk-only bg-white rounded-2xl border border-slate-200/80 p-3 lg:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">' +
           '<div class="flex items-center justify-between gap-2 mb-2.5">' +
             '<div><p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lead pipeline</p><p class="text-sm font-extrabold text-slate-900">Warm leads → booked customers</p></div>' +
-            '<button type="button" id="btn-pipeline-book" class="inline-flex px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">Book Order</button>' +
+            '<button type="button" id="btn-pipeline-book" class="inline-flex px-3 py-1.5 rounded-lg btn-brand text-white text-[11px] font-bold">Book Order</button>' +
           '</div>' +
           '<div class="grid grid-cols-6 gap-2">' +
             [
               ['New', pipe.new, 'bg-sky-50 border-sky-200 text-sky-900', 'text-sky-700'],
               ['Contacted', pipe.contacted, 'bg-indigo-50 border-indigo-200 text-indigo-900', 'text-indigo-700'],
               ['Interested', pipe.interested, 'bg-emerald-50 border-emerald-200 text-emerald-900', 'text-emerald-700'],
-              ['Ordered', pipe.ordered, 'bg-amber-50 border-amber-200 text-amber-950', 'text-amber-800'],
+              ['Ordered', pipe.ordered, 'bg-[var(--od-brand-mist)] border-[var(--od-border)] text-[var(--od-brand-deep)]', 'text-[var(--od-brand)]'],
               ['Not Int.', pipe.notInterested, 'bg-slate-50 border-slate-200 text-slate-800', 'text-slate-600'],
-              ['Active', pipe.active, 'bg-teal-50 border-teal-200 text-teal-900', 'text-teal-700']
+              ['Active', pipe.active, 'bg-[var(--od-brand-soft)] border-[var(--od-border)] text-[var(--od-brand-deep)]', 'text-[var(--od-brand)]']
             ].map(([label, n, boxCls, labelCls]) =>
               '<div class="rounded-xl border px-2.5 py-2 text-center ' + boxCls + '">' +
                 '<p class="text-lg font-extrabold">' + n + '</p>' +
@@ -3755,15 +3821,15 @@
         '</div>';
 
       const followUpAlert = todayFollowUpCount > 0 && !viewingFollowups
-        ? '<button type="button" id="btn-expand-followups" class="w-full bg-amber-50 border border-amber-300 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-amber-100/80 transition">' +
+        ? '<button type="button" id="btn-expand-followups" class="w-full rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition hover:opacity-95" style="background: var(--od-brand-mist); border: 1px solid var(--od-border);">' +
             '<div class="flex items-center gap-2 min-w-0">' +
-              '<span class="w-8 h-8 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0"><i data-lucide="bell" class="w-4 h-4"></i></span>' +
+              '<span class="w-8 h-8 rounded-full btn-brand flex items-center justify-center shrink-0"><i data-lucide="bell" class="w-4 h-4"></i></span>' +
               '<div class="min-w-0">' +
-                '<p class="text-sm font-bold text-amber-950">' + todayFollowUpCount + ' follow-up' + (todayFollowUpCount === 1 ? '' : 's') + ' due today</p>' +
-                '<p class="text-[11px] text-amber-800/80 truncate">Tap to expand Follow-ups</p>' +
+                '<p class="text-sm font-bold text-[var(--od-brand-deep)]">' + todayFollowUpCount + ' follow-up' + (todayFollowUpCount === 1 ? '' : 's') + ' due today</p>' +
+                '<p class="text-[11px] text-[var(--od-muted)] truncate">Tap to expand Follow-ups</p>' +
               '</div>' +
             '</div>' +
-            '<i data-lucide="chevron-down" class="w-4 h-4 text-amber-700 shrink-0"></i>' +
+            '<i data-lucide="chevron-down" class="w-4 h-4 text-[var(--od-brand)] shrink-0"></i>' +
           '</button>'
         : '';
 
@@ -3771,15 +3837,15 @@
         const active = state.leadFilter === st;
         const count = counts[st];
         const activeCls = st === 'Followups'
-          ? (active ? 'bg-amber-500 text-white shadow-sm' : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100')
-          : (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50');
+          ? (active ? 'btn-brand shadow-sm' : 'bg-[var(--od-brand-mist)] text-[var(--od-brand-deep)] border hover:bg-[var(--od-brand-soft)]')
+          : (active ? 'btn-brand shadow-sm' : 'bg-white text-[var(--od-ink)] border hover:bg-[var(--od-brand-mist)]');
         const badgeCls = st === 'Followups'
-          ? (active ? 'bg-white/25 text-white' : (todayFollowUpCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-200 text-amber-900'))
-          : (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600');
+          ? (active ? 'bg-white/25 text-white' : (todayFollowUpCount > 0 ? 'bg-[var(--od-brand)] text-white' : 'bg-[var(--od-chip)] text-[var(--od-chip-text)]'))
+          : (active ? 'bg-white/20 text-white' : 'bg-[var(--od-chip)] text-[var(--od-chip-text)]');
         const badgeVal = st === 'Followups' && todayFollowUpCount > 0 ? todayFollowUpCount : count;
         const shortLabel = st === 'Not Interested' ? 'Not Int.' : (st === 'Followups' ? 'Follow-ups' : st);
         const hideOnMobile = (!active && (st === 'Contacted' || st === 'Not Interested')) ? ' mobile-hide' : '';
-        return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn' + hideOnMobile + ' shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ' + activeCls + '"><span class="lg:hidden">' + shortLabel + '</span><span class="hidden lg:inline">' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 rounded-full ' + badgeCls + '">' + badgeVal + '</span>' : '') + '</button>';
+        return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn' + hideOnMobile + ' shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ' + activeCls + '"' + (active ? '' : ' style="border-color: var(--od-border);"') + '><span class="lg:hidden">' + shortLabel + '</span><span class="hidden lg:inline">' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 rounded-full ' + badgeCls + '">' + badgeVal + '</span>' : '') + '</button>';
       }).join('');
 
       const renderFollowUpRow = (lead) => {
@@ -3800,8 +3866,8 @@
 
       const followUpsSectionHtml = (!viewingFollowups && filteredFollowUps.length > 0)
         ? '<div>' +
-            '<button id="btn-toggle-followups" type="button" class="w-full ' + (todayFollowUpCount > 0 ? 'bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300' : 'bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200') + ' rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-bold transition">' +
-              '<span class="flex items-center gap-2"><i data-lucide="bell" class="w-4 h-4 text-amber-700"></i> Follow-ups (' + filteredFollowUps.length + ')' + (todayFollowUpCount > 0 ? ' · ' + todayFollowUpCount + ' due today' : '') + '</span>' +
+            '<button id="btn-toggle-followups" type="button" class="w-full rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-bold transition hover:opacity-95" style="background: var(--od-brand-mist); color: var(--od-brand-deep); border: 1px solid var(--od-border);">' +
+              '<span class="flex items-center gap-2"><i data-lucide="bell" class="w-4 h-4 text-[var(--od-brand)]"></i> Follow-ups (' + filteredFollowUps.length + ')' + (todayFollowUpCount > 0 ? ' · ' + todayFollowUpCount + ' due today' : '') + '</span>' +
               '<i data-lucide="' + (state.showFollowUps ? 'chevron-up' : 'chevron-down') + '" class="w-4 h-4"></i>' +
             '</button>' +
             (state.showFollowUps
@@ -3822,7 +3888,7 @@
                   ? '<span class="lead-call-hint text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + (lead.lastCallConnected ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">Call ' + escapeHtml(formatCallTime(lead.lastCalledAt).split(',')[0] || '') + '</span>'
                   : '';
                 return '<div class="relative overflow-hidden rounded-2xl">' +
-                  '<div class="absolute inset-0 bg-amber-500 text-white flex items-center justify-end px-5 gap-2 text-xs font-bold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
+                  '<div class="absolute inset-0 btn-brand flex items-center justify-end px-5 gap-2 text-xs font-bold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
                   '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card lead-card-mobile swipe-lead-card relative bg-white rounded-2xl border border-slate-200/70 p-3 lg:p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer space-y-0 lg:space-y-2.5">' +
                     '<div class="flex items-center justify-between gap-2.5">' +
                       '<div class="flex items-center gap-2.5 min-w-0 flex-1">' +
@@ -3889,7 +3955,7 @@
                     '</div>' +
                     '<div class="flex items-center gap-1.5 shrink-0">' +
                       '<button type="button" data-open-customer-360="' + lead.id + '" data-stop-prop="true" class="open-customer-360-btn desk-only px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold">Profile</button>' +
-                      '<button type="button" data-repeat-order="' + lead.id + '" data-stop-prop="true" class="repeat-order-btn px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Book</button>' +
+                      '<button type="button" data-repeat-order="' + lead.id + '" data-stop-prop="true" class="repeat-order-btn px-2.5 py-1.5 rounded-lg btn-brand text-white text-xs font-bold">Book</button>' +
                     '</div>' +
                   '</div>';
                 }).join('') + '</div>'
@@ -3954,11 +4020,11 @@
         : '';
 
       const farmWidgetHtml =
-        '<div class="bg-white rounded-2xl border border-slate-200/70 p-3 lg:p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-2 lg:space-y-2.5">' +
+        '<div class="od-card rounded-2xl p-3 lg:p-3.5 space-y-2 lg:space-y-2.5">' +
           '<div class="grid grid-cols-3 divide-x divide-slate-100 text-center">' +
-            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Oranges</p><p class="text-sm lg:text-base font-extrabold text-orange-700">' + totalOrangeKg + ' kg</p></div>' +
-            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Mosambi</p><p class="text-sm lg:text-base font-extrabold text-lime-700">' + totalMosambiKg + ' kg</p></div>' +
-            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Orders</p><p class="text-sm lg:text-base font-extrabold text-slate-900 leading-tight">' + dateScopedOrders.length + '</p><p class="text-[11px] font-bold text-emerald-700">₹' + totalOrderValue.toLocaleString('en-IN') + '</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-[var(--od-muted)]">Oranges</p><p class="text-sm lg:text-base font-extrabold text-[var(--od-brand-deep)]">' + totalOrangeKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-[var(--od-muted)]">Mosambi</p><p class="text-sm lg:text-base font-extrabold text-[var(--od-brand)]">' + totalMosambiKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-[var(--od-muted)]">Orders</p><p class="text-sm lg:text-base font-extrabold text-[var(--od-ink)] leading-tight">' + dateScopedOrders.length + '</p><p class="text-[11px] font-bold text-[var(--od-brand)]">₹' + totalOrderValue.toLocaleString('en-IN') + '</p></div>' +
           '</div>' +
           (otherKeys.length > 0
             ? '<div class="flex flex-wrap gap-1.5 text-[11px] justify-center">' + otherKeys.map((k) => '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">' + escapeHtml(k) + ': ' + otherItemsMap[k] + ' kg</span>').join('') + '</div>'
@@ -3968,8 +4034,8 @@
             ? '<div class="farm-widget-actions flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">' +
                 '<span class="text-[11px] text-slate-500 truncate mobile-hide">' + (state.deliveryInfo.farmPhone ? ('Farm: ' + escapeHtml(state.deliveryInfo.farmPhone)) : 'Farm summary ready') + '</span>' +
                 '<div class="flex items-center gap-1.5 shrink-0 w-full lg:w-auto justify-end">' +
-                  '<button type="button" id="btn-print-total-orders" class="desk-action px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Total Order Print</button>' +
-                  '<a href="' + escapeHtml(farmWaUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="send" class="w-3.5 h-3.5"></i> Send to Farm</a>' +
+                  '<button type="button" id="btn-print-total-orders" class="desk-action px-3 py-1.5 rounded-xl bg-white border text-xs font-bold flex items-center gap-1.5 hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border); color: var(--od-ink);"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Total Order Print</button>' +
+                  '<a href="' + escapeHtml(farmWaUrl) + '" target="_blank" rel="noopener noreferrer" class="btn-brand px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5"><i data-lucide="send" class="w-3.5 h-3.5"></i> Send to Farm</a>' +
                 '</div>' +
               '</div>'
             : '') +
@@ -3992,7 +4058,7 @@
         { id: 'Paid', label: 'Paid', full: 'Paid', count: paidCount }
       ].map((f) => {
         const active = state.orderFilter === f.id;
-        return '<button type="button" data-order-filter="' + f.id + '" class="order-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') + '"><span class="lg:hidden">' + f.label + '</span><span class="hidden lg:inline">' + f.full + '</span><span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + f.count + '</span></button>';
+        return '<button type="button" data-order-filter="' + f.id + '" class="order-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'btn-brand shadow-sm' : 'bg-white text-[var(--od-ink)] border hover:bg-[var(--od-brand-mist)]') + '"' + (active ? '' : ' style="border-color: var(--od-border);"') + '><span class="lg:hidden">' + f.label + '</span><span class="hidden lg:inline">' + f.full + '</span><span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-[var(--od-chip)] text-[var(--od-chip-text)]') + '">' + f.count + '</span></button>';
       }).join('');
 
       const viewToggleHtml =
@@ -4004,7 +4070,7 @@
               : '') +
             '<div class="grid grid-cols-2 gap-0.5 bg-slate-200/70 p-0.5 rounded-xl">' +
               '<button type="button" data-order-view="list" class="order-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.orderViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i><span class="hidden sm:inline">List</span></button>' +
-              '<button type="button" data-order-view="map" class="order-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.orderViewMode === 'map' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i><span class="hidden sm:inline">Map</span></button>' +
+              '<button type="button" data-order-view="map" class="order-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.orderViewMode === 'map' ? 'btn-brand shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i><span class="hidden sm:inline">Map</span></button>' +
             '</div>' +
           '</div>' +
         '</div>';
@@ -4029,26 +4095,26 @@
             const items = getOrderItems(ord);
             const total = getOrderTotal(ord);
             const delCharge = Number(ord.deliveryCharge) || 0;
-            const itemBadges = items.map((it) => '<span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-800 border border-orange-200">' + formatItemEmoji(it.name) + escapeHtml(it.quantityKg) + ' kg ' + escapeHtml(it.name) + (it.amount ? ' · ₹' + escapeHtml(it.amount) : '') + '</span>').join('');
-            return '<div class="bg-white rounded-2xl border border-slate-200/80 p-3 lg:p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2.5 lg:space-y-3">' +
+            const itemBadges = items.map((it) => '<span class="chip-item text-xs font-semibold px-2.5 py-0.5 rounded-full">' + escapeHtml(it.quantityKg) + ' kg ' + escapeHtml(it.name) + (it.amount ? ' · ₹' + escapeHtml(it.amount) : '') + '</span>').join('');
+            return '<div class="od-card rounded-2xl p-3 lg:p-4 space-y-2.5 lg:space-y-3">' +
               '<div class="flex items-start justify-between gap-2">' +
                 '<div class="min-w-0">' +
-                  '<div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-sm lg:text-[15px] font-bold text-slate-900">' + escapeHtml(ord.customerName) + '</h3>' + (ord.area ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">' + escapeHtml(ord.area) + '</span>' : '') + '</div>' +
-                  '<div class="flex items-center gap-1.5 flex-wrap mt-1">' + itemBadges + (delCharge > 0 ? '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">+ ₹' + escapeHtml(delCharge) + ' del.</span>' : '') + '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">' + escapeHtml(formatDeliveryDateLabel(ord.deliveryDate || getLocalDateStr(0))) + '</span></div>' +
-                  '<p class="text-xs text-slate-500 mt-1 truncate">' + escapeHtml(ord.address) + '</p>' +
+                  '<div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-sm lg:text-[15px] font-bold text-[var(--od-ink)]">' + escapeHtml(ord.customerName) + '</h3>' + (ord.area ? '<span class="chip-meta text-[10px] font-semibold px-2 py-0.5 rounded-full">' + escapeHtml(ord.area) + '</span>' : '') + '</div>' +
+                  '<div class="flex items-center gap-1.5 flex-wrap mt-1.5">' + itemBadges + (delCharge > 0 ? '<span class="chip-item text-[11px] font-semibold px-2 py-0.5 rounded-full">+ ₹' + escapeHtml(delCharge) + ' del.</span>' : '') + '<span class="chip-meta text-[11px] font-semibold px-2 py-0.5 rounded-full">' + escapeHtml(formatDeliveryDateLabel(ord.deliveryDate || getLocalDateStr(0))) + '</span></div>' +
+                  '<p class="text-xs text-[var(--od-muted)] mt-1.5 truncate">' + escapeHtml(ord.address) + '</p>' +
                 '</div>' +
-                (total > 0 ? '<div class="text-right shrink-0"><span class="text-sm font-extrabold text-slate-900">₹' + escapeHtml(total) + '</span></div>' : '') +
+                (total > 0 ? '<div class="text-right shrink-0"><span class="text-sm font-extrabold text-[var(--od-brand-deep)]">₹' + escapeHtml(total) + '</span></div>' : '') +
               '</div>' +
-              (ord.notes ? '<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100 line-clamp-2">' + escapeHtml(ord.notes) + '</p>' : '') +
-              '<div class="order-card-actions flex items-center justify-between gap-2 pt-1 border-t border-slate-100">' +
-                '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-2.5 py-1 rounded-full border transition ' + (isPaid ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200') + '">' + (isPaid ? '✓ Paid' : 'Collect') + '</button>' +
+              (ord.notes ? '<p class="text-xs text-[var(--od-muted)] rounded-lg px-2.5 py-1.5 line-clamp-2" style="background: var(--od-brand-mist);">' + escapeHtml(ord.notes) + '</p>' : '') +
+              '<div class="order-card-actions flex items-center justify-between gap-2 pt-1 border-t" style="border-color: var(--od-border);">' +
+                '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-2.5 py-1 rounded-full border transition ' + (isPaid ? 'status-paid' : 'status-collect') + '">' + (isPaid ? '✓ Paid' : 'Collect') + '</button>' +
                 '<div class="flex items-center gap-1.5">' +
-                  '<a href="' + escapeHtml(getOrderConfirmedWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Order Confirmed WhatsApp" class="w-8 h-8 lg:w-auto lg:px-2.5 lg:py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-[11px] font-bold flex items-center justify-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span class="hidden lg:inline">Confirm Msg</span></a>' +
-                  '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
-                  '<button type="button" data-delete-order="' + ord.id + '" title="Delete order" class="delete-order-btn desk-action p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
+                  '<a href="' + escapeHtml(getOrderConfirmedWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Order Confirmed WhatsApp" class="btn-soft w-8 h-8 lg:w-auto lg:px-2.5 lg:py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span class="hidden lg:inline">Confirm Msg</span></a>' +
+                  '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-lg border bg-white text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border);"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
+                  '<button type="button" data-delete-order="' + ord.id + '" title="Delete order" class="delete-order-btn desk-action p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
                 '</div>' +
               '</div>' +
-              '<button type="button" data-create-delivery="' + ord.id + '" class="create-delivery-btn w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="truck" class="w-4 h-4"></i><span class="lg:hidden">Create Delivery</span><span class="hidden lg:inline">Create Delivery (Send to Deliveries)</span></button>' +
+              '<button type="button" data-create-delivery="' + ord.id + '" class="create-delivery-btn btn-brand w-full py-2.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition"><i data-lucide="truck" class="w-4 h-4"></i><span class="lg:hidden">Create Delivery</span><span class="hidden lg:inline">Create Delivery (Send to Deliveries)</span></button>' +
             '</div>';
           }).join('');
 
@@ -4081,11 +4147,11 @@
       const pendingCollectAmt = summarySource.filter((o) => o.paymentStatus === 'Collect').reduce((s, o) => s + getOrderTotal(o), 0);
 
       const summaryHtml =
-        '<div class="bg-white rounded-2xl border border-slate-200/70 p-3 lg:p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-2 lg:space-y-2.5">' +
+        '<div class="od-card rounded-2xl p-3 lg:p-3.5 space-y-2 lg:space-y-2.5">' +
           '<div class="grid grid-cols-3 divide-x divide-slate-100 text-center">' +
-            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Oranges</p><p class="text-sm lg:text-base font-extrabold text-orange-700">' + pendingOrangeKg + ' kg</p></div>' +
-            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Mosambi</p><p class="text-sm lg:text-base font-extrabold text-lime-700">' + pendingMosambiKg + ' kg</p></div>' +
-            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Collect</p><p class="text-sm lg:text-base font-extrabold ' + (pendingCollectAmt > 0 ? 'text-rose-600' : 'text-emerald-700') + '">₹' + pendingCollectAmt + '</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-[var(--od-muted)]">Oranges</p><p class="text-sm lg:text-base font-extrabold text-[var(--od-brand-deep)]">' + pendingOrangeKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-[var(--od-muted)]">Mosambi</p><p class="text-sm lg:text-base font-extrabold text-[var(--od-brand)]">' + pendingMosambiKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-[var(--od-muted)]">Collect</p><p class="text-sm lg:text-base font-extrabold ' + (pendingCollectAmt > 0 ? 'text-[var(--od-collect-text)]' : 'text-[var(--od-brand)]') + '">₹' + pendingCollectAmt + '</p></div>' +
           '</div>' +
           '<div class="desk-only flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
             '<span class="text-[11px] text-slate-500 truncate"><strong class="text-slate-700">' + escapeHtml(state.deliveryInfo.driverName) + '</strong> · ' + escapeHtml(state.deliveryInfo.driverPhones) + (state.deliveryInfo.vehicleNumber ? ' · ' + escapeHtml(state.deliveryInfo.vehicleNumber) : '') + '</span>' +
@@ -4098,9 +4164,9 @@
       const toggleHtml =
         '<div class="flex items-center gap-2">' +
           '<div class="flex-1 grid grid-cols-3 gap-0.5 bg-slate-200/70 p-0.5 rounded-xl min-w-0">' +
-            '<button type="button" data-delivery-filter="Today" class="delivery-filter-btn py-2 rounded-lg text-[11px] lg:text-xs font-bold transition ' + (state.deliveryFilter === 'Today' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-700') + '">Today (' + todayOrders.length + ')</button>' +
-            '<button type="button" data-delivery-filter="Upcoming" class="delivery-filter-btn py-2 rounded-lg text-[11px] lg:text-xs font-bold transition ' + (state.deliveryFilter === 'Upcoming' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-700') + '">Soon (' + upcomingOrders.length + ')</button>' +
-            '<button type="button" data-delivery-filter="Delivered" class="delivery-filter-btn py-2 rounded-lg text-[11px] lg:text-xs font-bold transition ' + (state.deliveryFilter === 'Delivered' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-700') + '">Done (' + deliveredOrders.length + ')</button>' +
+            '<button type="button" data-delivery-filter="Today" class="delivery-filter-btn py-2 rounded-lg text-[11px] lg:text-xs font-bold transition ' + (state.deliveryFilter === 'Today' ? 'btn-brand shadow-sm' : 'text-[var(--od-ink)]') + '">Today (' + todayOrders.length + ')</button>' +
+            '<button type="button" data-delivery-filter="Upcoming" class="delivery-filter-btn py-2 rounded-lg text-[11px] lg:text-xs font-bold transition ' + (state.deliveryFilter === 'Upcoming' ? 'btn-brand shadow-sm' : 'text-[var(--od-ink)]') + '">Soon (' + upcomingOrders.length + ')</button>' +
+            '<button type="button" data-delivery-filter="Delivered" class="delivery-filter-btn py-2 rounded-lg text-[11px] lg:text-xs font-bold transition ' + (state.deliveryFilter === 'Delivered' ? 'btn-brand shadow-sm' : 'text-[var(--od-ink)]') + '">Done (' + deliveredOrders.length + ')</button>' +
           '</div>' +
           '<div class="flex items-center gap-1.5 shrink-0">' +
             (list.length > 0
@@ -4108,7 +4174,7 @@
               : '') +
             '<div class="grid grid-cols-2 gap-0.5 bg-slate-200/70 p-0.5 rounded-xl">' +
               '<button type="button" data-del-view="list" title="List view" class="del-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.deliveryViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i></button>' +
-              '<button type="button" data-del-view="map" title="Map & Shortest Route" class="del-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.deliveryViewMode === 'map' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i></button>' +
+              '<button type="button" data-del-view="map" title="Map & Shortest Route" class="del-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.deliveryViewMode === 'map' ? 'btn-brand shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i></button>' +
             '</div>' +
           '</div>' +
         '</div>';
@@ -4130,50 +4196,50 @@
             const items = getOrderItems(ord);
             const total = getOrderTotal(ord);
             const delCharge = Number(ord.deliveryCharge) || 0;
-            const itemsHtml = items.map((it) => '<span class="inline-flex items-center gap-1 text-sm font-extrabold px-3 py-1 rounded-xl bg-orange-100 text-orange-950">' + formatItemEmoji(it.name) + escapeHtml(it.quantityKg) + ' kg ' + escapeHtml(it.name) + '</span>').join('');
-            return '<div class="bg-white rounded-2xl border ' + (isDelivered ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200') + ' p-3 lg:p-4 shadow-sm space-y-2.5 lg:space-y-3">' +
+            const itemsHtml = items.map((it) => '<span class="chip-item inline-flex items-center gap-1 text-sm font-bold px-3 py-1 rounded-xl">' + escapeHtml(it.quantityKg) + ' kg ' + escapeHtml(it.name) + '</span>').join('');
+            return '<div class="od-card rounded-2xl p-3 lg:p-4 space-y-2.5 lg:space-y-3' + (isDelivered ? ' opacity-95' : '') + '">' +
               '<div class="space-y-1.5 lg:space-y-2">' +
                 '<div class="flex items-start justify-between gap-2">' +
-                  '<div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-[15px] lg:text-base font-extrabold text-slate-900">' + escapeHtml(ord.customerName) + '</h3>' +
-                    '<button type="button" data-print-label="' + ord.id + '" title="Print A5 label" class="print-label-btn desk-only inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold shrink-0"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print</button>' +
-                    (ord.area ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">' + escapeHtml(ord.area) + '</span>' : '') +
-                  '</div><a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="text-xs font-medium text-slate-500 hover:text-teal-700 mt-0.5 inline-block">' + escapeHtml(ord.phone) + '</a></div>' +
-                  (!state.lockedFather && state.role !== 'father' ? '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn desk-only p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 shrink-0"><i data-lucide="pencil" class="w-4 h-4"></i></button>' : '') +
+                  '<div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-[15px] lg:text-base font-extrabold text-[var(--od-ink)]">' + escapeHtml(ord.customerName) + '</h3>' +
+                    '<button type="button" data-print-label="' + ord.id + '" title="Print A5 label" class="print-label-btn desk-only inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[var(--od-muted)] text-[11px] font-bold shrink-0 hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border);"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print</button>' +
+                    (ord.area ? '<span class="chip-meta text-[10px] font-semibold px-2 py-0.5 rounded-full">' + escapeHtml(ord.area) + '</span>' : '') +
+                  '</div><a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="text-xs font-medium text-[var(--od-muted)] hover:text-[var(--od-brand)] mt-0.5 inline-block">' + escapeHtml(ord.phone) + '</a></div>' +
+                  (!state.lockedFather && state.role !== 'father' ? '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn desk-only p-1.5 rounded-lg border bg-white text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)] shrink-0" style="border-color: var(--od-border);"><i data-lucide="pencil" class="w-4 h-4"></i></button>' : '') +
                 '</div>' +
-                '<div class="flex flex-wrap gap-1.5">' + itemsHtml + (delCharge > 0 ? '<span class="inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700">+ ₹' + escapeHtml(delCharge) + '</span>' : '') + '</div>' +
+                '<div class="flex flex-wrap gap-1.5">' + itemsHtml + (delCharge > 0 ? '<span class="chip-item inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-xl">+ ₹' + escapeHtml(delCharge) + '</span>' : '') + '</div>' +
               '</div>' +
-              '<div class="bg-slate-50 rounded-xl px-3 py-2.5 border border-slate-200/70 space-y-1"><p class="text-sm font-medium text-slate-800 leading-snug line-clamp-2">' + escapeHtml(ord.address) + '</p>' +
+              '<div class="rounded-xl px-3 py-2.5 space-y-1" style="background: var(--od-brand-mist); border: 1px solid var(--od-border);"><p class="text-sm font-medium text-[var(--od-ink)] leading-snug line-clamp-2">' + escapeHtml(ord.address) + '</p>' +
                 ((ord.receiverName || ord.receiverPhone)
-                  ? '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/80 text-xs">' +
-                      '<span class="font-semibold text-slate-700 truncate">' + escapeHtml(ord.receiverName || 'Receiver') + (ord.receiverPhone ? ' · ' + escapeHtml(ord.receiverPhone) : '') + '</span>' +
-                      (ord.receiverPhone ? '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone)) + '" class="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-teal-800 font-bold shrink-0">Call</a>' : '') +
+                  ? '<div class="flex items-center justify-between gap-2 pt-1 border-t text-xs" style="border-color: var(--od-border);">' +
+                      '<span class="font-semibold text-[var(--od-ink)] truncate">' + escapeHtml(ord.receiverName || 'Receiver') + (ord.receiverPhone ? ' · ' + escapeHtml(ord.receiverPhone) : '') + '</span>' +
+                      (ord.receiverPhone ? '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone)) + '" class="btn-soft px-2 py-0.5 rounded-md font-bold shrink-0">Call</a>' : '') +
                     '</div>'
                   : '') +
-                (ord.notes ? '<p class="text-xs text-slate-500 truncate">' + escapeHtml(ord.notes) + '</p>' : '') +
+                (ord.notes ? '<p class="text-xs text-[var(--od-muted)] truncate">' + escapeHtml(ord.notes) + '</p>' : '') +
               '</div>' +
-              '<div class="rounded-xl px-3 py-2 flex items-center justify-between gap-2 ' + (isPaid ? 'bg-emerald-50 border border-emerald-300' : 'bg-rose-50 border border-rose-300') + '">' +
-                '<div class="flex items-center gap-2 min-w-0"><i data-lucide="' + (isPaid ? 'check-circle-2' : 'indian-rupee') + '" class="w-4 h-4 shrink-0 ' + (isPaid ? 'text-emerald-600' : 'text-rose-600') + '"></i><span class="text-sm font-bold truncate ' + (isPaid ? 'text-emerald-900' : 'text-rose-900') + '">' + (isPaid ? ('Paid' + (total > 0 ? ' · ₹' + total : '')) : ('Collect' + (total > 0 ? ' · ₹' + total : ''))) + '</span></div>' +
+              '<div class="rounded-xl px-3 py-2 flex items-center justify-between gap-2 border ' + (isPaid ? 'status-paid' : 'status-collect') + '">' +
+                '<div class="flex items-center gap-2 min-w-0"><i data-lucide="' + (isPaid ? 'check-circle-2' : 'indian-rupee') + '" class="w-4 h-4 shrink-0"></i><span class="text-sm font-bold truncate">' + (isPaid ? ('Paid' + (total > 0 ? ' · ₹' + total : '')) : ('Collect' + (total > 0 ? ' · ₹' + total : ''))) + '</span></div>' +
                 (!isPaid
-                  ? '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm shrink-0">Paid</button>'
-                  : '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-[11px] font-semibold text-emerald-700 underline shrink-0">Undo</button>') +
+                  ? '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn btn-brand text-xs font-bold px-3 py-1.5 rounded-lg shrink-0">Paid</button>'
+                  : '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-[11px] font-semibold underline shrink-0" style="color: var(--od-brand);">Undo</button>') +
               '</div>' +
               (isDelivered
                 ? buildOrderRatingHtml(ord) +
                   '<div class="grid grid-cols-2 gap-2">' +
-                    '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
-                    '<button type="button" data-send-feedback="' + ord.id + '" class="send-feedback-btn py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition ' + (ord.feedbackSent ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white') + '"><i data-lucide="message-circle" class="w-4 h-4"></i> ' + (ord.feedbackSent ? 'Sent ✓' : 'Feedback') + '</button>' +
+                    '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="btn-soft py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4"></i> Call</a>' +
+                    '<button type="button" data-send-feedback="' + ord.id + '" class="send-feedback-btn py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition ' + (ord.feedbackSent ? 'btn-soft border' : 'btn-brand') + '"><i data-lucide="message-circle" class="w-4 h-4"></i> ' + (ord.feedbackSent ? 'Sent ✓' : 'Feedback') + '</button>' +
                   '</div>'
                 : '<div class="grid grid-cols-2 gap-2">' +
-                    '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
-                    '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="message-circle" class="w-4 h-4 text-emerald-700"></i> Notify</a>' +
-                    (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn desk-only py-2.5 px-2 rounded-xl bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-50 font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="map-pin" class="w-4 h-4"></i> ' + (extractLatLng(ord.mapsUrl, ord.coords) ? 'Edit Pin' : 'Set Pin') + '</button>' : '') +
-                    '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address, ord.coords)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition col-span-2 lg:col-span-1"><i data-lucide="navigation" class="w-4 h-4"></i> Navigate</a>' +
+                    '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="btn-soft py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4"></i> Call</a>' +
+                    '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" class="btn-soft py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="message-circle" class="w-4 h-4"></i> Notify</a>' +
+                    (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn desk-only py-2.5 px-2 rounded-xl bg-white border font-bold text-xs flex items-center justify-center gap-1.5 transition hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border); color: var(--od-brand);"><i data-lucide="map-pin" class="w-4 h-4"></i> ' + (extractLatLng(ord.mapsUrl, ord.coords) ? 'Edit Pin' : 'Set Pin') + '</button>' : '') +
+                    '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address, ord.coords)) + '" target="_blank" rel="noopener noreferrer" class="btn-brand py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition col-span-2 lg:col-span-1"><i data-lucide="navigation" class="w-4 h-4"></i> Navigate</a>' +
                   '</div>'
               ) +
               (state.deliveryFilter === 'Upcoming' && !state.lockedFather && state.role !== 'father'
-                ? '<button type="button" data-move-to-orders="' + ord.id + '" class="move-to-orders-btn desk-only w-full py-2.5 px-4 rounded-xl font-bold text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 flex items-center justify-center gap-2 transition"><i data-lucide="arrow-left-circle" class="w-4 h-4"></i> Move Back to Orders</button>'
+                ? '<button type="button" data-move-to-orders="' + ord.id + '" class="move-to-orders-btn desk-only w-full py-2.5 px-4 rounded-xl font-bold text-xs bg-white hover:bg-[var(--od-brand-mist)] text-[var(--od-ink)] border flex items-center justify-center gap-2 transition" style="border-color: var(--od-border);"><i data-lucide="arrow-left-circle" class="w-4 h-4"></i> Move Back to Orders</button>'
                 : '') +
-              '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-2.5 lg:py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ' + (isDelivered ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm') + '"><i data-lucide="' + (isDelivered ? 'rotate-ccw' : 'check-circle') + '" class="w-4 h-4"></i>' + (isDelivered ? 'Undo Delivered' : 'Mark Delivered') + '</button>' +
+              '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-2.5 lg:py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ' + (isDelivered ? 'btn-soft border' : 'btn-brand') + '"><i data-lucide="' + (isDelivered ? 'rotate-ccw' : 'check-circle') + '" class="w-4 h-4"></i>' + (isDelivered ? 'Undo Delivered' : 'Mark Delivered') + '</button>' +
             '</div>';
           }).join('');
 
@@ -4188,7 +4254,7 @@
         : '';
       const brandingCard = state.canManageSettings ? (
         '<details open class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
-          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="store" class="w-4 h-4 text-[#14532d]"></i><span class="text-sm font-bold text-slate-900">Business &amp; Farm Setup</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
+          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="store" class="w-4 h-4 text-[#2d6a4f]"></i><span class="text-sm font-bold text-slate-900">Business &amp; Farm Setup</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
           '<div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">' +
           '<div class="rounded-xl border px-3 py-2 text-[11px] ' + (state.settingsLoaded ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : 'bg-amber-50 border-amber-200 text-amber-900') + '">' +
             (state.settingsLoaded
@@ -4199,7 +4265,7 @@
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Company Name</label><input id="input-company-name" type="text" value="' + escapeHtml(companyName) + '" placeholder="Your business name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Company Logo</label><div class="flex items-center gap-3"><div class="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">' + (logoUrl ? '<img src="' + escapeHtml(logoUrl) + '" alt="Logo" class="w-full h-full object-cover" />' : '<i data-lucide="image" class="w-5 h-5 text-slate-400"></i>') + '</div><div class="flex-1 flex flex-wrap items-center gap-2"><label class="cursor-pointer px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"><i data-lucide="upload" class="w-3.5 h-3.5"></i> ' + (logoUrl ? 'Change Logo' : 'Upload Logo') + '<input id="input-company-logo" type="file" accept="image/*" class="hidden" /></label>' + (logoUrl ? '<button type="button" id="btn-remove-logo" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Remove</button>' : '') + '</div></div></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Farm Contact WhatsApp Number <span class="font-normal text-slate-400">(for 1-click daily harvest totals)</span></label><input id="input-farm-phone" type="tel" value="' + escapeHtml(state.deliveryInfo.farmPhone || '') + '" placeholder="e.g. 9822104511" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
-            '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Save Business &amp; Farm Settings</button>' +
+            '<button type="submit" class="w-full py-2.5 px-4 rounded-xl btn-brand text-white text-xs font-bold shadow-sm">Save Business &amp; Farm Settings</button>' +
           '</form>' +
           '</div>' +
         '</details>'
@@ -4207,7 +4273,7 @@
 
       const teamCard = state.canManageSettings ? (
         '<details class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
-          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="user-plus" class="w-4 h-4 text-[#14532d]"></i><span class="text-sm font-bold text-slate-900">Team &amp; Temporary Access</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
+          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="user-plus" class="w-4 h-4 text-[#2d6a4f]"></i><span class="text-sm font-bold text-slate-900">Team &amp; Temporary Access</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
           '<div class="px-4 pb-4 space-y-3.5 border-t border-slate-100 pt-3">' +
           '<p class="text-xs text-slate-500">Grant permanent or temporary Google login access, or create a 1-tap driver link. Delivery / temporary users cannot edit company settings.</p>' +
           '<form id="team-access-form" class="space-y-2.5">' +
@@ -4227,7 +4293,7 @@
                 '<option value="7d">Temporary — 7 Days</option>' +
               '</select>' +
             '</div>' +
-            '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Grant Access</button>' +
+            '<button type="submit" class="w-full py-2.5 px-4 rounded-xl btn-brand text-white text-xs font-bold shadow-sm">Grant Access</button>' +
           '</form>' +
           '<div class="space-y-2 pt-1">' +
             '<div class="text-[11px] text-slate-500 bg-slate-50 rounded-xl p-2.5 border border-slate-100 flex items-center justify-between"><span><strong>milinbhade1214@gmail.com</strong> · Primary Owner</span><span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold">Permanent</span></div>' +
@@ -4254,7 +4320,7 @@
             '<form id="driver-pass-form" class="grid grid-cols-12 gap-2">' +
               '<input id="pass-label" type="text" placeholder="Driver name (optional)" class="col-span-5 px-2.5 py-2 rounded-xl border border-slate-200 text-xs" />' +
               '<select id="pass-duration" class="col-span-3 px-2 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold"><option value="24h">24 Hrs</option><option value="3d">3 Days</option></select>' +
-              '<button type="submit" class="col-span-4 py-2 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-sm">Create Link</button>' +
+              '<button type="submit" class="col-span-4 py-2 px-2.5 rounded-xl btn-brand text-white text-xs font-bold shadow-sm">Create Link</button>' +
             '</form>' +
             (state.deliveryPasses.length > 0
               ? '<div class="space-y-2">' + state.deliveryPasses.map((p) => {
@@ -4268,7 +4334,7 @@
                     '</div>' +
                     '<div class="flex items-center gap-1 shrink-0">' +
                       '<button type="button" data-copy-pass="' + escapeHtml(link) + '" class="copy-pass-btn px-2 py-1 rounded-lg bg-white border border-blue-200 text-blue-700 text-[11px] font-bold">Copy</button>' +
-                      '<a href="' + escapeHtml(waHref) + '" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">WhatsApp</a>' +
+                      '<a href="' + escapeHtml(waHref) + '" target="_blank" rel="noopener noreferrer" class="px-2 py-1 rounded-lg btn-brand text-[11px] font-bold">WhatsApp</a>' +
                       '<button type="button" data-revoke-pass="' + escapeHtml(p.id) + '" class="revoke-pass-btn px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-bold">Revoke</button>' +
                     '</div>' +
                   '</div>';
@@ -4281,7 +4347,7 @@
 
       const templatesCard = state.canManageSettings ? (
         '<details class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
-          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="message-square-text" class="w-4 h-4 text-[#14532d]"></i><span class="text-sm font-bold text-slate-900">WhatsApp Message Templates (5)</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
+          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="message-square-text" class="w-4 h-4 text-[#2d6a4f]"></i><span class="text-sm font-bold text-slate-900">WhatsApp Message Templates (5)</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
           '<div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">' +
           '<div class="flex items-center justify-end"><button id="btn-reset-templates" type="button" class="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline">Reset defaults</button></div>' +
           '<p class="text-xs text-slate-500">Edit wording anytime without touching GitHub. Placeholders auto-fill when sending:</p>' +
@@ -4295,7 +4361,7 @@
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">4. Out for Delivery Today Message</label><p class="text-[10px] text-slate-500 mb-1">Use {stop_number} and {track_link} after Start Live Track</p><textarea id="tpl-delivery" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.delivery) + '</textarea></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">WhatsApp Group Invite Link (used by {group_link})</label><input id="tpl-group-link" type="url" value="' + escapeHtml(state.templates.groupLink || DEFAULT_TEMPLATES.groupLink) + '" placeholder="https://chat.whatsapp.com/..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" /></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">5. After Delivered — Feedback &amp; Group Invite</label><p class="text-[10px] text-slate-500 mb-1">Use {rating_link} for the per-item star form</p><textarea id="tpl-feedback" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.feedback || DEFAULT_TEMPLATES.feedback) + '</textarea></div>' +
-            '<button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold shadow-sm">Save All Templates</button>' +
+            '<button type="submit" class="w-full py-2.5 px-4 rounded-xl btn-brand text-white text-xs font-bold shadow-sm">Save All Templates</button>' +
           '</form>' +
           '</div>' +
         '</details>'
@@ -4303,10 +4369,10 @@
 
       const backupCard = state.canManageSettings ? (
         '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-3">' +
-          '<div class="flex items-center gap-2"><i data-lucide="download" class="w-4 h-4 text-[#14532d]"></i><h2 class="text-sm font-bold text-slate-900">Backup (CSV Export)</h2></div>' +
+          '<div class="flex items-center gap-2"><i data-lucide="download" class="w-4 h-4 text-[#2d6a4f]"></i><h2 class="text-sm font-bold text-slate-900">Backup (CSV Export)</h2></div>' +
           '<div class="grid grid-cols-2 gap-2">' +
             '<button id="btn-export-leads" type="button" class="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export Leads</button>' +
-            '<button id="btn-export-orders" type="button" class="py-2.5 px-3 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-semibold flex items-center justify-center gap-1.5"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export Orders</button>' +
+            '<button id="btn-export-orders" type="button" class="py-2.5 px-3 rounded-xl btn-brand text-white text-xs font-semibold flex items-center justify-center gap-1.5"><i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> Export Orders</button>' +
           '</div>' +
         '</div>'
       ) : '';
@@ -4347,7 +4413,7 @@
       const leadsTabBadge = document.getElementById('count-leads-tab');
       leadsTabBadge.textContent = dueFollowUps > 0 ? dueFollowUps : activeLeadCount;
       leadsTabBadge.className = 'absolute -top-1.5 -right-3.5 min-w-[16px] h-4 px-1 rounded-full text-[10px] font-bold flex items-center justify-center ' +
-        (dueFollowUps > 0 ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700');
+        (dueFollowUps > 0 ? 'btn-brand' : 'bg-[var(--od-chip)] text-[var(--od-chip-text)]');
       document.getElementById('count-orders-tab').textContent = state.orders.filter(isInOrdersTab).length;
       document.getElementById('count-deliveries-tab').textContent = pendingDeliveries;
       const sideBrand = document.getElementById('side-brand-name');
@@ -4358,7 +4424,7 @@
       if (leadsSide) {
         leadsSide.textContent = dueFollowUps > 0 ? dueFollowUps : activeLeadCount;
         leadsSide.className = 'min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center ' +
-          (dueFollowUps > 0 ? 'bg-amber-400 text-emerald-950' : 'bg-white/15 text-white');
+          (dueFollowUps > 0 ? 'bg-[var(--od-brand-soft)] text-[var(--od-brand-deep)]' : 'bg-white/15 text-white');
       }
       if (ordersSide) ordersSide.textContent = state.orders.filter(isInOrdersTab).length;
       if (delSide) delSide.textContent = pendingDeliveries;
@@ -4395,7 +4461,7 @@
           btn.classList.toggle('text-white', active);
           btn.classList.toggle('text-emerald-50/90', !active);
         } else {
-          btn.classList.toggle('text-[#14532d]', active);
+          btn.classList.toggle('text-[var(--od-brand)]', active);
           btn.classList.toggle('font-bold', active);
           btn.classList.toggle('text-slate-500', !active);
         }
@@ -4888,7 +4954,7 @@
           routeLine.push([start.lat, start.lng]);
         }
         if (routeLine.length > 1) {
-          window.L.polyline(routeLine, { color: '#14532d', weight: 3.5, dashArray: '6, 6', opacity: 0.85 }).addTo(map);
+          window.L.polyline(routeLine, { color: '#2d6a4f', weight: 3.5, dashArray: '6, 6', opacity: 0.85 }).addTo(map);
         }
         if (bounds.length > 1) {
           map.fitBounds(bounds, { padding: [40, 40] });
@@ -5423,7 +5489,7 @@
             const lng = pos.coords.longitude.toFixed(6);
             mapsInput.value = 'https://www.google.com/maps?q=' + lat + ',' + lng;
             gpsLabel.textContent = 'Location Captured ✓';
-            gpsBtn.className = 'w-full py-2.5 px-3.5 rounded-xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition';
+            gpsBtn.className = 'w-full py-2.5 px-3.5 rounded-xl btn-brand font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition';
             gpsStatus.textContent = 'GPS pin saved (' + lat + ', ' + lng + ')';
             gpsStatus.className = 'text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5';
             gpsStatus.classList.remove('hidden');
