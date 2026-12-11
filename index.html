@@ -268,6 +268,25 @@
       #bottom-nav {
         display: none !important;
       }
+      /* Father desk: keep Delivery + Payment QR tabs available full-width */
+      body.father-mode #bottom-nav {
+        display: block !important;
+        position: fixed;
+        left: 15rem;
+        right: 0;
+        bottom: 0;
+        max-width: none;
+        width: auto;
+        transform: none;
+        border-top: 1px solid var(--od-border);
+        background: #fff;
+        z-index: 40;
+      }
+      body.father-mode #app > #main-content {
+        padding-bottom: 5.5rem !important;
+        padding-right: 1.5rem !important;
+      }
+      body.father-mode #fab-primary { display: none !important; }
       #fab-primary {
         right: 1.5rem;
         bottom: 1.5rem;
@@ -476,12 +495,12 @@
         <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-200/80">Pipeline</p>
         <p id="side-brand-name" class="text-sm font-extrabold text-white truncate mt-0.5">Order Desk</p>
       </div>
-      <button type="button" data-tab="leads" class="side-nav-btn bottom-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition relative">
+      <button type="button" data-tab="leads" class="side-nav-btn bottom-nav-btn owner-only-nav w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition relative">
         <i data-lucide="users" class="w-4 h-4 shrink-0"></i>
         <span class="flex-1 text-left">Leads</span>
         <span id="count-leads-side" class="min-w-[1.25rem] h-5 px-1.5 rounded-full bg-white/15 text-[10px] font-bold flex items-center justify-center">0</span>
       </button>
-      <button type="button" data-tab="orders" class="side-nav-btn bottom-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition relative">
+      <button type="button" data-tab="orders" class="side-nav-btn bottom-nav-btn owner-only-nav w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition relative">
         <i data-lucide="package" class="w-4 h-4 shrink-0"></i>
         <span class="flex-1 text-left">Orders</span>
         <span id="count-orders-side" class="min-w-[1.25rem] h-5 px-1.5 rounded-full bg-white/15 text-[10px] font-bold flex items-center justify-center">0</span>
@@ -491,11 +510,15 @@
         <span class="flex-1 text-left">Deliveries</span>
         <span id="count-deliveries-side" class="min-w-[1.25rem] h-5 px-1.5 rounded-full bg-white/20 text-[10px] font-bold flex items-center justify-center">0</span>
       </button>
-      <button type="button" data-tab="more" class="side-nav-btn bottom-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition">
+      <button type="button" data-tab="payment-qr" class="side-nav-btn bottom-nav-btn father-only-nav w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition relative hidden">
+        <i data-lucide="qr-code" class="w-4 h-4 shrink-0"></i>
+        <span class="flex-1 text-left">Payment QR</span>
+      </button>
+      <button type="button" data-tab="more" class="side-nav-btn bottom-nav-btn owner-only-nav w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition">
         <i data-lucide="settings" class="w-4 h-4 shrink-0"></i>
         <span class="flex-1 text-left">Settings</span>
       </button>
-      <div class="mt-auto pt-4 px-2.5 space-y-2 border-t border-white/10">
+      <div class="mt-auto pt-4 px-2.5 space-y-2 border-t border-white/10 owner-only-nav">
         <p class="text-[10px] leading-relaxed text-emerald-100/70">Lead → Book → Deliver → Feedback</p>
         <button type="button" id="btn-side-book-order" class="w-full py-2.5 rounded-xl text-xs font-extrabold transition">+ Book Order</button>
       </div>
@@ -548,14 +571,14 @@
 
     <nav id="bottom-nav" class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full bg-white border-t border-slate-200 z-30 shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
       <div id="bottom-nav-grid" class="grid grid-cols-4 h-16 lg:h-[4.25rem]">
-        <button type="button" data-tab="leads" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
+        <button type="button" data-tab="leads" class="bottom-nav-btn owner-only-nav flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
           <div class="relative">
             <i data-lucide="users" class="w-5 h-5"></i>
             <span id="count-leads-tab" class="absolute -top-1.5 -right-3.5 min-w-[16px] h-4 px-1 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center">0</span>
           </div>
           <span>Leads</span>
         </button>
-        <button type="button" data-tab="orders" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
+        <button type="button" data-tab="orders" class="bottom-nav-btn owner-only-nav flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
           <div class="relative">
             <i data-lucide="package" class="w-5 h-5"></i>
             <span id="count-orders-tab" class="absolute -top-1.5 -right-3.5 min-w-[16px] h-4 px-1 rounded-full bg-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center">0</span>
@@ -569,7 +592,11 @@
           </div>
           <span>Deliveries</span>
         </button>
-        <button type="button" data-tab="more" class="bottom-nav-btn flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
+        <button type="button" data-tab="payment-qr" class="bottom-nav-btn father-only-nav hidden flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
+          <i data-lucide="qr-code" class="w-5 h-5"></i>
+          <span>Payment QR</span>
+        </button>
+        <button type="button" data-tab="more" class="bottom-nav-btn owner-only-nav flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition">
           <i data-lucide="settings" class="w-5 h-5"></i>
           <span>Settings</span>
         </button>
@@ -1190,6 +1217,36 @@
 
     function getPaymentQrDataUrl() {
       return String(state.settings.paymentQrDataUrl || '').trim();
+    }
+
+    function renderPaymentQrFullView() {
+      const brand = (state.settings.companyName || '').trim() || 'Tribhuvan Fruits';
+      const qr = getPaymentQrDataUrl();
+      const upi = getPaymentUpiId();
+      if (!qr && !upi) {
+        return '<div class="min-h-[70vh] flex flex-col items-center justify-center text-center px-6 gap-3">' +
+          '<i data-lucide="qr-code" class="w-12 h-12 text-[var(--od-muted)]"></i>' +
+          '<p class="text-base font-extrabold text-[var(--od-ink)]">Payment QR not set</p>' +
+          '<p class="text-sm text-[var(--od-muted)] max-w-sm">Owner should upload the payment QR in Settings → Business.</p>' +
+        '</div>';
+      }
+      return '<div class="pay-qr-full flex flex-col items-center justify-center gap-4 px-3 py-4 min-h-[calc(100vh-9rem)] lg:min-h-[calc(100vh-8rem)] bg-white border border-[var(--od-border)]">' +
+        '<div class="text-center space-y-1">' +
+          '<p class="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--od-muted)]">Scan to pay</p>' +
+          '<h2 class="text-xl lg:text-2xl font-extrabold text-[var(--od-ink)]">' + escapeHtml(brand) + '</h2>' +
+          '<p class="text-sm font-semibold text-[var(--od-muted)]">पेमेंट QR स्कॅन करा</p>' +
+        '</div>' +
+        (qr
+          ? '<img src="' + escapeHtml(qr) + '" alt="Payment QR" class="pay-qr-full-img w-full max-w-[min(92vw,28rem)] aspect-square object-contain bg-white border border-[var(--od-border)] p-2" />'
+          : '<div class="w-full max-w-[min(92vw,28rem)] aspect-square flex items-center justify-center border border-[var(--od-border)] bg-[var(--od-brand-mist)] text-sm font-semibold text-[var(--od-muted)]">QR image not uploaded</div>') +
+        (upi
+          ? '<div class="text-center space-y-1">' +
+              '<p class="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--od-muted)]">UPI ID</p>' +
+              '<p class="text-base lg:text-lg font-extrabold text-[var(--od-ink)] break-all px-2">' + escapeHtml(upi) + '</p>' +
+            '</div>'
+          : '') +
+        '<p class="text-xs text-[var(--od-muted)] text-center max-w-xs">Show this screen at the door. Customer scans and pays.</p>' +
+      '</div>';
     }
 
     function buildUpiPayLink(ord) {
@@ -4925,33 +4982,57 @@
       if (delSide) delSide.textContent = pendingDeliveries;
 
       const isFather = state.role === 'father' || state.lockedFather;
-      const isWideMap = ((state.activeTab === 'deliveries' || isFather) && state.deliveryViewMode === 'map')
-        || (state.activeTab === 'orders' && !isFather && state.orderViewMode === 'map');
+      if (isFather && state.activeTab !== 'deliveries' && state.activeTab !== 'payment-qr') {
+        state.activeTab = 'deliveries';
+      }
+      const isWideMap = (state.activeTab === 'deliveries' && state.deliveryViewMode === 'map')
+        || (state.activeTab === 'orders' && !isFather && state.orderViewMode === 'map')
+        || (isFather && state.activeTab === 'payment-qr');
       const appContainer = document.getElementById('app');
       const bottomNav = document.getElementById('bottom-nav');
+      const bottomNavGrid = document.getElementById('bottom-nav-grid');
       appContainer.setAttribute('data-wide', isWideMap ? 'true' : 'false');
       if (bottomNav) bottomNav.setAttribute('data-wide', isWideMap ? 'true' : 'false');
-      document.getElementById('header-subtitle').textContent = isFather ? 'Live Sync' : 'Owner View • Live Sync';
+      document.getElementById('header-subtitle').textContent = isFather
+        ? (state.activeTab === 'payment-qr' ? 'Payment QR • Live Sync' : 'Delivery • Live Sync')
+        : 'Owner View • Live Sync';
       document.getElementById('btn-role-switch').classList.toggle('hidden', state.lockedFather);
       document.getElementById('role-switch-label').textContent = isFather ? 'Owner View' : 'Father\'s View';
-      document.getElementById('search-bar-wrap').classList.toggle('hidden', !state.searchOpen);
+      document.getElementById('search-bar-wrap').classList.toggle('hidden', !state.searchOpen || state.activeTab === 'payment-qr');
       document.getElementById('btn-clear-search').classList.toggle('hidden', !state.searchQuery);
+      document.getElementById('btn-toggle-search').classList.toggle('hidden', isFather && state.activeTab === 'payment-qr');
 
       document.getElementById('btn-header-signout').classList.toggle('hidden', !state.lockedFather);
-      document.getElementById('bottom-nav').classList.toggle('hidden', isFather);
-      const sideNav = document.getElementById('desk-side-nav');
-      if (sideNav) sideNav.classList.toggle('opacity-40', isFather);
-      if (sideNav) sideNav.style.pointerEvents = isFather ? 'none' : '';
+      document.getElementById('bottom-nav').classList.remove('hidden');
+      document.body.classList.toggle('father-mode', isFather);
       document.body.classList.add('desk-logged-in');
+      const sideNav = document.getElementById('desk-side-nav');
+      if (sideNav) {
+        sideNav.classList.remove('opacity-40');
+        sideNav.style.pointerEvents = '';
+      }
+      document.querySelectorAll('.owner-only-nav').forEach((el) => {
+        if (el.getAttribute('data-tab') === 'more') {
+          el.classList.toggle('hidden', isFather || !state.canManageSettings);
+        } else {
+          el.classList.toggle('hidden', isFather);
+        }
+      });
+      document.querySelectorAll('.father-only-nav').forEach((el) => {
+        el.classList.toggle('hidden', !isFather);
+      });
+      if (bottomNavGrid) {
+        bottomNavGrid.classList.toggle('grid-cols-4', !isFather);
+        bottomNavGrid.classList.toggle('grid-cols-2', isFather);
+      }
       const mainEl = document.getElementById('main-content');
       const savedMainScroll = mainEl ? mainEl.scrollTop : 0;
       const savedWinScroll = window.scrollY || 0;
-      mainEl.classList.toggle('pb-28', !isFather);
-      mainEl.classList.toggle('pb-8', isFather);
+      mainEl.classList.toggle('pb-28', true);
+      mainEl.classList.toggle('pb-8', false);
       if (!state.canManageSettings && state.activeTab === 'more') state.activeTab = 'leads';
       document.querySelectorAll('.bottom-nav-btn').forEach((btn) => {
         const tab = btn.getAttribute('data-tab');
-        if (tab === 'more') btn.classList.toggle('hidden', !state.canManageSettings);
         const active = state.activeTab === tab;
         if (btn.classList.contains('side-nav-btn')) {
           btn.classList.toggle('bg-white/15', active);
@@ -4975,7 +5056,8 @@
       }
 
       const main = document.getElementById('main-content');
-      if (state.activeTab === 'leads' && !isFather) main.innerHTML = renderLeadsView();
+      if (isFather && state.activeTab === 'payment-qr') main.innerHTML = renderPaymentQrFullView();
+      else if (state.activeTab === 'leads' && !isFather) main.innerHTML = renderLeadsView();
       else if (state.activeTab === 'orders' && !isFather) main.innerHTML = renderOrdersView();
       else if (state.activeTab === 'more' && !isFather && state.canManageSettings) main.innerHTML = renderMoreView();
       else main.innerHTML = renderDeliveriesView();
