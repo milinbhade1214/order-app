@@ -74,6 +74,28 @@
       background: var(--od-surface);
       border: 1px solid rgba(45, 106, 79, 0.12);
       box-shadow: 0 1px 2px rgba(27, 67, 50, 0.04);
+      border-radius: 8px;
+    }
+    /* Modern SaaS: flatten pill/bubble radii inside the desk */
+    #app .rounded-3xl { border-radius: 10px !important; }
+    #app .rounded-2xl { border-radius: 8px !important; }
+    #app .rounded-xl { border-radius: 6px !important; }
+    #app .rounded-lg { border-radius: 4px !important; }
+    #app .rounded-md { border-radius: 4px !important; }
+    #app .rounded-full { border-radius: 6px !important; }
+    #app header { border-radius: 0 0 8px 8px !important; }
+    #fab-primary { border-radius: 8px !important; }
+    .modal-sheet { border-radius: 10px 10px 0 0 !important; }
+    @media (min-width: 640px) {
+      .modal-sheet { border-radius: 8px !important; }
+    }
+    .pipeline-stage-btn {
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+    }
+    .pipeline-stage-btn:hover {
+      transform: translateY(-1px);
+      border-color: var(--od-brand) !important;
     }
     details > summary { list-style: none; }
     details > summary::-webkit-details-marker { display: none; }
@@ -151,10 +173,13 @@
         gap: 0.35rem;
         padding: 1rem 0.75rem;
         margin: 0.75rem 0 0.75rem 0.75rem;
-        border-radius: 1.25rem;
+        border-radius: 8px;
         background: linear-gradient(180deg, #245c41 0%, #1b4332 100%);
         color: #eaf3ee;
         box-shadow: 0 8px 24px rgba(27, 67, 50, 0.16);
+      }
+      #app > header {
+        border-radius: 0 0 8px 8px !important;
       }
       #desk-side-nav .side-nav-btn[aria-current="page"],
       #desk-side-nav .side-nav-btn.bg-white\/10 {
@@ -552,7 +577,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=41';
+    } from './logic.js?v=42';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -604,6 +629,7 @@
       leadFilter: 'All',
       showDeprioritized: false,
       showOrderedLeads: false,
+      orderedAutoHandled: false,
       showFollowUps: false,
       orderFilter: 'All',
       orderDateFilter: 'All',
@@ -1724,10 +1750,7 @@
       showToast('प्रिंट डायलॉग: PDF म्हणून सेव्ह करा');
     }
 
-    function printDeliveryLabel(ord) {
-      if (!ord) return;
-      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
-      const logoUrl = state.settings.logoDataUrl || '';
+    function buildA5LabelSheetHtml(ord, brand, logoUrl) {
       const name = String(ord.customerName || '').trim() || 'Customer';
       const phone = String(ord.phone || '').trim();
       const address = String(ord.address || '').trim() || 'Address not set';
@@ -1738,75 +1761,110 @@
         : [formatOrderSummaryText(ord) || '—'];
       const deliveryDate = ord.deliveryDate ? formatDeliveryDateLabel(ord.deliveryDate) : '';
       const receiver = [ord.receiverName, ord.receiverPhone].filter(Boolean).join(' · ');
+      const notes = String(ord.notes || '').trim();
       const total = getOrderTotal(ord);
       const payLine = ord.paymentStatus === 'Paid'
-        ? ('Paid' + (total > 0 ? ' · ₹' + total : ''))
-        : ('Collect' + (total > 0 ? ' · ₹' + total : ''));
-      const html =
-        '<!DOCTYPE html><html><head><meta charset="utf-8" /><title>Label — ' + escapeHtml(name) + '</title>' +
-        '<style>' +
-          '@page { size: A5 portrait; margin: 10mm; }' +
-          '* { box-sizing: border-box; }' +
-          'html, body { margin: 0; padding: 0; height: 100%; }' +
-          'body { font-family: Arial, Helvetica, sans-serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
-          '.sheet { width: 100%; min-height: 100vh; display: flex; flex-direction: column; gap: 10px; }' +
-          '.brand-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 2px solid #2d6a4f; }' +
-          '.brand-left { display: flex; align-items: center; gap: 10px; min-width: 0; }' +
-          '.brand-logo { width: 42px; height: 42px; border-radius: 8px; object-fit: cover; border: 1px solid #d1d5db; }' +
-          '.brand-mark { width: 42px; height: 42px; border-radius: 8px; background: #2d6a4f; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; }' +
-          '.brand-name { font-size: 16px; font-weight: 800; color: #2d6a4f; line-height: 1.15; }' +
-          '.brand-sub { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #6b7280; margin-top: 2px; }' +
-          '.brand-date { text-align: right; font-size: 11px; color: #4b5563; white-space: nowrap; }' +
-          '.name-block { border: 2.5px solid #111; border-radius: 10px; padding: 14px 16px; background: #f8fafc; }' +
-          '.name-kicker { font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: #6b7280; margin-bottom: 4px; }' +
-          '.name { font-size: 32px; line-height: 1.08; font-weight: 800; margin: 0; letter-spacing: -0.02em; }' +
-          '.name-meta { margin-top: 8px; font-size: 13px; color: #374151; display: flex; flex-wrap: wrap; gap: 6px 14px; }' +
-          '.name-meta span { display: inline-flex; align-items: center; }' +
-          '.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; flex: 1; min-height: 0; }' +
-          '.col { border: 2px solid #111; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; min-height: 160px; }' +
-          '.col-title { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; font-weight: 800; color: #2d6a4f; border-bottom: 1px solid #d1d5db; padding-bottom: 6px; margin-bottom: 10px; }' +
-          '.order-list { font-size: 18px; font-weight: 700; line-height: 1.35; }' +
-          '.order-list div + div { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #d1d5db; }' +
-          '.pay { margin-top: auto; padding-top: 10px; font-size: 13px; font-weight: 700; }' +
-          '.address { font-size: 15px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; }' +
-          '.receiver { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #d1d5db; font-size: 12px; color: #374151; }' +
-          '.footer { display: flex; justify-content: space-between; gap: 10px; font-size: 10px; color: #6b7280; padding-top: 6px; border-top: 1px solid #e5e7eb; }' +
-        '</style></head><body><div class="sheet">' +
-          '<div class="brand-bar">' +
+        ? ('PAID' + (total > 0 ? '  ·  ₹' + total : ''))
+        : ('COLLECT' + (total > 0 ? '  ·  ₹' + total : ''));
+      const payClass = ord.paymentStatus === 'Paid' ? 'pay paid' : 'pay collect';
+      return (
+        '<section class="sheet">' +
+          '<header class="brand-bar">' +
             '<div class="brand-left">' +
               (logoUrl
                 ? '<img class="brand-logo" src="' + escapeHtml(logoUrl) + '" alt="" />'
-                : '<div class="brand-mark">' + escapeHtml((brand.charAt(0) || 'O').toUpperCase()) + '</div>') +
-              '<div><div class="brand-name">' + escapeHtml(brand) + '</div><div class="brand-sub">Delivery Label</div></div>' +
+                : '<div class="brand-mark">' + escapeHtml((brand.charAt(0) || 'T').toUpperCase()) + '</div>') +
+              '<div><div class="brand-name">' + escapeHtml(brand) + '</div><div class="brand-sub">Paste label · A5</div></div>' +
             '</div>' +
-            '<div class="brand-date">' + (deliveryDate ? ('Delivery<br><strong>' + escapeHtml(deliveryDate) + '</strong>') : ('Printed<br><strong>' + escapeHtml(formatCallTime(Date.now())) + '</strong>')) + '</div>' +
-          '</div>' +
-          '<div class="name-block">' +
-            '<div class="name-kicker">Customer</div>' +
+            '<div class="brand-date">' +
+              (deliveryDate ? ('Delivery<br><strong>' + escapeHtml(deliveryDate) + '</strong>') : ('Printed<br><strong>' + escapeHtml(formatCallTime(Date.now())) + '</strong>')) +
+            '</div>' +
+          '</header>' +
+          '<div class="block name-block">' +
+            '<div class="kicker">Customer name</div>' +
             '<h1 class="name">' + escapeHtml(name) + '</h1>' +
-            ((phone || area)
-              ? '<div class="name-meta">' +
-                  (phone ? '<span>' + escapeHtml(phone) + '</span>' : '') +
-                  (area ? '<span>' + escapeHtml(area) + '</span>' : '') +
-                '</div>'
-              : '') +
-          '</div>' +
-          '<div class="cols">' +
-            '<div class="col">' +
-              '<div class="col-title">Order</div>' +
-              '<div class="order-list">' + itemsLines.map((line) => '<div>' + escapeHtml(line) + '</div>').join('') + '</div>' +
-              '<div class="pay">' + escapeHtml(payLine) + '</div>' +
-            '</div>' +
-            '<div class="col">' +
-              '<div class="col-title">Address</div>' +
-              '<div class="address">' + escapeHtml(address) + '</div>' +
-              (receiver ? '<div class="receiver"><strong>Receiver</strong><br>' + escapeHtml(receiver) + '</div>' : '') +
+            '<div class="meta-row">' +
+              (phone ? '<span class="meta-phone">' + escapeHtml(phone) + '</span>' : '') +
+              (area ? '<span class="meta-area">' + escapeHtml(area) + '</span>' : '') +
             '</div>' +
           '</div>' +
-          '<div class="footer"><span>A5 · ' + escapeHtml(brand) + '</span><span>' + escapeHtml(formatCallTime(Date.now())) + '</span></div>' +
-        '</div></body></html>';
+          '<div class="block">' +
+            '<div class="kicker">Order</div>' +
+            '<div class="order-list">' + itemsLines.map((line) => '<div>' + escapeHtml(line) + '</div>').join('') + '</div>' +
+            '<div class="' + payClass + '">' + escapeHtml(payLine) + '</div>' +
+          '</div>' +
+          '<div class="block address-block">' +
+            '<div class="kicker">Address</div>' +
+            '<div class="address">' + escapeHtml(address) + '</div>' +
+            (receiver ? '<div class="receiver"><span class="kicker inline">Receiver</span> ' + escapeHtml(receiver) + '</div>' : '') +
+            (notes ? '<div class="note">' + escapeHtml(notes) + '</div>' : '') +
+          '</div>' +
+          '<footer class="footer"><span>Cut / paste on crate or bag</span><span>' + escapeHtml(brand) + '</span></footer>' +
+        '</section>'
+      );
+    }
 
+    function getA5LabelPrintCss() {
+      return (
+        '@page { size: A5 portrait; margin: 8mm; }' +
+        '* { box-sizing: border-box; }' +
+        'html, body { margin: 0; padding: 0; }' +
+        'body { font-family: Figtree, Arial, Helvetica, sans-serif; color: #12241a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }' +
+        '.sheet { width: 100%; min-height: 100vh; display: flex; flex-direction: column; gap: 7mm; page-break-after: always; }' +
+        '.sheet:last-child { page-break-after: auto; }' +
+        '.brand-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 4mm; border-bottom: 2.5px solid #2d6a4f; }' +
+        '.brand-left { display: flex; align-items: center; gap: 10px; min-width: 0; }' +
+        '.brand-logo { width: 48px; height: 48px; border-radius: 4px; object-fit: cover; border: 1px solid #d5e3da; }' +
+        '.brand-mark { width: 48px; height: 48px; border-radius: 4px; background: #2d6a4f; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; }' +
+        '.brand-name { font-size: 18px; font-weight: 800; color: #1b4332; line-height: 1.1; }' +
+        '.brand-sub { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: #5c7166; margin-top: 2px; }' +
+        '.brand-date { text-align: right; font-size: 13px; color: #374151; line-height: 1.35; white-space: nowrap; }' +
+        '.brand-date strong { font-size: 16px; color: #12241a; }' +
+        '.block { border: 2.5px solid #1b4332; border-radius: 4px; padding: 5mm 5.5mm; background: #fff; }' +
+        '.name-block { background: #eaf3ee; }' +
+        '.address-block { flex: 1; }' +
+        '.kicker { font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 800; color: #2d6a4f; margin-bottom: 3mm; }' +
+        '.kicker.inline { display: inline; margin: 0 6px 0 0; letter-spacing: 0.1em; }' +
+        '.name { font-size: 48px; line-height: 1.05; font-weight: 800; margin: 0; letter-spacing: -0.03em; word-break: break-word; }' +
+        '.meta-row { margin-top: 4mm; display: flex; flex-wrap: wrap; gap: 3mm 6mm; align-items: baseline; }' +
+        '.meta-phone { font-size: 24px; font-weight: 800; letter-spacing: 0.02em; }' +
+        '.meta-area { font-size: 20px; font-weight: 700; color: #1b4332; background: #fff; border: 1.5px solid #2d6a4f; padding: 2px 10px; border-radius: 4px; }' +
+        '.order-list { font-size: 28px; font-weight: 800; line-height: 1.25; }' +
+        '.order-list div + div { margin-top: 3.5mm; padding-top: 3.5mm; border-top: 1.5px dashed #9fb5a8; }' +
+        '.pay { margin-top: 5mm; font-size: 22px; font-weight: 800; letter-spacing: 0.02em; }' +
+        '.pay.collect { color: #7a5644; }' +
+        '.pay.paid { color: #1b4332; }' +
+        '.address { font-size: 26px; font-weight: 700; line-height: 1.35; white-space: pre-wrap; word-break: break-word; }' +
+        '.receiver { margin-top: 4mm; padding-top: 3.5mm; border-top: 1.5px dashed #9fb5a8; font-size: 18px; font-weight: 700; color: #1a2e24; }' +
+        '.note { margin-top: 3mm; font-size: 16px; font-weight: 600; color: #5c7166; }' +
+        '.footer { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: #5c7166; padding-top: 2mm; border-top: 1px solid #d5e3da; }' +
+        '@media print { .sheet { min-height: auto; height: calc(100vh - 0.1px); } }'
+      );
+    }
+
+    function printDeliveryLabel(ord) {
+      if (!ord) return;
+      printDeliveryLabels([ord]);
+    }
+
+    function printDeliveryLabels(orders) {
+      const list = (orders || []).filter(Boolean);
+      if (!list.length) {
+        showToast('No orders to print');
+        return;
+      }
+      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const logoUrl = state.settings.logoDataUrl || '';
+      const title = list.length === 1
+        ? ('Label — ' + (list[0].customerName || 'Customer'))
+        : (brand + ' — ' + list.length + ' A5 labels');
+      const html =
+        '<!DOCTYPE html><html><head><meta charset="utf-8" /><title>' + escapeHtml(title) + '</title>' +
+        '<style>' + getA5LabelPrintCss() + '</style></head><body>' +
+        list.map((ord) => buildA5LabelSheetHtml(ord, brand, logoUrl)).join('') +
+        '</body></html>';
       printHtmlDocument(html);
+      showToast(list.length === 1 ? 'A5 label ready — print / save PDF' : (list.length + ' A5 labels ready'));
     }
 
     async function recordLeadCall(lead, connected, extraNote) {
@@ -3805,17 +3863,17 @@
           '</div>' +
           '<div class="grid grid-cols-6 gap-2">' +
             [
-              ['New', pipe.new, 'bg-sky-50 border-sky-200 text-sky-900', 'text-sky-700'],
-              ['Contacted', pipe.contacted, 'bg-indigo-50 border-indigo-200 text-indigo-900', 'text-indigo-700'],
-              ['Interested', pipe.interested, 'bg-emerald-50 border-emerald-200 text-emerald-900', 'text-emerald-700'],
-              ['Ordered', pipe.ordered, 'bg-[var(--od-brand-mist)] border-[var(--od-border)] text-[var(--od-brand-deep)]', 'text-[var(--od-brand)]'],
-              ['Not Int.', pipe.notInterested, 'bg-slate-50 border-slate-200 text-slate-800', 'text-slate-600'],
-              ['Active', pipe.active, 'bg-[var(--od-brand-soft)] border-[var(--od-border)] text-[var(--od-brand-deep)]', 'text-[var(--od-brand)]']
-            ].map(([label, n, boxCls, labelCls]) =>
-              '<div class="rounded-xl border px-2.5 py-2 text-center ' + boxCls + '">' +
+              ['New', 'New', pipe.new],
+              ['Contacted', 'Contacted', pipe.contacted],
+              ['Interested', 'Interested', pipe.interested],
+              ['Ordered', 'Ordered', pipe.ordered],
+              ['Not Int.', 'Not Interested', pipe.notInterested],
+              ['Active', 'All', pipe.active]
+            ].map(([label, filterKey, n]) =>
+              '<button type="button" data-pipeline-stage="' + filterKey + '" class="pipeline-stage-btn rounded-lg border px-2.5 py-2 text-center bg-[var(--od-brand-mist)] border-[var(--od-border)] text-[var(--od-brand-deep)]">' +
                 '<p class="text-lg font-extrabold">' + n + '</p>' +
-                '<p class="text-[10px] font-semibold ' + labelCls + '">' + label + '</p>' +
-              '</div>'
+                '<p class="text-[10px] font-semibold text-[var(--od-brand)]">' + label + '</p>' +
+              '</button>'
             ).join('') +
           '</div>' +
         '</div>';
@@ -3881,7 +3939,7 @@
             ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No follow-ups set</p><p class="text-xs text-slate-500 mt-1">Open a lead and use Set Follow-up for a reminder call.</p></div>'
             : '<div class="space-y-2">' + filteredActive.map(renderFollowUpRow).join('') + '</div>')
         : (filteredActive.length === 0
-            ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No active leads here</p><p class="text-xs text-slate-500 mt-1">' + (followUpLeads.length > 0 ? 'Remaining leads are clear — expand Follow-ups above when needed.' : 'Tap "+ Add Lead" to capture a new WhatsApp or call enquiry.') + '</p></div>'
+            ? '<div class="od-card p-8 text-center space-y-3"><p class="text-sm font-semibold text-[var(--od-ink)]">No active leads here</p><p class="text-xs text-[var(--od-muted)]">' + (followUpLeads.length > 0 ? 'Remaining leads are clear — expand Follow-ups above when needed.' : (filteredOrdered.length > 0 ? 'Warm pipeline is clear. Book again from past customers below, or add a new enquiry.' : 'Tap "+ Add Lead" to capture a new WhatsApp or call enquiry.')) + '</p>' + (filteredOrdered.length > 0 ? '<button type="button" id="btn-show-past-customers" class="btn-brand px-3.5 py-2 rounded-md text-xs font-bold">Show past customers (' + filteredOrdered.length + ')</button>' : '') + '</div>'
             : filteredActive.map((lead) => {
                 const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
                 const lastCallHint = lead.lastCalledAt
@@ -3940,10 +3998,14 @@
           '</div>'
         : '';
 
+      if (!state.orderedAutoHandled && !viewingFollowups && filteredActive.length === 0 && filteredOrdered.length > 0) {
+        state.showOrderedLeads = true;
+        state.orderedAutoHandled = true;
+      }
       const orderedSectionHtml = filteredOrdered.length > 0
         ? '<div class="pt-2">' +
-            '<button id="btn-toggle-ordered-leads" type="button" class="w-full bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex items-center justify-between text-xs font-bold transition">' +
-              '<span class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-700"></i> Past Ordered Customers (' + filteredOrdered.length + ')</span>' +
+            '<button id="btn-toggle-ordered-leads" type="button" class="w-full bg-[var(--od-brand-mist)] hover:bg-[var(--od-brand-soft)] text-[var(--od-brand-deep)] border border-[var(--od-border)] rounded-md px-3.5 py-2.5 flex items-center justify-between text-xs font-bold transition">' +
+              '<span class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-[var(--od-brand)]"></i> Past Ordered Customers (' + filteredOrdered.length + ')</span>' +
               '<i data-lucide="' + (state.showOrderedLeads ? 'chevron-up' : 'chevron-down') + '" class="w-4 h-4"></i>' +
             '</button>' +
             (state.showOrderedLeads
@@ -4107,14 +4169,15 @@
               '</div>' +
               (ord.notes ? '<p class="text-xs text-[var(--od-muted)] rounded-lg px-2.5 py-1.5 line-clamp-2" style="background: var(--od-brand-mist);">' + escapeHtml(ord.notes) + '</p>' : '') +
               '<div class="order-card-actions flex items-center justify-between gap-2 pt-1 border-t" style="border-color: var(--od-border);">' +
-                '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-2.5 py-1 rounded-full border transition ' + (isPaid ? 'status-paid' : 'status-collect') + '">' + (isPaid ? '✓ Paid' : 'Collect') + '</button>' +
+                '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-2.5 py-1 rounded-md border transition ' + (isPaid ? 'status-paid' : 'status-collect') + '">' + (isPaid ? '✓ Paid' : 'Collect') + '</button>' +
                 '<div class="flex items-center gap-1.5">' +
-                  '<a href="' + escapeHtml(getOrderConfirmedWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Order Confirmed WhatsApp" class="btn-soft w-8 h-8 lg:w-auto lg:px-2.5 lg:py-1.5 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span class="hidden lg:inline">Confirm Msg</span></a>' +
-                  '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-lg border bg-white text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border);"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
-                  '<button type="button" data-delete-order="' + ord.id + '" title="Delete order" class="delete-order-btn desk-action p-1.5 rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
+                  '<button type="button" data-print-label="' + ord.id + '" title="Print A5 paste label" class="print-label-btn px-2 py-1.5 rounded-md border text-[11px] font-bold flex items-center gap-1 hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border); color: var(--od-brand-deep);"><i data-lucide="printer" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">A5 Label</span></button>' +
+                  '<a href="' + escapeHtml(getOrderConfirmedWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Order Confirmed WhatsApp" class="btn-soft w-8 h-8 lg:w-auto lg:px-2.5 lg:py-1.5 rounded-md text-[11px] font-bold flex items-center justify-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span class="hidden lg:inline">Confirm Msg</span></a>' +
+                  '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-md border bg-white text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border);"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
+                  '<button type="button" data-delete-order="' + ord.id + '" title="Delete order" class="delete-order-btn desk-action p-1.5 rounded-md border border-slate-200 bg-white text-slate-500 hover:bg-slate-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
                 '</div>' +
               '</div>' +
-              '<button type="button" data-create-delivery="' + ord.id + '" class="create-delivery-btn btn-brand w-full py-2.5 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition"><i data-lucide="truck" class="w-4 h-4"></i><span class="lg:hidden">Create Delivery</span><span class="hidden lg:inline">Create Delivery (Send to Deliveries)</span></button>' +
+              '<button type="button" data-create-delivery="' + ord.id + '" class="create-delivery-btn btn-brand w-full py-2.5 px-4 rounded-md font-bold text-sm flex items-center justify-center gap-2 transition"><i data-lucide="truck" class="w-4 h-4"></i><span class="lg:hidden">Create Delivery</span><span class="hidden lg:inline">Create Delivery (Send to Deliveries)</span></button>' +
             '</div>';
           }).join('');
 
@@ -4170,7 +4233,8 @@
           '</div>' +
           '<div class="flex items-center gap-1.5 shrink-0">' +
             (list.length > 0
-              ? '<button type="button" id="btn-print-deliveries-list" class="desk-only px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1"><i data-lucide="printer" class="w-4 h-4"></i><span>Print PDF</span></button>'
+              ? '<button type="button" id="btn-print-deliveries-list" class="desk-only px-2.5 py-2 rounded-md bg-white border hover:bg-[var(--od-brand-mist)] text-[var(--od-ink)] text-xs font-bold flex items-center gap-1" style="border-color: var(--od-border);"><i data-lucide="printer" class="w-4 h-4"></i><span>List PDF</span></button>' +
+                '<button type="button" id="btn-print-a5-labels" class="px-2.5 py-2 rounded-md btn-brand text-xs font-bold flex items-center gap-1"><i data-lucide="sticky-note" class="w-4 h-4"></i><span>A5 Labels</span></button>'
               : '') +
             '<div class="grid grid-cols-2 gap-0.5 bg-slate-200/70 p-0.5 rounded-xl">' +
               '<button type="button" data-del-view="list" title="List view" class="del-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.deliveryViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i></button>' +
@@ -4201,7 +4265,7 @@
               '<div class="space-y-1.5 lg:space-y-2">' +
                 '<div class="flex items-start justify-between gap-2">' +
                   '<div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-[15px] lg:text-base font-extrabold text-[var(--od-ink)]">' + escapeHtml(ord.customerName) + '</h3>' +
-                    '<button type="button" data-print-label="' + ord.id + '" title="Print A5 label" class="print-label-btn desk-only inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[var(--od-muted)] text-[11px] font-bold shrink-0 hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border);"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print</button>' +
+                    '<button type="button" data-print-label="' + ord.id + '" title="Print A5 paste label" class="print-label-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[var(--od-brand-deep)] text-[11px] font-bold shrink-0 hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border);"><i data-lucide="printer" class="w-3.5 h-3.5"></i> A5 Label</button>' +
                     (ord.area ? '<span class="chip-meta text-[10px] font-semibold px-2 py-0.5 rounded-full">' + escapeHtml(ord.area) + '</span>' : '') +
                   '</div><a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="text-xs font-medium text-[var(--od-muted)] hover:text-[var(--od-brand)] mt-0.5 inline-block">' + escapeHtml(ord.phone) + '</a></div>' +
                   (!state.lockedFather && state.role !== 'father' ? '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn desk-only p-1.5 rounded-lg border bg-white text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)] shrink-0" style="border-color: var(--od-border);"><i data-lucide="pencil" class="w-4 h-4"></i></button>' : '') +
@@ -4500,6 +4564,31 @@
       if (expandFollowups) expandFollowups.addEventListener('click', () => { state.showFollowUps = true; render(); });
       const pipelineBook = main.querySelector('#btn-pipeline-book');
       if (pipelineBook) pipelineBook.addEventListener('click', () => openCustomerPickerModal());
+      main.querySelectorAll('.pipeline-stage-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const stage = btn.getAttribute('data-pipeline-stage');
+          if (stage === 'Ordered') {
+            state.showOrderedLeads = true;
+            state.leadFilter = 'All';
+            state.orderedAutoHandled = true;
+          } else if (stage === 'All') {
+            state.leadFilter = 'All';
+          } else if (stage === 'Not Interested') {
+            state.leadFilter = 'Not Interested';
+          } else {
+            state.leadFilter = stage;
+          }
+          render();
+        });
+      });
+      const showPastCustomers = main.querySelector('#btn-show-past-customers');
+      if (showPastCustomers) {
+        showPastCustomers.addEventListener('click', () => {
+          state.showOrderedLeads = true;
+          state.orderedAutoHandled = true;
+          render();
+        });
+      }
       main.querySelectorAll('.open-customer-360-btn').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -4731,6 +4820,16 @@
             ? 'डिलिव्हरी · आज'
             : (state.deliveryFilter === 'Upcoming' ? 'डिलिव्हरी · येणारे' : 'डिलिव्हरी · पूर्ण');
           printOrdersDirectory(sorted, { scopeLabel: delScope });
+        });
+      }
+      const printA5LabelsBtn = main.querySelector('#btn-print-a5-labels');
+      if (printA5LabelsBtn) {
+        printA5LabelsBtn.addEventListener('click', () => {
+          const rows = state.deliveryFilter === 'Today'
+            ? state.orders.filter(isTodayOrDueOrder)
+            : (state.deliveryFilter === 'Upcoming' ? state.orders.filter(isUpcomingOrder) : state.orders.filter(isDeliveredInDeliveries));
+          const sorted = rows.slice().sort((a, b) => String(a.customerName || '').localeCompare(String(b.customerName || ''), undefined, { sensitivity: 'base' }));
+          printDeliveryLabels(sorted);
         });
       }
       main.querySelectorAll('.del-view-btn').forEach((btn) => btn.addEventListener('click', () => {
