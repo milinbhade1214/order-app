@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#2d6a4f" />
+  <meta name="theme-color" content="#2a3d34" />
   <title>Order Desk — Leads &amp; Delivery Coordinator</title>
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/png" href="./icon-192.png" />
@@ -15,24 +15,25 @@
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap');
     :root {
-      --od-ink: #1a2e24;
-      --od-muted: #5c7166;
-      --od-bg: #f2f6f3;
+      --od-ink: #1f2933;
+      --od-muted: #6b7280;
+      --od-bg: #f4f4f5;
       --od-surface: #ffffff;
-      --od-brand: #2d6a4f;
-      --od-brand-deep: #1b4332;
-      --od-brand-mid: #40916c;
-      --od-brand-soft: #d8efe3;
-      --od-brand-mist: #eaf3ee;
-      --od-chip: #e8f0eb;
-      --od-chip-text: #2f4a3c;
-      --od-border: #d5e3da;
-      --od-collect-bg: #f4eee9;
-      --od-collect-text: #7a5644;
-      --od-collect-border: #e3d5cb;
-      --od-paid-bg: #e7f3ec;
-      --od-paid-text: #2d6a4f;
-      --od-paid-border: #bfd9cb;
+      --od-brand: #3d5a4c;
+      --od-brand-deep: #2a3d34;
+      --od-brand-mid: #4a6b5a;
+      --od-brand-soft: #e7ebe8;
+      --od-brand-mist: #f1f3f1;
+      --od-chip: #eef0ee;
+      --od-chip-text: #374151;
+      --od-border: #e5e7eb;
+      --od-collect-bg: #f5f0ec;
+      --od-collect-text: #6b5344;
+      --od-collect-border: #e5ddd6;
+      --od-paid-bg: #eef2ef;
+      --od-paid-text: #3d5a4c;
+      --od-paid-border: #d5ddd7;
+      --od-radius: 2px;
     }
     body {
       font-family: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -69,33 +70,37 @@
       background: var(--od-brand-soft);
       color: var(--od-brand-deep);
     }
-    .btn-soft:hover { background: #c9e8d7; }
+    .btn-soft:hover { background: #d9e0db; }
+    /* Kill leftover Tailwind pill/bubble radii + soft shadows in the desk */
+    #app [class*="rounded-"],
+    #fab-primary {
+      border-radius: var(--od-radius) !important;
+    }
+    #app .shadow-sm,
+    #app .shadow-md,
+    #app .shadow-lg,
+    #app [class*="shadow-["] {
+      box-shadow: none !important;
+    }
     .od-card {
       background: var(--od-surface);
-      border: 1px solid rgba(45, 106, 79, 0.12);
-      box-shadow: 0 1px 2px rgba(27, 67, 50, 0.04);
-      border-radius: 8px;
+      border: 1px solid var(--od-border);
+      box-shadow: none;
+      border-radius: var(--od-radius);
     }
-    /* Modern SaaS: flatten pill/bubble radii inside the desk */
-    #app .rounded-3xl { border-radius: 10px !important; }
-    #app .rounded-2xl { border-radius: 8px !important; }
-    #app .rounded-xl { border-radius: 6px !important; }
-    #app .rounded-lg { border-radius: 4px !important; }
-    #app .rounded-md { border-radius: 4px !important; }
-    #app .rounded-full { border-radius: 6px !important; }
-    #app header { border-radius: 0 0 8px 8px !important; }
-    #fab-primary { border-radius: 8px !important; }
-    .modal-sheet { border-radius: 10px 10px 0 0 !important; }
+    #app header { border-radius: 0 !important; }
+    #fab-primary { box-shadow: none; }
+    .modal-sheet { border-radius: var(--od-radius) var(--od-radius) 0 0 !important; }
     @media (min-width: 640px) {
-      .modal-sheet { border-radius: 8px !important; }
+      .modal-sheet { border-radius: var(--od-radius) !important; }
     }
     .pipeline-stage-btn {
       cursor: pointer;
-      transition: background 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
+      transition: background 0.12s ease, border-color 0.12s ease;
     }
     .pipeline-stage-btn:hover {
-      transform: translateY(-1px);
       border-color: var(--od-brand) !important;
+      background: var(--od-brand-mist) !important;
     }
     details > summary { list-style: none; }
     details > summary::-webkit-details-marker { display: none; }
@@ -136,20 +141,22 @@
       .farm-widget-actions .desk-action { display: none !important; }
     }
     @media (min-width: 1024px) {
-      body.desk-logged-in {
-        background:
-          radial-gradient(1100px 480px at 8% -8%, rgba(64, 145, 108, 0.14), transparent 55%),
-          radial-gradient(900px 420px at 100% 0%, rgba(45, 106, 79, 0.08), transparent 50%),
-          #e8f0eb;
+      html, body.desk-logged-in {
+        height: 100%;
+        overflow: hidden;
+        background: #f4f4f5;
       }
       #app, #bottom-nav {
         max-width: 88rem;
       }
       #app {
         display: grid !important;
-        grid-template-columns: 15.5rem minmax(0, 1fr);
-        grid-template-rows: auto 1fr;
-        min-height: 100vh;
+        grid-template-columns: 14.5rem minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr);
+        height: 100vh;
+        max-height: 100vh;
+        min-height: 0;
+        overflow: hidden;
         border: none;
         box-shadow: none;
         background: transparent;
@@ -157,37 +164,42 @@
       #app > header {
         grid-column: 2;
         grid-row: 1;
-        border-radius: 0 0 8px 8px;
-        margin: 0.75rem 0.75rem 0 0;
+        border-radius: 0;
+        margin: 0;
+        border-bottom: 1px solid rgba(255,255,255,0.08);
       }
       #app > #main-content {
         grid-column: 2;
         grid-row: 2;
-        padding-bottom: 6rem !important;
+        min-height: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding-bottom: 5rem !important;
       }
       #desk-side-nav {
         display: flex;
         grid-column: 1;
         grid-row: 1 / span 2;
         flex-direction: column;
-        gap: 0.35rem;
-        padding: 1rem 0.75rem;
-        margin: 0.75rem 0 0.75rem 0.75rem;
-        border-radius: 8px;
-        background: linear-gradient(180deg, #245c41 0%, #1b4332 100%);
-        color: #eaf3ee;
-        box-shadow: 0 8px 24px rgba(27, 67, 50, 0.16);
+        gap: 0.25rem;
+        padding: 1rem 0.65rem;
+        margin: 0;
+        border-radius: 0;
+        background: var(--od-brand-deep);
+        color: #eef2ef;
+        box-shadow: none;
+        border-right: 1px solid rgba(255,255,255,0.06);
       }
       #desk-side-nav .side-nav-btn[aria-current="page"],
       #desk-side-nav .side-nav-btn.bg-white\/10 {
-        background: rgba(255, 255, 255, 0.14);
+        background: rgba(255, 255, 255, 0.1);
       }
       #desk-side-nav #btn-side-book-order {
-        background: #d8efe3;
-        color: #1b4332;
+        background: rgba(255, 255, 255, 0.12);
+        color: #fff;
       }
       #desk-side-nav #btn-side-book-order:hover {
-        background: #c5e6d4;
+        background: rgba(255, 255, 255, 0.18);
       }
       #bottom-nav {
         display: none !important;
@@ -627,6 +639,7 @@
       showDeprioritized: false,
       showOrderedLeads: false,
       orderedAutoHandled: false,
+      pastCustomersLimit: 15,
       showFollowUps: false,
       orderFilter: 'All',
       orderDateFilter: 'All',
@@ -2031,12 +2044,12 @@
 
     function getAvatarStyle(name) {
       const palettes = [
-        'bg-[#d8efe3] text-[#1b4332]',
-        'bg-[#eaf3ee] text-[#2d6a4f]',
-        'bg-[#e2ebe5] text-[#245c41]',
-        'bg-[#dcefe6] text-[#2f4a3c]',
-        'bg-[#e7f3ec] text-[#1b4332]',
-        'bg-[#edf5f0] text-[#40916c]'
+        'bg-[#e8ebe9] text-[#2a3d34]',
+        'bg-[#eef0ee] text-[#3d5a4c]',
+        'bg-[#e4e7e5] text-[#374151]',
+        'bg-[#f1f3f1] text-[#2a3d34]',
+        'bg-[#e7ebe8] text-[#4a5f54]',
+        'bg-[#eceeed] text-[#3d5a4c]'
       ];
       let hash = 0;
       const s = String(name || 'A');
@@ -2046,10 +2059,10 @@
 
     function getLeadStatusBadge(status) {
       switch (status) {
-        case 'New': return 'bg-[#eaf3ee] text-[#2d6a4f] border border-[#d5e3da]';
-        case 'Contacted': return 'bg-[#eef2f0] text-[#4a5f54] border border-[#d5e3da]';
-        case 'Interested': return 'bg-[#d8efe3] text-[#1b4332] border border-[#bfd9cb]';
-        case 'Ordered': return 'bg-[#d8efe3] text-[#1b4332] border border-[#bfd9cb]';
+        case 'New': return 'bg-[var(--od-brand-mist)] text-[var(--od-brand-deep)] border border-[var(--od-border)]';
+        case 'Contacted': return 'bg-[#f3f4f6] text-[#4b5563] border border-[var(--od-border)]';
+        case 'Interested': return 'bg-[var(--od-brand-soft)] text-[var(--od-brand-deep)] border border-[var(--od-border)]';
+        case 'Ordered': return 'bg-[var(--od-brand-soft)] text-[var(--od-brand-deep)] border border-[var(--od-border)]';
         case 'Not Interested': return 'bg-slate-100 text-slate-500 border border-slate-200';
         default: return 'bg-slate-50 text-slate-600 border border-slate-200';
       }
@@ -3840,23 +3853,23 @@
       const filteredDep = deprioritizedLeads.filter(matchesSearch);
 
       const setupBanner = !state.settings.companyName
-        ? '<div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i data-lucide="sparkles" class="w-4 h-4 text-[#2d6a4f] shrink-0"></i><span class="text-xs font-medium text-emerald-950 truncate">One-time setup: add your company name &amp; logo</span></div><button type="button" id="btn-goto-setup" class="text-xs font-bold text-[#2d6a4f] bg-white border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100 shrink-0">Set Up</button></div>'
+        ? '<div class="od-card px-3.5 py-2.5 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i data-lucide="settings" class="w-4 h-4 text-[var(--od-muted)] shrink-0"></i><span class="text-xs font-medium text-[var(--od-ink)] truncate">One-time setup: add your company name &amp; logo</span></div><button type="button" id="btn-goto-setup" class="text-xs font-semibold text-[var(--od-brand-deep)] bg-white border border-[var(--od-border)] px-2.5 py-1 hover:bg-[var(--od-brand-mist)] shrink-0">Set Up</button></div>'
         : '';
 
       const pipe = leadPipelineCounts(state.leads);
       const pipelineCompact =
         '<div class="flex items-center justify-between gap-2 px-1 py-0.5 lg:hidden">' +
-          '<p class="text-xs font-semibold text-slate-600">' +
-            '<span class="text-slate-900 font-extrabold">' + pipe.active + '</span> active' +
-            (todayFollowUpCount > 0 ? ' · <span class="text-amber-700 font-extrabold">' + todayFollowUpCount + '</span> due today' : '') +
-            (pipe.ordered > 0 ? ' · <span class="text-emerald-700 font-bold">' + pipe.ordered + '</span> customers' : '') +
+          '<p class="text-xs font-semibold text-[var(--od-muted)]">' +
+            '<span class="text-[var(--od-ink)] font-bold">' + pipe.active + '</span> active' +
+            (todayFollowUpCount > 0 ? ' · <span class="text-[var(--od-ink)] font-bold">' + todayFollowUpCount + '</span> due today' : '') +
+            (pipe.ordered > 0 ? ' · <span class="text-[var(--od-ink)] font-semibold">' + pipe.ordered + '</span> customers' : '') +
           '</p>' +
         '</div>';
       const pipelineStrip =
-        '<div class="desk-only bg-white rounded-2xl border border-slate-200/80 p-3 lg:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">' +
+        '<div class="desk-only od-card p-3 lg:p-4">' +
           '<div class="flex items-center justify-between gap-2 mb-2.5">' +
-            '<div><p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lead pipeline</p><p class="text-sm font-extrabold text-slate-900">Warm leads → booked customers</p></div>' +
-            '<button type="button" id="btn-pipeline-book" class="inline-flex px-3 py-1.5 rounded-lg btn-brand text-white text-[11px] font-bold">Book Order</button>' +
+            '<div><p class="text-[10px] font-semibold uppercase tracking-wider text-[var(--od-muted)]">Lead pipeline</p><p class="text-sm font-bold text-[var(--od-ink)]">Warm leads → booked customers</p></div>' +
+            '<button type="button" id="btn-pipeline-book" class="inline-flex px-3 py-1.5 btn-brand text-[11px] font-semibold">Book Order</button>' +
           '</div>' +
           '<div class="grid grid-cols-6 gap-2">' +
             [
@@ -3867,9 +3880,9 @@
               ['Not Int.', 'Not Interested', pipe.notInterested],
               ['Active', 'All', pipe.active]
             ].map(([label, filterKey, n]) =>
-              '<button type="button" data-pipeline-stage="' + filterKey + '" class="pipeline-stage-btn rounded-lg border px-2.5 py-2 text-center bg-[var(--od-brand-mist)] border-[var(--od-border)] text-[var(--od-brand-deep)]">' +
-                '<p class="text-lg font-extrabold">' + n + '</p>' +
-                '<p class="text-[10px] font-semibold text-[var(--od-brand)]">' + label + '</p>' +
+              '<button type="button" data-pipeline-stage="' + filterKey + '" class="pipeline-stage-btn border px-2.5 py-2 text-center bg-[var(--od-brand-mist)] border-[var(--od-border)] text-[var(--od-brand-deep)]">' +
+                '<p class="text-lg font-bold">' + n + '</p>' +
+                '<p class="text-[10px] font-semibold text-[var(--od-muted)]">' + label + '</p>' +
               '</button>'
             ).join('') +
           '</div>' +
@@ -3892,15 +3905,15 @@
         const active = state.leadFilter === st;
         const count = counts[st];
         const activeCls = st === 'Followups'
-          ? (active ? 'btn-brand shadow-sm' : 'bg-[var(--od-brand-mist)] text-[var(--od-brand-deep)] border hover:bg-[var(--od-brand-soft)]')
-          : (active ? 'btn-brand shadow-sm' : 'bg-white text-[var(--od-ink)] border hover:bg-[var(--od-brand-mist)]');
+          ? (active ? 'btn-brand' : 'bg-[var(--od-brand-mist)] text-[var(--od-brand-deep)] border hover:bg-[var(--od-brand-soft)]')
+          : (active ? 'btn-brand' : 'bg-white text-[var(--od-ink)] border hover:bg-[var(--od-brand-mist)]');
         const badgeCls = st === 'Followups'
           ? (active ? 'bg-white/25 text-white' : (todayFollowUpCount > 0 ? 'bg-[var(--od-brand)] text-white' : 'bg-[var(--od-chip)] text-[var(--od-chip-text)]'))
           : (active ? 'bg-white/20 text-white' : 'bg-[var(--od-chip)] text-[var(--od-chip-text)]');
         const badgeVal = st === 'Followups' && todayFollowUpCount > 0 ? todayFollowUpCount : count;
         const shortLabel = st === 'Not Interested' ? 'Not Int.' : (st === 'Followups' ? 'Follow-ups' : st);
         const hideOnMobile = (!active && (st === 'Contacted' || st === 'Not Interested')) ? ' mobile-hide' : '';
-        return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn' + hideOnMobile + ' shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ' + activeCls + '"' + (active ? '' : ' style="border-color: var(--od-border);"') + '><span class="lg:hidden">' + shortLabel + '</span><span class="hidden lg:inline">' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 rounded-full ' + badgeCls + '">' + badgeVal + '</span>' : '') + '</button>';
+        return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn' + hideOnMobile + ' shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold transition ' + activeCls + '"' + (active ? '' : ' style="border-color: var(--od-border);"') + '><span class="lg:hidden">' + shortLabel + '</span><span class="hidden lg:inline">' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 ' + badgeCls + '">' + badgeVal + '</span>' : '') + '</button>';
       }).join('');
 
       const renderFollowUpRow = (lead) => {
@@ -3936,38 +3949,40 @@
             ? '<div class="bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-sm font-semibold text-slate-700">No follow-ups set</p><p class="text-xs text-slate-500 mt-1">Open a lead and use Set Follow-up for a reminder call.</p></div>'
             : '<div class="space-y-2">' + filteredActive.map(renderFollowUpRow).join('') + '</div>')
         : (filteredActive.length === 0
-            ? '<div class="od-card p-8 text-center space-y-3"><p class="text-sm font-semibold text-[var(--od-ink)]">No active leads here</p><p class="text-xs text-[var(--od-muted)]">' + (followUpLeads.length > 0 ? 'Remaining leads are clear — expand Follow-ups above when needed.' : (filteredOrdered.length > 0 ? 'Warm pipeline is clear. Book again from past customers below, or add a new enquiry.' : 'Tap "+ Add Lead" to capture a new WhatsApp or call enquiry.')) + '</p>' + (filteredOrdered.length > 0 ? '<button type="button" id="btn-show-past-customers" class="btn-brand px-3.5 py-2 rounded-md text-xs font-bold">Show past customers (' + filteredOrdered.length + ')</button>' : '') + '</div>'
+            ? (state.showOrderedLeads && filteredOrdered.length > 0
+                ? ''
+                : '<div class="od-card p-6 text-center space-y-2"><p class="text-sm font-semibold text-[var(--od-ink)]">No active leads</p><p class="text-xs text-[var(--od-muted)]">' + (followUpLeads.length > 0 ? 'Expand Follow-ups above when needed.' : (filteredOrdered.length > 0 ? 'Book again from past customers below.' : 'Tap + Add Lead for a new enquiry.')) + '</p>' + (filteredOrdered.length > 0 && !state.showOrderedLeads ? '<button type="button" id="btn-show-past-customers" class="btn-brand px-3 py-1.5 rounded-sm text-xs font-bold mt-1">Past customers (' + filteredOrdered.length + ')</button>' : '') + '</div>')
             : filteredActive.map((lead) => {
                 const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
                 const lastCallHint = lead.lastCalledAt
-                  ? '<span class="lead-call-hint text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + (lead.lastCallConnected ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">Call ' + escapeHtml(formatCallTime(lead.lastCalledAt).split(',')[0] || '') + '</span>'
+                  ? '<span class="lead-call-hint text-[10px] font-semibold px-2 py-0.5 shrink-0 ' + (lead.lastCallConnected ? 'bg-[var(--od-brand-mist)] text-[var(--od-brand-deep)] border border-[var(--od-border)]' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">Call ' + escapeHtml(formatCallTime(lead.lastCalledAt).split(',')[0] || '') + '</span>'
                   : '';
-                return '<div class="relative overflow-hidden rounded-2xl">' +
-                  '<div class="absolute inset-0 btn-brand flex items-center justify-end px-5 gap-2 text-xs font-bold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
-                  '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card lead-card-mobile swipe-lead-card relative bg-white rounded-2xl border border-slate-200/70 p-3 lg:p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer space-y-0 lg:space-y-2.5">' +
+                return '<div class="relative overflow-hidden">' +
+                  '<div class="absolute inset-0 btn-brand flex items-center justify-end px-5 gap-2 text-xs font-semibold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
+                  '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card lead-card-mobile swipe-lead-card relative od-card p-3 lg:p-3.5 hover:bg-[var(--od-brand-mist)] transition-transform duration-150 cursor-pointer space-y-0 lg:space-y-2.5">' +
                     '<div class="flex items-center justify-between gap-2.5">' +
                       '<div class="flex items-center gap-2.5 min-w-0 flex-1">' +
-                        '<div class="w-9 h-9 lg:w-10 lg:h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
+                        '<div class="w-9 h-9 lg:w-10 lg:h-10 flex items-center justify-center font-semibold text-sm shrink-0 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
                         '<div class="min-w-0 flex-1">' +
-                          '<div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-sm lg:text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span>' + lastCallHint + '</div>' +
-                          '<p class="text-xs text-slate-500 mt-0.5 truncate">' + escapeHtml(lead.phone || lead.address || '') + '</p>' +
+                          '<div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-sm lg:text-[15px] font-semibold text-[var(--od-ink)] truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 shrink-0 ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span>' + lastCallHint + '</div>' +
+                          '<p class="text-xs text-[var(--od-muted)] mt-0.5 truncate">' + escapeHtml(lead.phone || lead.address || '') + '</p>' +
                         '</div>' +
                       '</div>' +
                       '<div class="flex items-center gap-1 shrink-0" data-stop-prop="true">' +
-                        '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-9 h-9 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition lg:hidden"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
-                        '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" data-mark-welcome="' + lead.id + '" title="WhatsApp" class="mark-welcome-link w-9 h-9 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition lg:hidden"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
-                        '<button type="button" data-toggle-welcome="' + lead.id + '" data-stop-prop="true" title="' + (lead.welcomeSent ? 'Welcome msg sent (tap to undo)' : 'Mark welcome msg sent') + '" class="lead-welcome-toggle toggle-welcome-btn w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition ' + (lead.welcomeSent ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '"><i data-lucide="check-circle-2" class="w-4 h-4"></i></button>' +
+                        '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-9 h-9 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] text-[var(--od-brand-deep)] flex items-center justify-center transition lg:hidden"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
+                        '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" data-mark-welcome="' + lead.id + '" title="WhatsApp" class="mark-welcome-link w-9 h-9 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] text-[var(--od-brand-deep)] flex items-center justify-center transition lg:hidden"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
+                        '<button type="button" data-toggle-welcome="' + lead.id + '" data-stop-prop="true" title="' + (lead.welcomeSent ? 'Welcome msg sent (tap to undo)' : 'Mark welcome msg sent') + '" class="lead-welcome-toggle toggle-welcome-btn w-7 h-7 flex items-center justify-center shrink-0 transition ' + (lead.welcomeSent ? 'bg-[var(--od-brand-soft)] text-[var(--od-brand)]' : 'bg-[#f3f4f6] text-slate-400 hover:bg-[var(--od-brand-mist)]') + '"><i data-lucide="check-circle-2" class="w-4 h-4"></i></button>' +
                       '</div>' +
                     '</div>' +
-                    '<div class="lead-note-row flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
+                    '<div class="lead-note-row flex items-center justify-between gap-2 pt-2 border-t border-[var(--od-border)]">' +
                       '<div class="min-w-0 flex-1">' +
-                        '<p class="text-xs text-slate-600 truncate">' + escapeHtml(lastNote) + '</p>' +
+                        '<p class="text-xs text-[var(--od-muted)] truncate">' + escapeHtml(lastNote) + '</p>' +
                         '<p class="text-[10px] text-slate-400 mt-0.5">' + escapeHtml(formatTimeAgo(lead.updatedAt)) + '</p>' +
                       '</div>' +
                       '<div class="flex items-center gap-1.5 shrink-0" data-stop-prop="true">' +
-                        '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Address Form" class="w-8 h-8 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 flex items-center justify-center transition"><i data-lucide="map-pin" class="w-4 h-4"></i></a>' +
-                        '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-8 h-8 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
-                        '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" data-mark-welcome="' + lead.id + '" title="Send Welcome Msg" class="mark-welcome-link w-8 h-8 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
+                        '<a href="' + escapeHtml(getRequestAddressWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" title="Send Address Form" class="w-8 h-8 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] text-[var(--od-brand-deep)] flex items-center justify-center transition"><i data-lucide="map-pin" class="w-4 h-4"></i></a>' +
+                        '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-8 h-8 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] text-[var(--od-brand-deep)] flex items-center justify-center transition"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
+                        '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" data-mark-welcome="' + lead.id + '" title="Send Welcome Msg" class="mark-welcome-link w-8 h-8 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] text-[var(--od-brand-deep)] flex items-center justify-center transition"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
                       '</div>' +
                     '</div>' +
                   '</div>' +
@@ -3999,25 +4014,33 @@
         state.showOrderedLeads = true;
         state.orderedAutoHandled = true;
       }
+      const pastLimit = Math.max(15, Number(state.pastCustomersLimit) || 15);
+      const pastVisible = filteredOrdered.slice(0, pastLimit);
+      const pastHasMore = filteredOrdered.length > pastVisible.length;
       const orderedSectionHtml = filteredOrdered.length > 0
-        ? '<div class="pt-2">' +
-            '<button id="btn-toggle-ordered-leads" type="button" class="w-full bg-[var(--od-brand-mist)] hover:bg-[var(--od-brand-soft)] text-[var(--od-brand-deep)] border border-[var(--od-border)] rounded-md px-3.5 py-2.5 flex items-center justify-between text-xs font-bold transition">' +
-              '<span class="flex items-center gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-[var(--od-brand)]"></i> Past Ordered Customers (' + filteredOrdered.length + ')</span>' +
-              '<i data-lucide="' + (state.showOrderedLeads ? 'chevron-up' : 'chevron-down') + '" class="w-4 h-4"></i>' +
+        ? '<div class="pt-1">' +
+            '<button id="btn-toggle-ordered-leads" type="button" class="w-full bg-white hover:bg-[var(--od-brand-mist)] text-[var(--od-ink)] border border-[var(--od-border)] px-3.5 py-2.5 flex items-center justify-between text-xs font-bold transition">' +
+              '<span class="flex items-center gap-2"><i data-lucide="users" class="w-4 h-4 text-[var(--od-muted)]"></i> Past customers (' + filteredOrdered.length + ')' + (q ? ' · filtered' : '') + '</span>' +
+              '<i data-lucide="' + (state.showOrderedLeads ? 'chevron-up' : 'chevron-down') + '" class="w-4 h-4 text-[var(--od-muted)]"></i>' +
             '</button>' +
             (state.showOrderedLeads
-              ? '<div class="space-y-2 mt-2">' + filteredOrdered.map((lead) => {
-                  return '<div data-open-lead="' + lead.id + '" class="lead-card bg-white rounded-2xl border border-emerald-200/80 p-3 flex items-center justify-between gap-2.5 cursor-pointer hover:border-emerald-400 transition">' +
-                    '<div class="min-w-0 flex-1">' +
-                      '<h3 class="text-sm font-bold text-slate-800 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3>' +
-                      '<p class="text-xs text-slate-500 truncate mt-0.5">' + escapeHtml(lead.address || lead.phone) + '</p>' +
-                    '</div>' +
-                    '<div class="flex items-center gap-1.5 shrink-0">' +
-                      '<button type="button" data-open-customer-360="' + lead.id + '" data-stop-prop="true" class="open-customer-360-btn desk-only px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold">Profile</button>' +
-                      '<button type="button" data-repeat-order="' + lead.id + '" data-stop-prop="true" class="repeat-order-btn px-2.5 py-1.5 rounded-lg btn-brand text-white text-xs font-bold">Book</button>' +
-                    '</div>' +
-                  '</div>';
-                }).join('') + '</div>'
+              ? '<div class="mt-1 border border-[var(--od-border)] bg-white divide-y divide-[var(--od-border)]">' +
+                  pastVisible.map((lead) => {
+                    return '<div data-open-lead="' + lead.id + '" class="lead-card px-3 py-2.5 flex items-center justify-between gap-2.5 cursor-pointer hover:bg-[var(--od-brand-mist)] transition">' +
+                      '<div class="min-w-0 flex-1">' +
+                        '<h3 class="text-sm font-semibold text-[var(--od-ink)] truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3>' +
+                        '<p class="text-xs text-[var(--od-muted)] truncate mt-0.5">' + escapeHtml(lead.address || lead.phone) + '</p>' +
+                      '</div>' +
+                      '<div class="flex items-center gap-1.5 shrink-0">' +
+                        '<button type="button" data-open-customer-360="' + lead.id + '" data-stop-prop="true" class="open-customer-360-btn desk-only px-2.5 py-1.5 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] text-[var(--od-ink)] text-xs font-semibold">Profile</button>' +
+                        '<button type="button" data-repeat-order="' + lead.id + '" data-stop-prop="true" class="repeat-order-btn px-2.5 py-1.5 btn-brand text-xs font-semibold">Book</button>' +
+                      '</div>' +
+                    '</div>';
+                  }).join('') +
+                  (pastHasMore
+                    ? '<button type="button" id="btn-load-more-past" class="w-full py-2.5 text-xs font-semibold text-[var(--od-brand)] hover:bg-[var(--od-brand-mist)]">Load more (' + (filteredOrdered.length - pastVisible.length) + ' left)</button>'
+                    : '') +
+                '</div>'
               : '') +
           '</div>'
         : '';
@@ -4510,6 +4533,8 @@
       if (sideNav) sideNav.style.pointerEvents = isFather ? 'none' : '';
       document.body.classList.add('desk-logged-in');
       const mainEl = document.getElementById('main-content');
+      const savedMainScroll = mainEl ? mainEl.scrollTop : 0;
+      const savedWinScroll = window.scrollY || 0;
       mainEl.classList.toggle('pb-28', !isFather);
       mainEl.classList.toggle('pb-8', isFather);
       if (!state.canManageSettings && state.activeTab === 'more') state.activeTab = 'leads';
@@ -4543,6 +4568,14 @@
       else if (state.activeTab === 'orders' && !isFather) main.innerHTML = renderOrdersView();
       else if (state.activeTab === 'more' && !isFather && state.canManageSettings) main.innerHTML = renderMoreView();
       else main.innerHTML = renderDeliveriesView();
+      // Keep scroll stable when Firestore re-renders (prevents "infinite"/jumping scroll)
+      requestAnimationFrame(() => {
+        if (window.matchMedia('(min-width: 1024px)').matches) {
+          main.scrollTop = savedMainScroll;
+        } else {
+          window.scrollTo(0, savedWinScroll);
+        }
+      });
 
       bindDynamicEvents();
       if (window.lucide) window.lucide.createIcons();
@@ -4583,6 +4616,14 @@
         showPastCustomers.addEventListener('click', () => {
           state.showOrderedLeads = true;
           state.orderedAutoHandled = true;
+          state.pastCustomersLimit = 15;
+          render();
+        });
+      }
+      const loadMorePast = main.querySelector('#btn-load-more-past');
+      if (loadMorePast) {
+        loadMorePast.addEventListener('click', () => {
+          state.pastCustomersLimit = Math.max(15, Number(state.pastCustomersLimit) || 15) + 15;
           render();
         });
       }
@@ -4647,6 +4688,7 @@
       if (toggleOrderedBtn) {
         toggleOrderedBtn.addEventListener('click', () => {
           state.showOrderedLeads = !state.showOrderedLeads;
+          if (!state.showOrderedLeads) state.pastCustomersLimit = 15;
           render();
         });
       }
@@ -5477,8 +5519,17 @@
       if (state.searchOpen) document.getElementById('search-input').focus();
     });
 
-    document.getElementById('search-input').addEventListener('input', (e) => { state.searchQuery = e.target.value; render(); });
-    document.getElementById('btn-clear-search').addEventListener('click', () => { state.searchQuery = ''; document.getElementById('search-input').value = ''; render(); });
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      state.pastCustomersLimit = 15;
+      render();
+    });
+    document.getElementById('btn-clear-search').addEventListener('click', () => {
+      state.searchQuery = '';
+      state.pastCustomersLimit = 15;
+      document.getElementById('search-input').value = '';
+      render();
+    });
     document.querySelectorAll('.bottom-nav-btn').forEach((btn) => btn.addEventListener('click', () => { state.activeTab = btn.getAttribute('data-tab'); render(); }));
     document.getElementById('fab-primary').addEventListener('click', () => {
       if (state.activeTab === 'orders') openCustomerPickerModal();
