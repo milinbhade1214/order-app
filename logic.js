@@ -663,3 +663,146 @@ export function getActiveFollowUpLeads(leads, now) {
 export function countTodayFollowUps(leads, now) {
   return getActiveFollowUpLeads(leads, now).filter((l) => isFollowUpDue(l, now)).length;
 }
+
+/** Delivery attempt reasons (non-settlement ops). */
+export const ATTEMPT_REASONS = ['Not home', 'Wrong address', 'Phone off', 'Other'];
+
+/** Patch for a failed delivery attempt: bump attempt + push date to tomorrow. */
+export function buildDeliveryAttemptPatch(ord, reason, now) {
+  const ref = asDate(now);
+  const why = String(reason || '').trim() || 'Other';
+  const prev = Number(ord && ord.attemptCount) || 0;
+  return {
+    deliveryDate: getLocalDateStr(1, ref),
+    lastAttemptAt: ref.getTime(),
+    lastAttemptReason: why,
+    attemptCount: prev + 1,
+    updatedAt: ref.getTime()
+  };
+}
+
+export function orderNeedsAddress(ord) {
+  return !(ord && String(ord.address || '').trim());
+}
+
+export function orderNeedsPin(ord) {
+  if (!ord) return true;
+  return !extractLatLng(ord.mapsUrl, ord.coords);
+}
+
+export function isOrderDispatchReady(ord) {
+  return !orderNeedsAddress(ord) && !orderNeedsPin(ord);
+}
+
+/** Split orders into ready / missing address / missing pin (pin checked only when address present). */
+export function classifyDispatchGaps(ordersList) {
+  const list = Array.isArray(ordersList) ? ordersList : [];
+  const missingAddress = [];
+  const missingPin = [];
+  const ready = [];
+  list.forEach((o) => {
+    if (orderNeedsAddress(o)) missingAddress.push(o);
+    else if (orderNeedsPin(o)) missingPin.push(o);
+    else ready.push(o);
+  });
+  return { missingAddress, missingPin, ready, notReady: missingAddress.concat(missingPin) };
+}
+
+/** Sort orders to match route id order; unknowns append in original order. */
+export function sortOrdersByRouteIds(ordersList, routeIds) {
+  const list = Array.isArray(ordersList) ? ordersList.slice() : [];
+  const ids = Array.isArray(routeIds) ? routeIds.map(String) : [];
+  if (!ids.length) return list;
+  const byId = new Map(list.map((o) => [String(o.id), o]));
+  const out = [];
+  const seen = new Set();
+  ids.forEach((id) => {
+    if (byId.has(id) && !seen.has(id)) {
+      out.push(byId.get(id));
+      seen.add(id);
+    }
+  });
+  list.forEach((o) => {
+    const id = String(o.id);
+    if (!seen.has(id)) out.push(o);
+  });
+  return out;
+}
+
+export function getRouteStopNumber(orderId, routeIds) {
+  const id = String(orderId || '');
+  const ids = Array.isArray(routeIds) ? routeIds.map(String) : [];
+  const idx = ids.indexOf(id);
+  return idx >= 0 ? idx + 1 : null;
+}
+
+export function hasSubmittedRating(ratingDoc) {
+  return !!(ratingDoc && Array.isArray(ratingDoc.ratings) && ratingDoc.ratings.length && ratingDoc.submittedAt);
+}
+
+export function isFeedbackWaiting(ord, ratingDoc) {
+  return !!(ord && ord.feedbackSent && !hasSubmittedRating(ratingDoc));
+}
+
+/** Ids + patches to roll non-delivered today/due stops to tomorrow. */
+export function buildEndOfDayRollPatches(ordersList, now) {
+  const ref = asDate(now);
+  const tomorrow = getLocalDateStr(1, ref);
+  const ts = ref.getTime();
+  return (Array.isArray(ordersList) ? ordersList : [])
+    .filter((o) => isTodayOrDueOrder(o, ref))
+    .map((o) => ({
+      id: o.id,
+      patch: {
+        deliveryDate: tomorrow,
+        lastAttemptReason: o.lastAttemptReason || 'Rolled to tomorrow',
+        lastAttemptAt: o.lastAttemptAt || ts,
+        updatedAt: ts
+      }
+    }));
+}
+
+/** Recalc order fields after doorstep item qty/amount edits. */
+export function applyDoorstepItemAdjust(ord, nextItems) {
+  const items = (Array.isArray(nextItems) ? nextItems : [])
+    .map((it) => ({
+      name: String(it.name || 'Item').trim() || 'Item',
+      quantityKg: Math.max(0, Number(it.quantityKg) || 0),
+      amount: Math.max(0, Number(it.amount) || 0)
+    }))
+    .filter((it) => it.quantityKg > 0 || it.amount > 0);
+  const itemsTotal = items.reduce((s, it) => s + (Number(it.amount) || 0), 0);
+  const deliveryCharge = Number(ord && ord.deliveryCharge) || 0;
+  return {
+    items,
+    fruit: items[0] ? items[0].name : (ord && ord.fruit) || '',
+    quantityKg: items.reduce((s, it) => s + (Number(it.quantityKg) || 0), 0),
+    amount: itemsTotal,
+    totalAmount: itemsTotal + deliveryCharge,
+    adjustedAt: Date.now()
+  };
+}
+
+export function summarizePackChecklist(ordersList) {
+  const list = Array.isArray(ordersList) ? ordersList : [];
+  let orangeKg = 0;
+  let mosambiKg = 0;
+  let packed = 0;
+  list.forEach((o) => {
+    if (o && o.packed) packed += 1;
+    getOrderItems(o).forEach((it) => {
+      const n = String(it.name || '').toLowerCase();
+      const qty = Number(it.quantityKg) || 0;
+      if (n.includes('orange')) orangeKg += qty;
+      else if (n.includes('mosambi')) mosambiKg += qty;
+    });
+  });
+  return {
+    total: list.length,
+    packed,
+    unpacked: Math.max(0, list.length - packed),
+    allPacked: list.length > 0 && packed === list.length,
+    orangeKg,
+    mosambiKg
+  };
+}

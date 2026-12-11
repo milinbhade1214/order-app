@@ -585,8 +585,21 @@
       getNextWeekdayDateStr,
       formatFollowUpLabel,
       getActiveFollowUpLeads,
-      countTodayFollowUps
-    } from './logic.js?v=42';
+      countTodayFollowUps,
+      ATTEMPT_REASONS,
+      buildDeliveryAttemptPatch,
+      orderNeedsAddress,
+      orderNeedsPin,
+      isOrderDispatchReady,
+      classifyDispatchGaps,
+      sortOrdersByRouteIds,
+      getRouteStopNumber,
+      hasSubmittedRating,
+      isFeedbackWaiting,
+      buildEndOfDayRollPatches,
+      applyDoorstepItemAdjust,
+      summarizePackChecklist
+    } from './logic.js?v=44';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -644,17 +657,20 @@
       orderFilter: 'All',
       orderDateFilter: 'All',
       orderViewMode: 'list',
+      orderReadyFilter: 'All',
+      showPackPanel: false,
       selectedOrderIds: {},
       mapAreaFilter: 'All',
       deliveryFilter: 'Today',
       deliveryViewMode: 'list',
+      deliveryListFilter: 'All',
       // Default to Nagpur so developer GPS in another city does not skew routes
       startLocation: { lat: 21.1458, lng: 79.0882, label: 'Nagpur', source: 'preset' },
       routeReturnToStart: false,
       customRouteIds: null,
       searchOpen: false,
       searchQuery: '',
-      settings: { companyName: '', logoDataUrl: '' },
+      settings: { companyName: '', logoDataUrl: '', upiId: '', paymentQrDataUrl: '' },
       settingsLoaded: false,
       deliveryInfo: {
         driverName: 'Narayan Bhade',
@@ -746,7 +762,13 @@
         const snap = await getDoc(doc(db, 'settings', 'company'));
         if (snap.exists()) {
           name = String(snap.data().companyName || '').trim();
-          if (name) state.settings = { ...state.settings, companyName: name, logoDataUrl: snap.data().logoDataUrl || state.settings.logoDataUrl || '' };
+          if (name) state.settings = {
+            ...state.settings,
+            companyName: name,
+            logoDataUrl: snap.data().logoDataUrl || state.settings.logoDataUrl || '',
+            upiId: snap.data().upiId || state.settings.upiId || '',
+            paymentQrDataUrl: snap.data().paymentQrDataUrl || state.settings.paymentQrDataUrl || ''
+          };
         }
       } catch (e) {}
       return name;
@@ -963,6 +985,215 @@
       const { pinned } = splitPinnedOrders(scoped);
       const plan = planShortestRoute(getStartCoords(), pinned);
       return plan.stops || [];
+    }
+
+    function getActiveRouteOrderIds() {
+      if (state.activeRun && isDeliveryRunActive(state.activeRun) && Array.isArray(state.activeRun.stops) && state.activeRun.stops.length) {
+        return state.activeRun.stops.map((s) => String(s.orderId)).filter(Boolean);
+      }
+      if (Array.isArray(state.customRouteIds) && state.customRouteIds.length) {
+        return state.customRouteIds.map(String);
+      }
+      try {
+        return getPlannedDeliveryStopsForRun().map((s) => String((s.ord && s.ord.id) || s.orderId || '')).filter(Boolean);
+      } catch (e) {
+        return [];
+      }
+    }
+
+    async function persistOrderPatch(ord, patch) {
+      if (!ord || !ord.id || !patch) return;
+      Object.assign(ord, patch);
+      if (state.activePassToken) {
+        if (!isDeliveryPassValid({ expiresAt: state.passExpiresAt })) {
+          showToast('Delivery link has expired');
+          return;
+        }
+        await updateDoc(doc(db, 'delivery_passes', state.activePassToken), { orders: state.orders, updatedAt: Date.now() });
+        return;
+      }
+      if (!db) throw new Error('Not connected');
+      await updateDoc(doc(db, 'orders', ord.id), patch);
+    }
+
+    async function refreshActiveDriverPasses() {
+      if (!db || state.activePassToken) return 0;
+      const activeDeliveries = state.orders.filter((o) => isInDeliveriesTab(o) && o.deliveryStatus === 'Pending');
+      const live = (state.deliveryPasses || []).filter((p) => isDeliveryPassValid(p));
+      let n = 0;
+      for (const p of live) {
+        const payload = { orders: activeDeliveries, updatedAt: Date.now() };
+        if (state.activeRunId && state.activeRun && isDeliveryRunActive(state.activeRun)) {
+          payload.runId = state.activeRunId;
+        }
+        await updateDoc(doc(db, 'delivery_passes', p.id), payload);
+        n += 1;
+      }
+      return n;
+    }
+
+    function openDeliveryAttemptModal(ord) {
+      if (!ord) return;
+      const html =
+        '<div class="px-5 py-4 border-b border-[var(--od-border)] flex items-center justify-between gap-2">' +
+          '<div class="min-w-0"><h2 class="text-base font-bold text-[var(--od-ink)]">Couldn\'t deliver</h2>' +
+            '<p class="text-xs text-[var(--od-muted)] truncate">' + escapeHtml(ord.customerName || '') + ' · moves to Tomorrow</p></div>' +
+          '<button type="button" data-close-modal class="p-1.5 text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)]"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<div class="p-5 space-y-2">' +
+          ATTEMPT_REASONS.map((r) =>
+            '<button type="button" data-attempt-reason="' + escapeHtml(r) + '" class="attempt-reason-btn w-full text-left px-3.5 py-2.5 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] text-sm font-semibold text-[var(--od-ink)]">' + escapeHtml(r) + '</button>'
+          ).join('') +
+        '</div>';
+      openModal(html, (root) => {
+        root.querySelectorAll('.attempt-reason-btn').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const reason = btn.getAttribute('data-attempt-reason') || 'Other';
+            const patch = buildDeliveryAttemptPatch(ord, reason);
+            closeModal();
+            try {
+              await persistOrderPatch(ord, patch);
+              showToast(ord.customerName + ': ' + reason + ' → Tomorrow');
+              render();
+            } catch (e) {
+              showToast('Could not save attempt');
+            }
+          });
+        });
+      });
+    }
+
+    function openDoorstepAdjustModal(ord) {
+      if (!ord) return;
+      const items = getOrderItems(ord).map((it) => ({ ...it }));
+      const html =
+        '<div class="px-5 py-4 border-b border-[var(--od-border)] flex items-center justify-between gap-2">' +
+          '<div class="min-w-0"><h2 class="text-base font-bold text-[var(--od-ink)]">Adjust qty at door</h2>' +
+            '<p class="text-xs text-[var(--od-muted)] truncate">' + escapeHtml(ord.customerName || '') + '</p></div>' +
+          '<button type="button" data-close-modal class="p-1.5 text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)]"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<form id="doorstep-adjust-form" class="p-5 space-y-3">' +
+          '<div id="doorstep-rows" class="space-y-2"></div>' +
+          '<div class="flex justify-end gap-2 pt-1">' +
+            '<button type="button" data-close-modal class="px-3 py-2 text-sm font-semibold text-[var(--od-muted)]">Cancel</button>' +
+            '<button type="submit" class="px-4 py-2 btn-brand text-sm font-semibold">Save</button>' +
+          '</div>' +
+        '</form>';
+      openModal(html, (root) => {
+        const rowsEl = root.querySelector('#doorstep-rows');
+        const paint = () => {
+          rowsEl.innerHTML = items.map((it, idx) =>
+            '<div class="grid grid-cols-12 gap-2 items-center">' +
+              '<p class="col-span-5 text-xs font-semibold text-[var(--od-ink)] truncate">' + escapeHtml(it.name) + '</p>' +
+              '<input data-ds-qty="' + idx + '" type="number" min="0" step="0.5" value="' + escapeHtml(it.quantityKg) + '" class="col-span-3 px-2 py-1.5 border border-[var(--od-border)] text-sm" placeholder="kg" />' +
+              '<input data-ds-amt="' + idx + '" type="number" min="0" step="1" value="' + escapeHtml(it.amount || 0) + '" class="col-span-4 px-2 py-1.5 border border-[var(--od-border)] text-sm" placeholder="₹" />' +
+            '</div>'
+          ).join('');
+        };
+        paint();
+        root.querySelector('#doorstep-adjust-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          items.forEach((it, idx) => {
+            const qEl = root.querySelector('[data-ds-qty="' + idx + '"]');
+            const aEl = root.querySelector('[data-ds-amt="' + idx + '"]');
+            it.quantityKg = Number(qEl && qEl.value) || 0;
+            it.amount = Number(aEl && aEl.value) || 0;
+          });
+          const patch = applyDoorstepItemAdjust(ord, items);
+          closeModal();
+          try {
+            await persistOrderPatch(ord, patch);
+            showToast('Updated ' + ord.customerName);
+            render();
+          } catch (err) {
+            showToast('Could not save adjust');
+          }
+        });
+      });
+    }
+
+    async function markMessageSent(ord, field) {
+      if (!ord || !field) return;
+      if (ord[field]) return;
+      try {
+        await persistOrderPatch(ord, { [field]: true, updatedAt: Date.now() });
+      } catch (e) {}
+    }
+
+    function getPaymentUpiId() {
+      return String(state.settings.upiId || '').trim();
+    }
+
+    function getPaymentQrDataUrl() {
+      return String(state.settings.paymentQrDataUrl || '').trim();
+    }
+
+    function buildUpiPayLink(ord) {
+      const pa = getPaymentUpiId();
+      if (!pa) return '';
+      const brand = String(state.settings.companyName || 'Tribhuvan Fruits').trim();
+      const am = getOrderTotal(ord);
+      const tn = 'Order ' + String((ord && ord.customerName) || '').trim().slice(0, 40);
+      let link = 'upi://pay?pa=' + encodeURIComponent(pa) + '&pn=' + encodeURIComponent(brand) + '&cu=INR';
+      if (am > 0) link += '&am=' + encodeURIComponent(String(am));
+      if (tn) link += '&tn=' + encodeURIComponent(tn);
+      return link;
+    }
+
+    function getPaymentQrWhatsAppUrl(ord) {
+      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+      const upi = getPaymentUpiId();
+      const total = getOrderTotal(ord);
+      const items = formatOrderSummaryText(ord);
+      const lines = [
+        '🙏 नमस्कार ' + String((ord && ord.customerName) || '').trim() + ' जी!',
+        '',
+        brand + ' — पेमेंट QR / UPI',
+        items ? ('📦 ' + items) : '',
+        total > 0 ? ('💰 रक्कम: ₹' + total) : '',
+        upi ? ('UPI: ' + upi) : '',
+        '',
+        upi ? 'UPI ॲपमध्ये हा ID पेस्ट करा किंवा खालील लिंक वापरा:' : 'कृपया QR स्कॅन करून पेमेंट करा (QR स्क्रीनवर दाखवला जाईल).',
+        buildUpiPayLink(ord) || '',
+        '',
+        '❤️ ' + brand
+      ].filter(Boolean);
+      return getWhatsAppUrl(ord.phone, lines.join('\n'));
+    }
+
+    function openPayQrModal(ord) {
+      if (!ord) return;
+      const qr = getPaymentQrDataUrl();
+      const upi = getPaymentUpiId();
+      if (!qr && !upi) {
+        showToast('Add UPI ID / Payment QR in Settings first');
+        if (state.canManageSettings) { state.activeTab = 'more'; render(); }
+        return;
+      }
+      const total = getOrderTotal(ord);
+      const wa = getPaymentQrWhatsAppUrl(ord);
+      const html =
+        '<div class="px-5 py-4 border-b border-[var(--od-border)] flex items-center justify-between gap-2">' +
+          '<div class="min-w-0"><h2 class="text-base font-bold text-[var(--od-ink)]">Payment QR</h2>' +
+            '<p class="text-xs text-[var(--od-muted)] truncate">' + escapeHtml(ord.customerName || '') + (total > 0 ? ' · ₹' + total : '') + '</p></div>' +
+          '<button type="button" data-close-modal class="p-1.5 text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)]"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<div class="p-5 space-y-3 text-center">' +
+          (qr
+            ? '<img src="' + escapeHtml(qr) + '" alt="Payment QR" class="mx-auto w-56 h-56 object-contain border border-[var(--od-border)] bg-white" />'
+            : '<p class="text-sm text-[var(--od-muted)]">No QR image uploaded — UPI ID will be sent on WhatsApp.</p>') +
+          (upi ? '<p class="text-sm font-semibold text-[var(--od-ink)]">UPI: ' + escapeHtml(upi) + '</p>' : '') +
+          '<div class="grid grid-cols-1 gap-2">' +
+            '<a href="' + escapeHtml(wa) + '" target="_blank" rel="noopener noreferrer" id="btn-wa-pay-qr" class="btn-brand py-2.5 px-3 text-sm font-semibold flex items-center justify-center gap-2"><i data-lucide="message-circle" class="w-4 h-4"></i> Send Pay QR / UPI on WhatsApp</a>' +
+            '<button type="button" data-close-modal class="py-2 text-sm font-semibold text-[var(--od-muted)]">Close</button>' +
+          '</div>' +
+        '</div>';
+      openModal(html, (root) => {
+        const link = root.querySelector('#btn-wa-pay-qr');
+        if (link) {
+          link.addEventListener('click', () => { markMessageSent(ord, 'paymentQrSent'); });
+        }
+      });
     }
 
     async function syncRunStopStatus(orderId, deliveryStatus) {
@@ -2870,7 +3101,9 @@
           const d = snap.exists() ? snap.data() : {};
           state.settings = {
             companyName: d.companyName || '',
-            logoDataUrl: d.logoDataUrl || ''
+            logoDataUrl: d.logoDataUrl || '',
+            upiId: d.upiId || '',
+            paymentQrDataUrl: d.paymentQrDataUrl || ''
           };
           state.settingsLoaded = true;
           logEvent('OK', 'Company settings synced' + (state.settings.companyName ? (': ' + state.settings.companyName) : ''));
@@ -2969,27 +3202,54 @@
                   const cleanNote = parsed.cleanNote;
                   const noteDetail = cleanNote || (parsed.receiverName ? ('Receiver: ' + parsed.receiverName) : '');
                   const noteText = 'Customer submitted address' + (data.mapsUrl ? ' & GPS pin' : '') + (noteDetail ? ' (' + noteDetail + ')' : '');
-                  await updateDoc(leadRef, {
+                  let coords = normalizeCoords(data.coords) || extractLatLng(data.mapsUrl || '', data.coords) || null;
+                  if (!coords && (data.mapsUrl || data.address)) {
+                    try {
+                      const qs = [];
+                      if (data.mapsUrl && /^https:\/\//i.test(data.mapsUrl)) qs.push('url=' + encodeURIComponent(data.mapsUrl));
+                      if (data.address) qs.push('address=' + encodeURIComponent(data.address));
+                      if (qs.length) {
+                        const resp = await fetch('/api/resolve-map?' + qs.join('&'));
+                        if (resp.ok) {
+                          const resolved = await resp.json();
+                          if (resolved && resolved.ok) coords = normalizeCoords({ lat: resolved.lat, lng: resolved.lng });
+                        }
+                      }
+                    } catch (resolveErr) {}
+                  }
+                  const leadPatch = {
                     address: data.address,
                     mapsUrl: data.mapsUrl || prevLead.mapsUrl || '',
                     receiverName: parsedRecName,
                     receiverPhone: parsedRecPhone,
                     updatedAt: Date.now(),
                     interactions: [{ id: uid('int'), type: 'Other', note: noteText, createdAt: data.submittedAt || Date.now() }, ...prevInts]
-                  });
+                  };
+                  if (coords) {
+                    leadPatch.coords = coords;
+                    leadPatch.coordsResolvedAt = Date.now();
+                    if (data.mapsUrl) resolvedCoordsCache[data.mapsUrl] = coords;
+                  }
+                  await updateDoc(leadRef, leadPatch);
                   // Also update any Pending orders for this lead
                   state.orders
                     .filter((o) => o.leadId === data.leadId && o.deliveryStatus === 'Pending')
                     .forEach((o) => {
-                      updateDoc(doc(db, 'orders', o.id), {
+                      const orderPatch = {
                         address: data.address,
                         mapsUrl: data.mapsUrl || o.mapsUrl || '',
                         receiverName: parsedRecName || o.receiverName || '',
                         receiverPhone: parsedRecPhone || o.receiverPhone || '',
-                        notes: cleanNote ? (o.notes ? o.notes + ' | ' + cleanNote : cleanNote) : (o.notes || '')
-                      }).catch(() => {});
+                        notes: cleanNote ? (o.notes ? o.notes + ' | ' + cleanNote : cleanNote) : (o.notes || ''),
+                        updatedAt: Date.now()
+                      };
+                      if (coords) {
+                        orderPatch.coords = coords;
+                        orderPatch.coordsResolvedAt = Date.now();
+                      }
+                      updateDoc(doc(db, 'orders', o.id), orderPatch).catch(() => {});
                     });
-                  showToast('Address received from ' + (prevLead.name || data.customerName || 'customer'));
+                  showToast('Address received from ' + (prevLead.name || data.customerName || 'customer') + (coords ? ' · pin saved' : ''));
                 }
                 await deleteDoc(subDoc.ref);
               } catch (e) {
@@ -4127,9 +4387,11 @@
       const collectCount = dateScopedOrders.filter((o) => o.paymentStatus === 'Collect').length;
       const paidCount = dateScopedOrders.filter((o) => o.paymentStatus === 'Paid').length;
 
-      const filtered = dateScopedOrders.filter((o) => {
+      const gaps = classifyDispatchGaps(dateScopedOrders);
+      let filtered = dateScopedOrders.filter((o) => {
         if (state.orderFilter === 'Collect' && o.paymentStatus !== 'Collect') return false;
         if (state.orderFilter === 'Paid' && o.paymentStatus !== 'Paid') return false;
+        if (state.orderReadyFilter === 'NotReady' && isOrderDispatchReady(o)) return false;
         if (!q) return true;
         return (o.customerName || '').toLowerCase().includes(q) || (o.area || '').toLowerCase().includes(q) || (o.fruit || '').toLowerCase().includes(q) || (o.address || '').toLowerCase().includes(q) || (o.notes || '').toLowerCase().includes(q);
       });
@@ -4141,7 +4403,10 @@
       ].map((f) => {
         const active = state.orderFilter === f.id;
         return '<button type="button" data-order-filter="' + f.id + '" class="order-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'btn-brand shadow-sm' : 'bg-white text-[var(--od-ink)] border hover:bg-[var(--od-brand-mist)]') + '"' + (active ? '' : ' style="border-color: var(--od-border);"') + '><span class="lg:hidden">' + f.label + '</span><span class="hidden lg:inline">' + f.full + '</span><span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-[var(--od-chip)] text-[var(--od-chip-text)]') + '">' + f.count + '</span></button>';
-      }).join('');
+      }).join('') +
+        (gaps.notReady.length
+          ? '<button type="button" id="btn-not-ready-filter" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border ' + (state.orderReadyFilter === 'NotReady' ? 'btn-brand' : 'bg-white text-[var(--od-ink)] hover:bg-[var(--od-brand-mist)]') + '" style="border-color: var(--od-border);">Not ready ' + gaps.notReady.length + '</button>'
+          : '');
 
       const viewToggleHtml =
         '<div class="flex items-center justify-between gap-2">' +
@@ -4190,9 +4455,10 @@
               (ord.notes ? '<p class="text-xs text-[var(--od-muted)] rounded-lg px-2.5 py-1.5 line-clamp-2" style="background: var(--od-brand-mist);">' + escapeHtml(ord.notes) + '</p>' : '') +
               '<div class="order-card-actions flex items-center justify-between gap-2 pt-1 border-t" style="border-color: var(--od-border);">' +
                 '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-2.5 py-1 rounded-md border transition ' + (isPaid ? 'status-paid' : 'status-collect') + '">' + (isPaid ? '✓ Paid' : 'Collect') + '</button>' +
-                '<div class="flex items-center gap-1.5">' +
+                '<div class="flex items-center gap-1.5 flex-wrap justify-end">' +
+                  (!isPaid ? '<button type="button" data-pay-qr="' + ord.id + '" class="pay-qr-btn px-2 py-1.5 rounded-md border text-[11px] font-bold hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border); color: var(--od-brand-deep);">' + (ord.paymentQrSent ? 'Pay QR ✓' : 'Pay QR') + '</button>' : '') +
                   '<button type="button" data-print-label="' + ord.id + '" title="Print A5 paste label" class="print-label-btn px-2 py-1.5 rounded-md border text-[11px] font-bold flex items-center gap-1 hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border); color: var(--od-brand-deep);"><i data-lucide="printer" class="w-3.5 h-3.5"></i><span class="hidden sm:inline">A5 Label</span></button>' +
-                  '<a href="' + escapeHtml(getOrderConfirmedWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Order Confirmed WhatsApp" class="btn-soft w-8 h-8 lg:w-auto lg:px-2.5 lg:py-1.5 rounded-md text-[11px] font-bold flex items-center justify-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span class="hidden lg:inline">Confirm Msg</span></a>' +
+                  '<a href="' + escapeHtml(getOrderConfirmedWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" data-mark-confirmed="' + ord.id + '" title="Send Order Confirmed WhatsApp" class="mark-confirmed-link btn-soft w-8 h-8 lg:w-auto lg:px-2.5 lg:py-1.5 rounded-md text-[11px] font-bold flex items-center justify-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span class="hidden lg:inline">' + (ord.confirmedSent ? 'Confirm ✓' : 'Confirm Msg') + '</span></a>' +
                   '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-md border bg-white text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border);"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
                   '<button type="button" data-delete-order="' + ord.id + '" title="Delete order" class="delete-order-btn desk-action p-1.5 rounded-md border border-slate-200 bg-white text-slate-500 hover:bg-slate-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
                 '</div>' +
@@ -4212,10 +4478,17 @@
       const baseList = state.deliveryFilter === 'Today'
         ? todayOrders
         : (state.deliveryFilter === 'Upcoming' ? upcomingOrders : deliveredOrders);
-      const list = baseList.filter((o) => {
+      let list = baseList.filter((o) => {
         if (!q) return true;
         return (o.customerName || '').toLowerCase().includes(q) || (o.area || '').toLowerCase().includes(q) || (o.address || '').toLowerCase().includes(q) || (o.fruit || '').toLowerCase().includes(q);
       });
+      if (state.deliveryFilter === 'Delivered' && state.deliveryListFilter === 'FeedbackWaiting') {
+        list = list.filter((o) => isFeedbackWaiting(o, state.ratingsByOrderId[o.id]));
+      }
+      const routeIds = (state.deliveryFilter === 'Today') ? getActiveRouteOrderIds() : [];
+      if (state.deliveryFilter === 'Today' && routeIds.length) {
+        list = sortOrdersByRouteIds(list, routeIds);
+      }
 
       let pendingOrangeKg = 0;
       let pendingMosambiKg = 0;
@@ -4242,7 +4515,34 @@
               ? '<button id="btn-edit-driver-info" type="button" class="text-[11px] font-semibold text-emerald-800 hover:underline shrink-0">Edit</button>'
               : '') +
           '</div>' +
+          (state.deliveryFilter === 'Today' && !state.activePassToken && todayOrders.length > 0
+            ? '<div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">' +
+                '<button type="button" id="btn-eod-roll" class="px-2.5 py-1.5 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] text-[11px] font-semibold text-[var(--od-ink)]">Roll leftover → Tomorrow</button>' +
+                '<button type="button" id="btn-toggle-pack" class="px-2.5 py-1.5 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] text-[11px] font-semibold text-[var(--od-ink)]">' + (state.showPackPanel ? 'Hide pack list' : 'Pack checklist') + '</button>' +
+                (state.activeRun && isDeliveryRunActive(state.activeRun)
+                  ? '<button type="button" id="btn-batch-ofd" class="px-2.5 py-1.5 btn-brand text-[11px] font-semibold">Batch Notify OFD</button>'
+                  : '') +
+              '</div>'
+            : '') +
         '</div>';
+
+      const feedbackWaitingCount = deliveredOrders.filter((o) => isFeedbackWaiting(o, state.ratingsByOrderId[o.id])).length;
+      const packSummary = summarizePackChecklist(todayOrders);
+      const packPanelHtml = (state.deliveryFilter === 'Today' && state.showPackPanel)
+        ? '<div class="od-card p-3 space-y-2">' +
+            '<div class="flex items-center justify-between gap-2"><p class="text-xs font-bold text-[var(--od-ink)]">Pack checklist</p><p class="text-[11px] text-[var(--od-muted)]">' + packSummary.packed + '/' + packSummary.total + ' packed · Orange ' + packSummary.orangeKg + ' kg · Mosambi ' + packSummary.mosambiKg + ' kg</p></div>' +
+            '<div class="divide-y divide-[var(--od-border)] border border-[var(--od-border)] bg-white">' +
+              todayOrders.map((o) =>
+                '<label class="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-[var(--od-brand-mist)]">' +
+                  '<input type="checkbox" class="pack-check" data-pack-order="' + o.id + '" ' + (o.packed ? 'checked' : '') + ' />' +
+                  '<span class="font-semibold text-[var(--od-ink)] truncate flex-1">' + escapeHtml(o.customerName) + '</span>' +
+                  '<span class="text-[11px] text-[var(--od-muted)] shrink-0">' + escapeHtml(formatOrderSummaryText(o)) + '</span>' +
+                '</label>'
+              ).join('') +
+            '</div>' +
+            (packSummary.allPacked ? '<p class="text-[11px] font-semibold text-[var(--od-brand)]">All packed — ready to leave.</p>' : '') +
+          '</div>'
+        : '';
 
       const toggleHtml =
         '<div class="flex items-center gap-2">' +
@@ -4261,17 +4561,22 @@
               '<button type="button" data-del-view="map" title="Map & Shortest Route" class="del-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.deliveryViewMode === 'map' ? 'btn-brand shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i></button>' +
             '</div>' +
           '</div>' +
-        '</div>';
+        '</div>' +
+        (state.deliveryFilter === 'Delivered' && feedbackWaitingCount > 0
+          ? '<div class="flex items-center gap-2"><button type="button" id="btn-feedback-waiting" class="px-2.5 py-1.5 text-[11px] font-semibold border ' + (state.deliveryListFilter === 'FeedbackWaiting' ? 'btn-brand' : 'bg-white text-[var(--od-ink)]') + '" style="border-color: var(--od-border);">Waiting on rating (' + feedbackWaitingCount + ')</button>' +
+              (state.deliveryListFilter === 'FeedbackWaiting' ? '<button type="button" id="btn-feedback-waiting-clear" class="text-[11px] font-semibold text-[var(--od-muted)] underline">Show all done</button>' : '') +
+            '</div>'
+          : '');
 
       const liveBar = (state.deliveryFilter === 'Today' || state.activePassToken)
         ? buildLiveTrackingBarHtml()
         : '';
 
       if (state.deliveryViewMode === 'map') {
-        return summaryHtml + toggleHtml + liveBar + buildDispatchMapPanelHtml(list, { mode: 'deliveries' });
+        return summaryHtml + toggleHtml + liveBar + packPanelHtml + buildDispatchMapPanelHtml(list, { mode: 'deliveries' });
       }
 
-      const emptyMsg = state.deliveryFilter === 'Today' ? 'All of today\'s deliveries completed!' : (state.deliveryFilter === 'Upcoming' ? 'No upcoming advance orders' : 'No delivered orders yet');
+      const emptyMsg = state.deliveryFilter === 'Today' ? 'All of today\'s deliveries completed!' : (state.deliveryFilter === 'Upcoming' ? 'No upcoming advance orders' : (state.deliveryListFilter === 'FeedbackWaiting' ? 'No deliveries waiting on rating' : 'No delivered orders yet'));
       const cardsHtml = list.length === 0
         ? '<div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-8 text-center"><p class="text-base font-bold text-slate-800">' + emptyMsg + '</p></div>'
         : list.map((ord) => {
@@ -4280,15 +4585,23 @@
             const items = getOrderItems(ord);
             const total = getOrderTotal(ord);
             const delCharge = Number(ord.deliveryCharge) || 0;
+            const stopN = getRouteStopNumber(ord.id, routeIds);
             const itemsHtml = items.map((it) => '<span class="chip-item inline-flex items-center gap-1 text-sm font-bold px-3 py-1 rounded-xl">' + escapeHtml(it.quantityKg) + ' kg ' + escapeHtml(it.name) + '</span>').join('');
+            const waitingFb = isFeedbackWaiting(ord, state.ratingsByOrderId[ord.id]);
             return '<div class="od-card rounded-2xl p-3 lg:p-4 space-y-2.5 lg:space-y-3' + (isDelivered ? ' opacity-95' : '') + '">' +
               '<div class="space-y-1.5 lg:space-y-2">' +
                 '<div class="flex items-start justify-between gap-2">' +
-                  '<div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-[15px] lg:text-base font-extrabold text-[var(--od-ink)]">' + escapeHtml(ord.customerName) + '</h3>' +
+                  '<div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap">' +
+                    (stopN ? '<span class="inline-flex items-center justify-center min-w-[1.5rem] h-6 px-1.5 btn-brand text-[11px] font-bold shrink-0">#' + stopN + '</span>' : '') +
+                    '<h3 class="text-[15px] lg:text-base font-extrabold text-[var(--od-ink)]">' + escapeHtml(ord.customerName) + '</h3>' +
                     '<button type="button" data-print-label="' + ord.id + '" title="Print A5 paste label" class="print-label-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[var(--od-brand-deep)] text-[11px] font-bold shrink-0 hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border);"><i data-lucide="printer" class="w-3.5 h-3.5"></i> A5 Label</button>' +
                     (ord.area ? '<span class="chip-meta text-[10px] font-semibold px-2 py-0.5 rounded-full">' + escapeHtml(ord.area) + '</span>' : '') +
+                    (ord.lastAttemptReason ? '<span class="text-[10px] font-semibold px-2 py-0.5 border border-[var(--od-border)] bg-[var(--od-brand-mist)] text-[var(--od-ink)]">Attempt: ' + escapeHtml(ord.lastAttemptReason) + (ord.attemptCount ? ' · ' + ord.attemptCount + 'x' : '') + '</span>' : '') +
                   '</div><a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="text-xs font-medium text-[var(--od-muted)] hover:text-[var(--od-brand)] mt-0.5 inline-block">' + escapeHtml(ord.phone) + '</a></div>' +
-                  (!state.lockedFather && state.role !== 'father' ? '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn desk-only p-1.5 rounded-lg border bg-white text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)] shrink-0" style="border-color: var(--od-border);"><i data-lucide="pencil" class="w-4 h-4"></i></button>' : '') +
+                  '<div class="flex items-center gap-1 shrink-0">' +
+                    '<button type="button" data-doorstep-adjust="' + ord.id + '" title="Adjust qty" class="doorstep-adjust-btn p-1.5 rounded-lg border bg-white text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border);"><i data-lucide="scale" class="w-4 h-4"></i></button>' +
+                    (!state.lockedFather && state.role !== 'father' ? '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn desk-only p-1.5 rounded-lg border bg-white text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border);"><i data-lucide="pencil" class="w-4 h-4"></i></button>' : '') +
+                  '</div>' +
                 '</div>' +
                 '<div class="flex flex-wrap gap-1.5">' + itemsHtml + (delCharge > 0 ? '<span class="chip-item inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-xl">+ ₹' + escapeHtml(delCharge) + '</span>' : '') + '</div>' +
               '</div>' +
@@ -4303,19 +4616,23 @@
               '</div>' +
               '<div class="rounded-xl px-3 py-2 flex items-center justify-between gap-2 border ' + (isPaid ? 'status-paid' : 'status-collect') + '">' +
                 '<div class="flex items-center gap-2 min-w-0"><i data-lucide="' + (isPaid ? 'check-circle-2' : 'indian-rupee') + '" class="w-4 h-4 shrink-0"></i><span class="text-sm font-bold truncate">' + (isPaid ? ('Paid' + (total > 0 ? ' · ₹' + total : '')) : ('Collect' + (total > 0 ? ' · ₹' + total : ''))) + '</span></div>' +
-                (!isPaid
-                  ? '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn btn-brand text-xs font-bold px-3 py-1.5 rounded-lg shrink-0">Paid</button>'
-                  : '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-[11px] font-semibold underline shrink-0" style="color: var(--od-brand);">Undo</button>') +
+                '<div class="flex items-center gap-1.5 shrink-0">' +
+                  (!isPaid ? '<button type="button" data-pay-qr="' + ord.id + '" class="pay-qr-btn px-2.5 py-1.5 border border-[var(--od-border)] bg-white text-[11px] font-bold">' + (ord.paymentQrSent ? 'Pay QR ✓' : 'Pay QR') + '</button>' : '') +
+                  (!isPaid
+                    ? '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn btn-brand text-xs font-bold px-3 py-1.5 rounded-lg">Paid</button>'
+                    : '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-[11px] font-semibold underline" style="color: var(--od-brand);">Undo</button>') +
+                '</div>' +
               '</div>' +
               (isDelivered
                 ? buildOrderRatingHtml(ord) +
+                  (waitingFb ? '<p class="text-[11px] font-semibold text-[var(--od-muted)]">Feedback sent — waiting on stars</p>' : '') +
                   '<div class="grid grid-cols-2 gap-2">' +
                     '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="btn-soft py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4"></i> Call</a>' +
-                    '<button type="button" data-send-feedback="' + ord.id + '" class="send-feedback-btn py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition ' + (ord.feedbackSent ? 'btn-soft border' : 'btn-brand') + '"><i data-lucide="message-circle" class="w-4 h-4"></i> ' + (ord.feedbackSent ? 'Sent ✓' : 'Feedback') + '</button>' +
+                    '<button type="button" data-send-feedback="' + ord.id + '" class="send-feedback-btn py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition ' + (ord.feedbackSent ? 'btn-soft border' : 'btn-brand') + '"><i data-lucide="message-circle" class="w-4 h-4"></i> ' + (waitingFb ? 'Resend' : (ord.feedbackSent ? 'Sent ✓' : 'Feedback')) + '</button>' +
                   '</div>'
                 : '<div class="grid grid-cols-2 gap-2">' +
                     '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="btn-soft py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4"></i> Call</a>' +
-                    '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" class="btn-soft py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="message-circle" class="w-4 h-4"></i> Notify</a>' +
+                    '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" data-mark-ofd="' + ord.id + '" class="mark-ofd-link btn-soft py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="message-circle" class="w-4 h-4"></i> ' + (ord.ofdSent ? 'Notify ✓' : 'Notify') + '</a>' +
                     (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn desk-only py-2.5 px-2 rounded-xl bg-white border font-bold text-xs flex items-center justify-center gap-1.5 transition hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border); color: var(--od-brand);"><i data-lucide="map-pin" class="w-4 h-4"></i> ' + (extractLatLng(ord.mapsUrl, ord.coords) ? 'Edit Pin' : 'Set Pin') + '</button>' : '') +
                     '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address, ord.coords)) + '" target="_blank" rel="noopener noreferrer" class="btn-brand py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition col-span-2 lg:col-span-1"><i data-lucide="navigation" class="w-4 h-4"></i> Navigate</a>' +
                   '</div>'
@@ -4323,11 +4640,16 @@
               (state.deliveryFilter === 'Upcoming' && !state.lockedFather && state.role !== 'father'
                 ? '<button type="button" data-move-to-orders="' + ord.id + '" class="move-to-orders-btn desk-only w-full py-2.5 px-4 rounded-xl font-bold text-xs bg-white hover:bg-[var(--od-brand-mist)] text-[var(--od-ink)] border flex items-center justify-center gap-2 transition" style="border-color: var(--od-border);"><i data-lucide="arrow-left-circle" class="w-4 h-4"></i> Move Back to Orders</button>'
                 : '') +
-              '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-2.5 lg:py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ' + (isDelivered ? 'btn-soft border' : 'btn-brand') + '"><i data-lucide="' + (isDelivered ? 'rotate-ccw' : 'check-circle') + '" class="w-4 h-4"></i>' + (isDelivered ? 'Undo Delivered' : 'Mark Delivered') + '</button>' +
+              (!isDelivered
+                ? '<div class="grid grid-cols-2 gap-2">' +
+                    '<button type="button" data-delivery-attempt="' + ord.id + '" class="delivery-attempt-btn w-full py-2.5 px-3 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] font-bold text-xs text-[var(--od-ink)]">Couldn\'t deliver</button>' +
+                    '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-2.5 px-3 btn-brand font-bold text-sm flex items-center justify-center gap-2"><i data-lucide="check-circle" class="w-4 h-4"></i> Delivered</button>' +
+                  '</div>'
+                : '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-2.5 lg:py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition btn-soft border"><i data-lucide="rotate-ccw" class="w-4 h-4"></i>Undo Delivered</button>') +
             '</div>';
           }).join('');
 
-      return summaryHtml + toggleHtml + liveBar + '<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">' + cardsHtml + '</div>';
+      return summaryHtml + toggleHtml + liveBar + packPanelHtml + '<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">' + cardsHtml + '</div>';
     }
 
     function renderMoreView() {
@@ -4349,6 +4671,12 @@
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Company Name</label><input id="input-company-name" type="text" value="' + escapeHtml(companyName) + '" placeholder="Your business name" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Company Logo</label><div class="flex items-center gap-3"><div class="w-12 h-12 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">' + (logoUrl ? '<img src="' + escapeHtml(logoUrl) + '" alt="Logo" class="w-full h-full object-cover" />' : '<i data-lucide="image" class="w-5 h-5 text-slate-400"></i>') + '</div><div class="flex-1 flex flex-wrap items-center gap-2"><label class="cursor-pointer px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"><i data-lucide="upload" class="w-3.5 h-3.5"></i> ' + (logoUrl ? 'Change Logo' : 'Upload Logo') + '<input id="input-company-logo" type="file" accept="image/*" class="hidden" /></label>' + (logoUrl ? '<button type="button" id="btn-remove-logo" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Remove</button>' : '') + '</div></div></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Farm Contact WhatsApp Number <span class="font-normal text-slate-400">(for 1-click daily harvest totals)</span></label><input id="input-farm-phone" type="tel" value="' + escapeHtml(state.deliveryInfo.farmPhone || '') + '" placeholder="e.g. 9822104511" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+            '<div class="pt-2 border-t border-slate-100 space-y-2">' +
+              '<p class="text-xs font-bold text-slate-800">Payment QR (UPI)</p>' +
+              '<p class="text-[11px] text-slate-500">Send your MyBillBook / bank QR or UPI ID to customers. Settlement stays in MyBillBook.</p>' +
+              '<div><label class="block text-xs font-semibold text-slate-700 mb-1">UPI ID</label><input id="input-upi-id" type="text" value="' + escapeHtml(state.settings.upiId || '') + '" placeholder="e.g. shop@oksbi" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+              '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Payment QR Image</label><div class="flex items-center gap-3"><div class="w-16 h-16 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">' + (state.settings.paymentQrDataUrl ? '<img src="' + escapeHtml(state.settings.paymentQrDataUrl) + '" alt="Pay QR" class="w-full h-full object-contain" />' : '<i data-lucide="qr-code" class="w-5 h-5 text-slate-400"></i>') + '</div><div class="flex-1 flex flex-wrap items-center gap-2"><label class="cursor-pointer px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"><i data-lucide="upload" class="w-3.5 h-3.5"></i> ' + (state.settings.paymentQrDataUrl ? 'Change QR' : 'Upload QR') + '<input id="input-payment-qr" type="file" accept="image/*" class="hidden" /></label>' + (state.settings.paymentQrDataUrl ? '<button type="button" id="btn-remove-payment-qr" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold">Remove</button>' : '') + '</div></div></div>' +
+            '</div>' +
             '<button type="submit" class="w-full py-2.5 px-4 rounded-xl btn-brand text-white text-xs font-bold shadow-sm">Save Business &amp; Farm Settings</button>' +
           '</form>' +
           '</div>' +
@@ -4406,6 +4734,9 @@
               '<select id="pass-duration" class="col-span-3 px-2 py-2 rounded-xl border border-slate-200 text-xs bg-white font-semibold"><option value="24h">24 Hrs</option><option value="3d">3 Days</option></select>' +
               '<button type="submit" class="col-span-4 py-2 px-2.5 rounded-xl btn-brand text-white text-xs font-bold shadow-sm">Create Link</button>' +
             '</form>' +
+            (state.deliveryPasses.some((p) => isDeliveryPassValid(p))
+              ? '<button type="button" id="btn-refresh-driver-passes" class="w-full py-2 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800">Refresh active links with today\'s pending stops</button>'
+              : '') +
             (state.deliveryPasses.length > 0
               ? '<div class="space-y-2">' + state.deliveryPasses.map((p) => {
                   const expired = p.expiresAt && Date.now() >= p.expiresAt;
@@ -5182,6 +5513,119 @@
         });
       });
 
+      main.querySelectorAll('.pay-qr-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ord = state.orders.find((o) => o.id === btn.getAttribute('data-pay-qr'));
+          if (ord) openPayQrModal(ord);
+        });
+      });
+
+      main.querySelectorAll('.delivery-attempt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ord = state.orders.find((o) => o.id === btn.getAttribute('data-delivery-attempt'));
+          if (ord) openDeliveryAttemptModal(ord);
+        });
+      });
+
+      main.querySelectorAll('.doorstep-adjust-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ord = state.orders.find((o) => o.id === btn.getAttribute('data-doorstep-adjust'));
+          if (ord) openDoorstepAdjustModal(ord);
+        });
+      });
+
+      main.querySelectorAll('.mark-confirmed-link').forEach((a) => {
+        a.addEventListener('click', () => {
+          const ord = state.orders.find((o) => o.id === a.getAttribute('data-mark-confirmed'));
+          if (ord) markMessageSent(ord, 'confirmedSent');
+        });
+      });
+
+      main.querySelectorAll('.mark-ofd-link').forEach((a) => {
+        a.addEventListener('click', () => {
+          const ord = state.orders.find((o) => o.id === a.getAttribute('data-mark-ofd'));
+          if (ord) markMessageSent(ord, 'ofdSent');
+        });
+      });
+
+      const notReadyBtn = main.querySelector('#btn-not-ready-filter');
+      if (notReadyBtn) {
+        notReadyBtn.addEventListener('click', () => {
+          state.orderReadyFilter = state.orderReadyFilter === 'NotReady' ? 'All' : 'NotReady';
+          render();
+        });
+      }
+
+      const eodRollBtn = main.querySelector('#btn-eod-roll');
+      if (eodRollBtn) {
+        eodRollBtn.addEventListener('click', async () => {
+          const patches = buildEndOfDayRollPatches(state.orders);
+          if (!patches.length) { showToast('Nothing to roll'); return; }
+          if (!window.confirm('Move ' + patches.length + ' leftover stop(s) to Tomorrow?')) return;
+          try {
+            for (const row of patches) {
+              const ord = state.orders.find((o) => o.id === row.id);
+              if (ord) await persistOrderPatch(ord, row.patch);
+            }
+            showToast('Rolled ' + patches.length + ' to Tomorrow');
+            render();
+          } catch (err) {
+            showToast('Roll failed');
+          }
+        });
+      }
+
+      const togglePackBtn = main.querySelector('#btn-toggle-pack');
+      if (togglePackBtn) {
+        togglePackBtn.addEventListener('click', () => {
+          state.showPackPanel = !state.showPackPanel;
+          render();
+        });
+      }
+
+      main.querySelectorAll('.pack-check').forEach((cb) => {
+        cb.addEventListener('change', async () => {
+          const ord = state.orders.find((o) => o.id === cb.getAttribute('data-pack-order'));
+          if (!ord) return;
+          try {
+            await persistOrderPatch(ord, { packed: !!cb.checked, updatedAt: Date.now() });
+          } catch (err) {
+            showToast('Could not update pack');
+            render();
+          }
+        });
+      });
+
+      const batchOfdBtn = main.querySelector('#btn-batch-ofd');
+      if (batchOfdBtn) {
+        batchOfdBtn.addEventListener('click', () => {
+          const routeIds = getActiveRouteOrderIds();
+          const pending = sortOrdersByRouteIds(state.orders.filter(isTodayOrDueOrder), routeIds)
+            .filter((o) => !o.ofdSent);
+          if (!pending.length) { showToast('All stops already notified'); return; }
+          const first = pending[0];
+          markMessageSent(first, 'ofdSent');
+          window.open(getOutForDeliveryWhatsAppUrl(first), '_blank', 'noopener,noreferrer');
+          showToast('Opened 1/' + pending.length + ' — tap Notify on next stops');
+        });
+      }
+
+      const fbWaitBtn = main.querySelector('#btn-feedback-waiting');
+      if (fbWaitBtn) {
+        fbWaitBtn.addEventListener('click', () => {
+          state.deliveryListFilter = 'FeedbackWaiting';
+          state.deliveryFilter = 'Delivered';
+          render();
+        });
+      }
+      const fbWaitClear = main.querySelector('#btn-feedback-waiting-clear');
+      if (fbWaitClear) {
+        fbWaitClear.addEventListener('click', () => {
+          state.deliveryListFilter = 'All';
+          render();
+        });
+      }
+
       const btnStartLive = main.querySelector('#btn-start-live-run');
       if (btnStartLive) {
         btnStartLive.addEventListener('click', () => startLiveDeliveryRun());
@@ -5231,6 +5675,7 @@
           if (!state.canManageSettings) { showToast('Only permanent owners can change settings'); return; }
           const companyName = main.querySelector('#input-company-name').value.trim();
           const farmPhone = sanitizePhoneInput(main.querySelector('#input-farm-phone').value);
+          const upiId = String((main.querySelector('#input-upi-id') && main.querySelector('#input-upi-id').value) || '').trim();
           if (!companyName) {
             showToast('Enter a company name before saving');
             return;
@@ -5241,13 +5686,15 @@
             await withTimeout(setDoc(doc(db, 'settings', 'company'), {
               companyName,
               logoDataUrl: state.settings.logoDataUrl || '',
+              upiId,
+              paymentQrDataUrl: state.settings.paymentQrDataUrl || '',
               updatedAt: Date.now()
             }, { merge: true }), 8000, 'Save company settings');
             await withTimeout(setDoc(doc(db, 'settings', 'delivery'), {
               farmPhone,
               updatedAt: Date.now()
             }, { merge: true }), 8000, 'Save farm phone');
-            state.settings = { ...state.settings, companyName };
+            state.settings = { ...state.settings, companyName, upiId };
             state.deliveryInfo = { ...state.deliveryInfo, farmPhone };
             state.settingsLoaded = true;
             showToast('Saved to cloud — available on all devices');
@@ -5309,6 +5756,72 @@
             render();
           } catch (err) {
             showToast('Remove failed: ' + ((err && err.message) || String(err)));
+          }
+        });
+      }
+
+      const paymentQrInput = main.querySelector('#input-payment-qr');
+      if (paymentQrInput) {
+        paymentQrInput.addEventListener('change', (e) => {
+          if (!state.canManageSettings) { showToast('Only permanent owners can change settings'); return; }
+          const file = e.target.files && e.target.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const img = new Image();
+            img.onload = async () => {
+              const maxDim = 640;
+              const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(img.width * scale));
+              canvas.height = Math.max(1, Math.round(img.height * scale));
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              const paymentQrDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+              try {
+                await withTimeout(setDoc(doc(db, 'settings', 'company'), {
+                  paymentQrDataUrl,
+                  updatedAt: Date.now()
+                }, { merge: true }), 8000, 'Save payment QR');
+                state.settings = { ...state.settings, paymentQrDataUrl };
+                showToast('Payment QR saved');
+                render();
+              } catch (err) {
+                showToast('QR save failed: ' + ((err && err.message) || String(err)));
+              }
+            };
+            img.src = ev.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      const removePaymentQrBtn = main.querySelector('#btn-remove-payment-qr');
+      if (removePaymentQrBtn) {
+        removePaymentQrBtn.addEventListener('click', async () => {
+          if (!state.canManageSettings) { showToast('Only permanent owners can change settings'); return; }
+          try {
+            await withTimeout(setDoc(doc(db, 'settings', 'company'), {
+              paymentQrDataUrl: '',
+              updatedAt: Date.now()
+            }, { merge: true }), 8000, 'Remove payment QR');
+            state.settings = { ...state.settings, paymentQrDataUrl: '' };
+            showToast('Payment QR removed');
+            render();
+          } catch (err) {
+            showToast('Remove failed: ' + ((err && err.message) || String(err)));
+          }
+        });
+      }
+
+      const refreshPassesBtn = main.querySelector('#btn-refresh-driver-passes');
+      if (refreshPassesBtn) {
+        refreshPassesBtn.addEventListener('click', async () => {
+          try {
+            const n = await refreshActiveDriverPasses();
+            showToast(n ? ('Updated ' + n + ' delivery link(s)') : 'No active delivery links');
+            render();
+          } catch (err) {
+            showToast('Refresh failed');
           }
         });
       }
@@ -5563,7 +6076,12 @@
       getDoc(doc(db, 'settings', 'company')).then((snap) => {
         if (snap.exists()) {
           const d = snap.data();
-          state.settings = { companyName: d.companyName || '', logoDataUrl: d.logoDataUrl || '' };
+          state.settings = {
+            companyName: d.companyName || '',
+            logoDataUrl: d.logoDataUrl || '',
+            upiId: d.upiId || '',
+            paymentQrDataUrl: d.paymentQrDataUrl || ''
+          };
           render();
         }
       }).catch(() => {});

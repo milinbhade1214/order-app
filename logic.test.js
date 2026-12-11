@@ -55,7 +55,20 @@ import {
   getNextWeekdayDateStr,
   formatFollowUpLabel,
   getActiveFollowUpLeads,
-  countTodayFollowUps
+  countTodayFollowUps,
+  ATTEMPT_REASONS,
+  buildDeliveryAttemptPatch,
+  orderNeedsAddress,
+  orderNeedsPin,
+  isOrderDispatchReady,
+  classifyDispatchGaps,
+  sortOrdersByRouteIds,
+  getRouteStopNumber,
+  hasSubmittedRating,
+  isFeedbackWaiting,
+  buildEndOfDayRollPatches,
+  applyDoorstepItemAdjust,
+  summarizePackChecklist
 } from './logic.js';
 
 const fixedNow = new Date(2026, 2, 1, 12, 0, 0); // 1 Mar 2026 local
@@ -506,5 +519,75 @@ describe('lead follow-ups', () => {
     const active = getActiveFollowUpLeads(leads, fixedNow);
     assert.deepEqual(active.map((l) => l.id), ['e', 'a', 'b']);
     assert.equal(countTodayFollowUps(leads, fixedNow), 2);
+  });
+});
+
+describe('ops essentials', () => {
+  it('builds delivery attempt patch for tomorrow', () => {
+    const patch = buildDeliveryAttemptPatch({ attemptCount: 1 }, 'Not home', fixedNow);
+    assert.equal(patch.deliveryDate, '2026-03-02');
+    assert.equal(patch.lastAttemptReason, 'Not home');
+    assert.equal(patch.attemptCount, 2);
+    assert.ok(ATTEMPT_REASONS.includes('Not home'));
+  });
+
+  it('classifies dispatch gaps', () => {
+    const gaps = classifyDispatchGaps([
+      { id: '1', address: '', mapsUrl: '' },
+      { id: '2', address: 'X', mapsUrl: '' },
+      { id: '3', address: 'Y', mapsUrl: 'https://www.google.com/maps/@21.1,79.1,15z' }
+    ]);
+    assert.equal(gaps.missingAddress.length, 1);
+    assert.equal(gaps.missingPin.length, 1);
+    assert.equal(gaps.ready.length, 1);
+    assert.equal(isOrderDispatchReady(gaps.ready[0]), true);
+    assert.equal(orderNeedsAddress(gaps.missingAddress[0]), true);
+    assert.equal(orderNeedsPin(gaps.missingPin[0]), true);
+  });
+
+  it('sorts by route ids and returns stop numbers', () => {
+    const sorted = sortOrdersByRouteIds([{ id: 'a' }, { id: 'b' }, { id: 'c' }], ['c', 'a']);
+    assert.deepEqual(sorted.map((o) => o.id), ['c', 'a', 'b']);
+    assert.equal(getRouteStopNumber('a', ['c', 'a']), 2);
+    assert.equal(getRouteStopNumber('x', ['c', 'a']), null);
+  });
+
+  it('detects feedback waiting', () => {
+    assert.equal(isFeedbackWaiting({ feedbackSent: true }, null), true);
+    assert.equal(isFeedbackWaiting({ feedbackSent: true }, { submittedAt: 1, ratings: [{ stars: 5 }] }), false);
+    assert.equal(hasSubmittedRating({ submittedAt: 1, ratings: [] }), false);
+  });
+
+  it('rolls today pending to tomorrow', () => {
+    const patches = buildEndOfDayRollPatches([
+      { id: '1', deliveryStage: 'Delivery', deliveryStatus: 'Pending', deliveryDate: '2026-03-01' },
+      { id: '2', deliveryStage: 'Delivery', deliveryStatus: 'Delivered', deliveryDate: '2026-03-01' },
+      { id: '3', deliveryStage: 'Delivery', deliveryStatus: 'Pending', deliveryDate: '2026-03-05' }
+    ], fixedNow);
+    assert.equal(patches.length, 1);
+    assert.equal(patches[0].id, '1');
+    assert.equal(patches[0].patch.deliveryDate, '2026-03-02');
+  });
+
+  it('applies doorstep item adjust totals', () => {
+    const next = applyDoorstepItemAdjust({ deliveryCharge: 20 }, [
+      { name: 'Orange', quantityKg: 5, amount: 500 },
+      { name: 'Mosambi', quantityKg: 2, amount: 160 }
+    ]);
+    assert.equal(next.totalAmount, 680);
+    assert.equal(next.quantityKg, 7);
+    assert.equal(next.items.length, 2);
+  });
+
+  it('summarizes pack checklist', () => {
+    const s = summarizePackChecklist([
+      { packed: true, items: [{ name: 'Orange', quantityKg: 10 }] },
+      { packed: false, items: [{ name: 'Mosambi', quantityKg: 3 }] }
+    ]);
+    assert.equal(s.packed, 1);
+    assert.equal(s.unpacked, 1);
+    assert.equal(s.orangeKg, 10);
+    assert.equal(s.mosambiKg, 3);
+    assert.equal(s.allPacked, false);
   });
 });
