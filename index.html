@@ -29,30 +29,78 @@
     .modal-sheet { animation: slideUp 0.2s cubic-bezier(0.16, 1, 0.3, 1); }
     @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
     @keyframes slideUp { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
-    /* Desktop shell: phone column on mobile, wide desk on lg+ */
+    /* Desktop shell: phone column on mobile; laptop desk with side rail */
     #app, #bottom-nav {
-      max-width: 42rem; /* ~max-w-2xl */
+      max-width: 42rem;
     }
+    #desk-side-nav { display: none; }
     @media (min-width: 1024px) {
-      #app, #bottom-nav {
-        max-width: 72rem; /* ~max-w-6xl */
+      body.desk-logged-in {
+        background:
+          radial-gradient(1200px 500px at 10% -10%, rgba(20, 77, 41, 0.08), transparent 55%),
+          radial-gradient(900px 400px at 100% 0%, rgba(245, 158, 11, 0.06), transparent 50%),
+          #e8ece9;
       }
-      #app[data-wide="true"], #bottom-nav[data-wide="true"] {
-        max-width: 80rem; /* ~max-w-7xl for map planning */
+      #app, #bottom-nav {
+        max-width: 88rem;
+      }
+      #app {
+        display: grid !important;
+        grid-template-columns: 15.5rem minmax(0, 1fr);
+        grid-template-rows: auto 1fr;
+        min-height: 100vh;
+        border: none;
+        box-shadow: none;
+        background: transparent;
+      }
+      #app > header {
+        grid-column: 2;
+        grid-row: 1;
+        border-radius: 0 0 1rem 1rem;
+        margin: 0.75rem 0.75rem 0 0;
+      }
+      #app > #main-content {
+        grid-column: 2;
+        grid-row: 2;
+        padding-bottom: 6rem !important;
+      }
+      #desk-side-nav {
+        display: flex;
+        grid-column: 1;
+        grid-row: 1 / span 2;
+        flex-direction: column;
+        gap: 0.35rem;
+        padding: 1rem 0.75rem;
+        margin: 0.75rem 0 0.75rem 0.75rem;
+        border-radius: 1.25rem;
+        background: #0f3d24;
+        color: #ecfdf5;
+        box-shadow: 0 10px 30px rgba(15, 61, 36, 0.25);
+      }
+      #bottom-nav {
+        display: none !important;
       }
       #fab-primary {
-        right: max(1.25rem, calc(50% - 36rem));
+        right: 1.5rem;
+        bottom: 1.5rem;
       }
-      #app[data-wide="true"] #fab-primary {
-        right: max(1.25rem, calc(50% - 40rem));
+      #app[data-wide="true"] #main-content {
+        padding-left: 1rem;
+        padding-right: 1rem;
       }
       #dispatch-map {
         min-height: 560px;
-        height: calc(100vh - 13.5rem);
+        height: calc(100vh - 12rem);
       }
       .dispatch-route-col {
-        max-height: calc(100vh - 10rem);
+        max-height: calc(100vh - 9rem);
         overflow-y: auto;
+      }
+      .modal-sheet {
+        max-width: 42rem !important;
+      }
+      .modal-sheet.modal-wide {
+        max-width: 56rem !important;
       }
     }
   </style>
@@ -235,6 +283,35 @@
 
   <!-- Main App Shell -->
   <div id="app" class="hidden w-full mx-auto min-h-screen flex-col bg-[#f6f7f6] relative lg:shadow-sm lg:border-x lg:border-slate-200/80">
+    <aside id="desk-side-nav" aria-label="Desk navigation">
+      <div class="px-2.5 pb-3 mb-2 border-b border-white/10">
+        <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-200/80">Pipeline</p>
+        <p id="side-brand-name" class="text-sm font-extrabold text-white truncate mt-0.5">Order Desk</p>
+      </div>
+      <button type="button" data-tab="leads" class="side-nav-btn bottom-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition relative">
+        <i data-lucide="users" class="w-4 h-4 shrink-0"></i>
+        <span class="flex-1 text-left">Leads</span>
+        <span id="count-leads-side" class="min-w-[1.25rem] h-5 px-1.5 rounded-full bg-white/15 text-[10px] font-bold flex items-center justify-center">0</span>
+      </button>
+      <button type="button" data-tab="orders" class="side-nav-btn bottom-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition relative">
+        <i data-lucide="package" class="w-4 h-4 shrink-0"></i>
+        <span class="flex-1 text-left">Orders</span>
+        <span id="count-orders-side" class="min-w-[1.25rem] h-5 px-1.5 rounded-full bg-white/15 text-[10px] font-bold flex items-center justify-center">0</span>
+      </button>
+      <button type="button" data-tab="deliveries" class="side-nav-btn bottom-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition relative">
+        <i data-lucide="truck" class="w-4 h-4 shrink-0"></i>
+        <span class="flex-1 text-left">Deliveries</span>
+        <span id="count-deliveries-side" class="min-w-[1.25rem] h-5 px-1.5 rounded-full bg-amber-400 text-emerald-950 text-[10px] font-bold flex items-center justify-center">0</span>
+      </button>
+      <button type="button" data-tab="more" class="side-nav-btn bottom-nav-btn w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition">
+        <i data-lucide="settings" class="w-4 h-4 shrink-0"></i>
+        <span class="flex-1 text-left">Settings</span>
+      </button>
+      <div class="mt-auto pt-4 px-2.5 space-y-2 border-t border-white/10">
+        <p class="text-[10px] leading-relaxed text-emerald-100/70">Lead → Book → Deliver → Feedback</p>
+        <button type="button" id="btn-side-book-order" class="w-full py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-emerald-950 text-xs font-extrabold transition">+ Book Order</button>
+      </div>
+    </aside>
     <header class="bg-[#144d29] text-white sticky top-0 z-30 shadow-md">
       <div class="px-4 lg:px-6 pt-3.5 pb-3 flex items-center justify-between gap-2">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -358,6 +435,11 @@
       formatStarsText,
       averageStars,
       buildRatingItemsFromOrder,
+      findLeadByPhone,
+      searchCustomers,
+      getOrdersForCustomer,
+      getLastOrderForCustomer,
+      leadPipelineCounts,
       extractLatLng as extractLatLngPure,
       normalizeCoords,
       buildCoordsMapsUrl,
@@ -380,7 +462,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=38';
+    } from './logic.js?v=39';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -2425,11 +2507,13 @@
       root.innerHTML = '';
     }
 
-    function openModal(htmlContent, onMount) {
+    function openModal(htmlContent, onMount, opts) {
+      const options = opts || {};
+      const wideClass = options.wide ? ' modal-wide' : '';
       const root = document.getElementById('modal-root');
       root.innerHTML =
         '<div class="modal-backdrop fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4" data-backdrop="true">' +
-          '<div class="modal-sheet bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">' +
+          '<div class="modal-sheet' + wideClass + ' bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">' +
             htmlContent +
           '</div>' +
         '</div>';
@@ -2440,6 +2524,161 @@
       root.querySelectorAll('[data-close-modal]').forEach((btn) => btn.addEventListener('click', closeModal));
       if (onMount) onMount(root);
       if (window.lucide) window.lucide.createIcons();
+    }
+
+    function customerStatusBadge(lead) {
+      const st = String(lead?.status || 'New');
+      const map = {
+        New: 'bg-sky-50 text-sky-800 border-sky-200',
+        Contacted: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+        Interested: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+        Ordered: 'bg-amber-50 text-amber-900 border-amber-200',
+        'Not Interested': 'bg-slate-100 text-slate-600 border-slate-200'
+      };
+      return '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full border ' + (map[st] || map.New) + '">' + escapeHtml(st) + '</span>';
+    }
+
+    function openCustomerPickerModal() {
+      const recent = searchCustomers(state.leads, '', 10);
+      const html =
+        '<div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">' +
+          '<div><h2 class="text-base font-bold text-slate-900">Book Order</h2><p class="text-xs text-slate-500">Pick an existing customer or create a new one</p></div>' +
+          '<button type="button" data-close-modal class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<div class="p-5 space-y-3 overflow-y-auto">' +
+          '<div class="relative">' +
+            '<i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>' +
+            '<input id="customer-picker-q" type="search" autofocus placeholder="Search name or phone…" class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600/30" />' +
+          '</div>' +
+          '<button type="button" id="btn-picker-new-customer" class="w-full py-2.5 rounded-xl border border-dashed border-emerald-300 bg-emerald-50/70 hover:bg-emerald-50 text-emerald-900 text-sm font-bold flex items-center justify-center gap-2">' +
+            '<i data-lucide="user-plus" class="w-4 h-4"></i> New customer' +
+          '</button>' +
+          '<div id="customer-picker-list" class="space-y-1.5"></div>' +
+        '</div>';
+
+      openModal(html, (root) => {
+        const listEl = root.querySelector('#customer-picker-list');
+        const qEl = root.querySelector('#customer-picker-q');
+
+        function paint(list) {
+          if (!list.length) {
+            listEl.innerHTML = '<p class="text-xs text-slate-500 text-center py-6">No customers match. Create a new one.</p>';
+            return;
+          }
+          listEl.innerHTML = list.map((lead) => {
+            const orders = getOrdersForCustomer(state.orders, lead);
+            const last = orders[0];
+            return '<button type="button" data-pick-lead="' + escapeHtml(lead.id) + '" class="w-full text-left p-3 rounded-xl border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition flex items-start justify-between gap-2">' +
+              '<div class="min-w-0">' +
+                '<div class="flex items-center gap-2 flex-wrap"><p class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(lead.name || 'Customer') + '</p>' + customerStatusBadge(lead) + '</div>' +
+                '<p class="text-xs text-slate-500 mt-0.5">' + escapeHtml(lead.phone || '') + (lead.area ? ' · ' + escapeHtml(lead.area) : '') + '</p>' +
+                (last ? '<p class="text-[11px] text-slate-400 mt-1 truncate">Last: ' + escapeHtml(formatOrderSummaryText(last)) + '</p>' : '<p class="text-[11px] text-slate-400 mt-1">No orders yet</p>') +
+              '</div>' +
+              '<span class="text-[11px] font-bold text-emerald-700 shrink-0">' + orders.length + ' ord</span>' +
+            '</button>';
+          }).join('');
+          listEl.querySelectorAll('[data-pick-lead]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const lead = state.leads.find((l) => l.id === btn.getAttribute('data-pick-lead'));
+              closeModal();
+              if (lead) openOrderFormModal(lead, null, { fromPicker: true });
+            });
+          });
+        }
+
+        paint(recent);
+        qEl.addEventListener('input', () => paint(searchCustomers(state.leads, qEl.value, 16)));
+        root.querySelector('#btn-picker-new-customer').addEventListener('click', () => {
+          closeModal();
+          openOrderFormModal(null, null, { fromPicker: true, forceNew: true });
+        });
+      }, { wide: true });
+    }
+
+    function openCustomer360(leadId) {
+      const lead = state.leads.find((l) => l.id === leadId);
+      if (!lead) return;
+      const orders = getOrdersForCustomer(state.orders, lead);
+      const delivered = orders.filter((o) => o.deliveryStatus === 'Delivered');
+      const pending = orders.filter((o) => o.deliveryStatus !== 'Delivered');
+      const ordersHtml = orders.length
+        ? orders.slice(0, 20).map((o) => {
+            const paid = o.paymentStatus === 'Paid';
+            const done = o.deliveryStatus === 'Delivered';
+            return '<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">' +
+              '<div class="min-w-0"><p class="text-xs font-bold text-slate-800 truncate">' + escapeHtml(formatOrderSummaryText(o)) + '</p>' +
+                '<p class="text-[11px] text-slate-500">' + escapeHtml(formatDeliveryDateLabel(o.deliveryDate || '')) + ' · ₹' + getOrderTotal(o) + '</p></div>' +
+              '<div class="flex items-center gap-1 shrink-0">' +
+                '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md ' + (paid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800') + '">' + (paid ? 'Paid' : 'Collect') + '</span>' +
+                '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md ' + (done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900') + '">' + (done ? 'Delivered' : 'Open') + '</span>' +
+              '</div></div>';
+          }).join('')
+        : '<p class="text-xs text-slate-500 py-3 text-center">No orders yet for this customer.</p>';
+
+      const html =
+        '<div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">' +
+          '<div class="min-w-0"><h2 class="text-base font-bold text-slate-900 truncate">' + escapeHtml(lead.name || 'Customer') + '</h2>' +
+            '<p class="text-xs text-slate-500">' + escapeHtml(lead.phone || '') + ' · ' + customerStatusBadge(lead) + '</p></div>' +
+          '<button type="button" data-close-modal class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
+        '</div>' +
+        '<div class="p-5 space-y-4 overflow-y-auto">' +
+          '<div class="grid grid-cols-3 gap-2 text-center">' +
+            '<div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5"><p class="text-[10px] text-slate-500 font-semibold">Orders</p><p class="text-lg font-extrabold text-slate-900">' + orders.length + '</p></div>' +
+            '<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-2.5"><p class="text-[10px] text-emerald-700 font-semibold">Delivered</p><p class="text-lg font-extrabold text-emerald-900">' + delivered.length + '</p></div>' +
+            '<div class="rounded-xl bg-amber-50 border border-amber-200 p-2.5"><p class="text-[10px] text-amber-800 font-semibold">Open</p><p class="text-lg font-extrabold text-amber-950">' + pending.length + '</p></div>' +
+          '</div>' +
+          (lead.address ? '<div class="rounded-xl border border-slate-200 bg-white p-3"><p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Saved address</p><p class="text-sm text-slate-800">' + escapeHtml(lead.address) + '</p>' + (lead.receiverName ? '<p class="text-xs text-slate-500 mt-1">Receiver: ' + escapeHtml(lead.receiverName) + (lead.receiverPhone ? ' · ' + escapeHtml(lead.receiverPhone) : '') + '</p>' : '') + '</div>' : '') +
+          '<div class="flex gap-2">' +
+            '<button type="button" id="btn-360-book" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold">Book again</button>' +
+            '<button type="button" id="btn-360-open-lead" class="px-3 py-2.5 rounded-xl border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-50">Lead card</button>' +
+            '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" class="px-3 py-2.5 rounded-xl border border-teal-200 bg-teal-50 text-teal-900 text-sm font-bold">Call</a>' +
+          '</div>' +
+          '<div><p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2">Order history</p><div class="space-y-1.5">' + ordersHtml + '</div></div>' +
+        '</div>';
+
+      openModal(html, (root) => {
+        root.querySelector('#btn-360-book').addEventListener('click', () => {
+          closeModal();
+          openOrderFormModal(lead, null, { fromPicker: true });
+        });
+        root.querySelector('#btn-360-open-lead').addEventListener('click', () => {
+          closeModal();
+          openLeadDetailsModal(lead);
+        });
+      }, { wide: true });
+    }
+
+    async function ensureLeadForOrder(customerName, phone, address, mapsUrl, receiverName, receiverPhone, area) {
+      const existing = findLeadByPhone(state.leads, phone);
+      if (existing) {
+        const patch = { updatedAt: Date.now() };
+        if (customerName && !(existing.name || '').trim()) patch.name = customerName;
+        if (address) patch.address = address;
+        if (mapsUrl) patch.mapsUrl = mapsUrl;
+        if (receiverName) patch.receiverName = receiverName;
+        if (receiverPhone) patch.receiverPhone = receiverPhone;
+        if (area) patch.area = area;
+        try { await updateDoc(doc(db, 'leads', existing.id), patch); } catch (e) {}
+        return existing.id;
+      }
+      const now = Date.now();
+      const ref = await addDoc(collection(db, 'leads'), {
+        name: customerName,
+        phone,
+        status: 'Ordered',
+        address: address || '',
+        mapsUrl: mapsUrl || '',
+        receiverName: receiverName || '',
+        receiverPhone: receiverPhone || '',
+        area: area || '',
+        deprioritized: false,
+        followUpDate: '',
+        followUpNote: '',
+        interactions: [{ id: uid('int'), type: 'Other', note: 'Created with first order', createdAt: now }],
+        createdAt: now,
+        updatedAt: now
+      });
+      return ref.id;
     }
 
     function downloadCsv(filename, headers, rows) {
@@ -3049,15 +3288,23 @@
       });
     }
 
-    function openOrderFormModal(fromLead, existingOrder) {
+    function openOrderFormModal(fromLead, existingOrder, opts) {
+      const options = opts || {};
       const isEdit = !!existingOrder;
+      const lastOrder = (!isEdit && fromLead) ? getLastOrderForCustomer(state.orders, fromLead) : null;
       const itemsDraft = isEdit
         ? getOrderItems(existingOrder).map((it) => ({
             name: it.name || '',
             quantityKg: it.quantityKg || 1,
             amount: it.amount ? String(it.amount) : ''
           }))
-        : [{ name: 'Orange', quantityKg: 10, amount: '' }];
+        : (lastOrder
+          ? getOrderItems(lastOrder).map((it) => ({
+              name: it.name || '',
+              quantityKg: it.quantityKg || 1,
+              amount: it.amount ? String(it.amount) : ''
+            }))
+          : [{ name: 'Orange', quantityKg: 10, amount: '' }]);
       let selectedPayment = isEdit ? (existingOrder.paymentStatus || 'Collect') : 'Collect';
 
       const initName = isEdit ? (existingOrder.customerName || '') : (fromLead ? fromLead.name : '');
@@ -3065,23 +3312,34 @@
       const initAddress = isEdit ? (existingOrder.address || '') : (fromLead ? fromLead.address : '');
       const initMaps = isEdit ? (existingOrder.mapsUrl || '') : (fromLead ? fromLead.mapsUrl : '');
       const initNotes = isEdit ? (existingOrder.notes || '') : '';
-      const initArea = isEdit ? (existingOrder.area || '') : '';
+      const initArea = isEdit ? (existingOrder.area || '') : (fromLead ? (fromLead.area || '') : '');
       const initReceiverName = isEdit ? (existingOrder.receiverName || '') : (fromLead ? (fromLead.receiverName || '') : '');
       const knownAreas = Array.from(new Set(['Manish Nagar', 'Sadar', 'Dharampeth', 'Civil Lines', 'Ramdaspeth', 'Hingna', 'Wardha Road', 'Trimurti Nagar', 'Pratap Nagar', 'Kamptee'].concat(state.orders.map((o) => (o.area || '').trim()).filter(Boolean))));
       const initReceiverPhone = isEdit ? (existingOrder.receiverPhone || '') : (fromLead ? (fromLead.receiverPhone || '') : '');
-      const initDeliveryCharge = isEdit && existingOrder.deliveryCharge ? String(existingOrder.deliveryCharge) : '';
+      const initDeliveryCharge = isEdit && existingOrder.deliveryCharge ? String(existingOrder.deliveryCharge) : (lastOrder && lastOrder.deliveryCharge ? String(lastOrder.deliveryCharge) : '');
       const initDeliveryDate = isEdit && existingOrder.deliveryDate ? existingOrder.deliveryDate : getLocalDateStr(0);
+      const subtitle = isEdit
+        ? 'Update order details'
+        : (fromLead
+          ? ('Booking for ' + (fromLead.name || 'customer') + (lastOrder ? ' · last order prefilled' : ''))
+          : 'Creates customer record + moves to Orders');
 
       const html =
         '<div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">' +
-          '<div><h2 class="text-base font-bold text-slate-900">' + (isEdit ? 'Edit Order' : 'Confirm Order') + '</h2><p class="text-xs text-slate-500">' + (isEdit ? 'Update order details' : 'Moves lead to Orders — send to Delivery when ready') + '</p></div>' +
+          '<div><h2 class="text-base font-bold text-slate-900">' + (isEdit ? 'Edit Order' : 'Book Order') + '</h2><p class="text-xs text-slate-500">' + escapeHtml(subtitle) + '</p></div>' +
           '<button type="button" data-close-modal class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
         '</div>' +
         '<form id="order-form" class="p-5 space-y-3.5 overflow-y-auto">' +
+          (!isEdit && fromLead
+            ? '<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 flex items-center justify-between gap-2">' +
+                '<div class="min-w-0"><p class="text-xs font-bold text-emerald-900 truncate">' + escapeHtml(fromLead.name || 'Customer') + ' · ' + escapeHtml(fromLead.phone || '') + '</p><p class="text-[11px] text-emerald-800/80">Existing customer linked</p></div>' +
+                '<button type="button" id="btn-change-customer" class="text-[11px] font-bold text-emerald-800 underline shrink-0">Change</button>' +
+              '</div>'
+            : '') +
           '<datalist id="fruit-suggestions"><option value="Orange"></option><option value="Mosambi"></option></datalist>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Customer Name *</label><input name="customerName" required value="' + escapeHtml(initName) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
-            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number *</label><input name="phone" type="tel" required value="' + escapeHtml(initPhone) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number *</label><input name="phone" type="tel" required value="' + escapeHtml(initPhone) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /><p id="phone-match-hint" class="hidden text-[11px] font-semibold text-emerald-700 mt-1"></p></div>' +
           '</div>' +
 
           '<div class="space-y-2">' +
@@ -3130,17 +3388,62 @@
             (isEdit ? '<button type="button" id="btn-delete-order" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200">Delete Order</button>' : '<span></span>') +
             '<div class="flex items-center gap-2">' +
               '<button type="button" data-close-modal class="px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-600 hover:bg-slate-100">Cancel</button>' +
-              '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">' + (isEdit ? 'Save Changes' : 'Confirm Order') + '</button>' +
+              '<button type="submit" class="px-5 py-2.5 rounded-xl text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm">' + (isEdit ? 'Save Changes' : 'Confirm Booking') + '</button>' +
             '</div>' +
           '</div>' +
         '</form>';
 
       openModal(html, (root) => {
+        let linkedLead = fromLead || null;
+        const changeBtn = root.querySelector('#btn-change-customer');
+        if (changeBtn) {
+          changeBtn.addEventListener('click', () => {
+            closeModal();
+            openCustomerPickerModal();
+          });
+        }
         const orderPhoneInp = root.querySelector('input[name="phone"]');
+        const phoneHint = root.querySelector('#phone-match-hint');
+        const nameInp = root.querySelector('input[name="customerName"]');
+        const addressInp = root.querySelector('textarea[name="address"]');
+        const mapsInp = root.querySelector('input[name="mapsUrl"]');
+        const areaInp = root.querySelector('input[name="area"]');
+        const recvNameInp = root.querySelector('input[name="receiverName"]');
+        const recvPhoneInp = root.querySelector('input[name="receiverPhone"]');
         if (orderPhoneInp) {
           orderPhoneInp.addEventListener('input', () => {
             const cleaned = sanitizePhoneInput(orderPhoneInp.value);
             if (orderPhoneInp.value !== cleaned) orderPhoneInp.value = cleaned;
+            if (isEdit) return;
+            const match = findLeadByPhone(state.leads, cleaned);
+            if (match) {
+              linkedLead = match;
+              if (phoneHint) {
+                phoneHint.textContent = 'Matched existing customer: ' + (match.name || match.phone) + ' — details filled';
+                phoneHint.classList.remove('hidden');
+              }
+              if (nameInp && !(nameInp.value || '').trim()) nameInp.value = match.name || '';
+              if (addressInp && !(addressInp.value || '').trim()) addressInp.value = match.address || '';
+              if (mapsInp && !(mapsInp.value || '').trim()) mapsInp.value = match.mapsUrl || '';
+              if (areaInp && !(areaInp.value || '').trim()) areaInp.value = match.area || '';
+              if (recvNameInp && !(recvNameInp.value || '').trim()) recvNameInp.value = match.receiverName || '';
+              if (recvPhoneInp && !(recvPhoneInp.value || '').trim()) recvPhoneInp.value = match.receiverPhone || '';
+              const last = getLastOrderForCustomer(state.orders, match);
+              if (last && itemsDraft.length === 1 && itemsDraft[0].name === 'Orange') {
+                const nextItems = getOrderItems(last).map((it) => ({
+                  name: it.name || '',
+                  quantityKg: it.quantityKg || 1,
+                  amount: it.amount ? String(it.amount) : ''
+                }));
+                if (nextItems.length) {
+                  itemsDraft.splice(0, itemsDraft.length, ...nextItems);
+                  renderItemRows();
+                }
+              }
+            } else if (phoneHint) {
+              phoneHint.classList.add('hidden');
+              if (!fromLead) linkedLead = null;
+            }
           });
         }
         const listEl = root.querySelector('#order-items-list');
@@ -3303,16 +3606,20 @@
           };
 
           try {
-            logEvent('INFO', (isEdit ? 'Updating' : 'Creating') + ' order for ' + customerName + ' (fromLead=' + (fromLead ? fromLead.id : 'none') + ')');
+            logEvent('INFO', (isEdit ? 'Updating' : 'Creating') + ' order for ' + customerName + ' (fromLead=' + (linkedLead ? linkedLead.id : 'none') + ')');
             if (isEdit) {
               await withTimeout(updateDoc(doc(db, 'orders', existingOrder.id), payload), 8000, 'Update order');
               logEvent('OK', 'Order updated: ' + existingOrder.id);
               closeModal();
               showToast('Order updated & synced');
             } else {
+              const leadId = linkedLead
+                ? linkedLead.id
+                : await ensureLeadForOrder(customerName, phone, address, mapsUrl, receiverName, receiverPhone, area);
+              const summaryStr = cleanItems.map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
               const newRef = await withTimeout(addDoc(collection(db, 'orders'), {
                 ...payload,
-                leadId: fromLead ? fromLead.id : null,
+                leadId,
                 deliveryStage: 'Order',
                 deliveryStatus: 'Pending',
                 createdAt: now,
@@ -3320,33 +3627,36 @@
               }), 8000, 'Create order');
               logEvent('OK', 'Order created: ' + newRef.id);
 
-              if (fromLead) {
-                const prevInts = Array.isArray(fromLead.interactions) ? fromLead.interactions : [];
-                const summaryStr = cleanItems.map((it) => it.quantityKg + ' kg ' + it.name).join(' + ');
-                await withTimeout(updateDoc(doc(db, 'leads', fromLead.id), {
-                  name: (fromLead.name || '').trim() || customerName,
-                  status: 'Ordered',
-                  deprioritized: false,
-                  followUpDate: '',
-                  followUpNote: '',
-                  address,
-                  mapsUrl: mapsUrl || fromLead.mapsUrl || '',
-                  updatedAt: now,
-                  interactions: [{ id: uid('int'), type: 'Other', note: 'Confirmed order: ' + summaryStr + (totalAmount > 0 ? ' (₹' + totalAmount + ', ' + selectedPayment + ')' : ' (' + selectedPayment + ')'), createdAt: now }, ...prevInts]
-                }), 8000, 'Update lead');
-                logEvent('OK', 'Lead updated to Ordered: ' + fromLead.id);
-              }
+              const leadRef = doc(db, 'leads', leadId);
+              const leadSnap = await getDoc(leadRef);
+              const leadData = leadSnap.exists() ? leadSnap.data() : {};
+              const prevInts = Array.isArray(leadData.interactions) ? leadData.interactions : [];
+              await withTimeout(updateDoc(leadRef, {
+                name: (leadData.name || '').trim() || customerName,
+                status: 'Ordered',
+                deprioritized: false,
+                followUpDate: '',
+                followUpNote: '',
+                address,
+                mapsUrl: mapsUrl || leadData.mapsUrl || '',
+                receiverName: receiverName || leadData.receiverName || '',
+                receiverPhone: receiverPhone || leadData.receiverPhone || '',
+                area: area || leadData.area || '',
+                updatedAt: now,
+                interactions: [{ id: uid('int'), type: 'Other', note: 'Booked order: ' + summaryStr + (totalAmount > 0 ? ' (₹' + totalAmount + ', ' + selectedPayment + ')' : ' (' + selectedPayment + ')'), createdAt: now }, ...prevInts]
+              }), 8000, 'Update lead');
+              logEvent('OK', 'Lead linked/updated: ' + leadId);
 
               closeModal();
               state.activeTab = 'orders';
               state.orderFilter = 'All';
               render();
-              showToast('Moved to Orders — tap "Create Delivery" when ready');
+              showToast('Booked — tap Create Delivery when ready');
             }
           } catch (err) {
             const errMsg = (err && err.code ? err.code + ': ' : '') + (err && err.message ? err.message : String(err));
             logEvent('ERROR', errMsg);
-            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = isEdit ? 'Save Changes' : 'Confirm Order'; }
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = isEdit ? 'Save Changes' : 'Confirm Booking'; }
             showToast('Error: ' + errMsg);
           }
         });
@@ -3387,6 +3697,30 @@
       const setupBanner = !state.settings.companyName
         ? '<div class="bg-emerald-50 border border-emerald-200 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2"><div class="flex items-center gap-2 min-w-0"><i data-lucide="sparkles" class="w-4 h-4 text-[#14532d] shrink-0"></i><span class="text-xs font-medium text-emerald-950 truncate">One-time setup: add your company name &amp; logo</span></div><button type="button" id="btn-goto-setup" class="text-xs font-bold text-[#14532d] bg-white border border-emerald-200 px-2.5 py-1 rounded-lg hover:bg-emerald-100 shrink-0">Set Up</button></div>'
         : '';
+
+      const pipe = leadPipelineCounts(state.leads);
+      const pipelineStrip =
+        '<div class="bg-white rounded-2xl border border-slate-200/80 p-3 lg:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">' +
+          '<div class="flex items-center justify-between gap-2 mb-2.5">' +
+            '<div><p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lead pipeline</p><p class="text-sm font-extrabold text-slate-900 hidden lg:block">Warm leads → booked customers</p></div>' +
+            '<button type="button" id="btn-pipeline-book" class="hidden lg:inline-flex px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">Book Order</button>' +
+          '</div>' +
+          '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">' +
+            [
+              ['New', pipe.new, 'bg-sky-50 border-sky-200 text-sky-900', 'text-sky-700'],
+              ['Contacted', pipe.contacted, 'bg-indigo-50 border-indigo-200 text-indigo-900', 'text-indigo-700'],
+              ['Interested', pipe.interested, 'bg-emerald-50 border-emerald-200 text-emerald-900', 'text-emerald-700'],
+              ['Ordered', pipe.ordered, 'bg-amber-50 border-amber-200 text-amber-950', 'text-amber-800'],
+              ['Not Int.', pipe.notInterested, 'bg-slate-50 border-slate-200 text-slate-800', 'text-slate-600'],
+              ['Active', pipe.active, 'bg-teal-50 border-teal-200 text-teal-900', 'text-teal-700']
+            ].map(([label, n, boxCls, labelCls]) =>
+              '<div class="rounded-xl border px-2.5 py-2 text-center ' + boxCls + '">' +
+                '<p class="text-lg font-extrabold">' + n + '</p>' +
+                '<p class="text-[10px] font-semibold ' + labelCls + '">' + label + '</p>' +
+              '</div>'
+            ).join('') +
+          '</div>' +
+        '</div>';
 
       const followUpAlert = todayFollowUpCount > 0 && !viewingFollowups
         ? '<button type="button" id="btn-expand-followups" class="w-full bg-amber-50 border border-amber-300 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-amber-100/80 transition">' +
@@ -3515,7 +3849,10 @@
                       '<h3 class="text-sm font-bold text-slate-800 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3>' +
                       '<p class="text-xs text-slate-500 truncate mt-0.5">' + escapeHtml(lead.address || lead.phone) + '</p>' +
                     '</div>' +
-                    '<button type="button" data-repeat-order="' + lead.id + '" data-stop-prop="true" class="repeat-order-btn px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0">+ New Order</button>' +
+                    '<div class="flex items-center gap-1.5 shrink-0">' +
+                      '<button type="button" data-open-customer-360="' + lead.id + '" data-stop-prop="true" class="open-customer-360-btn px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold">Profile</button>' +
+                      '<button type="button" data-repeat-order="' + lead.id + '" data-stop-prop="true" class="repeat-order-btn px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Book</button>' +
+                    '</div>' +
                   '</div>';
                 }).join('') + '</div>'
               : '') +
@@ -3523,6 +3860,7 @@
         : '';
 
       return setupBanner +
+        pipelineStrip +
         followUpAlert +
         '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' + filterPills + '</div>' +
         followUpsSectionHtml +
@@ -3973,6 +4311,18 @@
         (dueFollowUps > 0 ? 'bg-amber-500 text-white' : 'bg-slate-200 text-slate-700');
       document.getElementById('count-orders-tab').textContent = state.orders.filter(isInOrdersTab).length;
       document.getElementById('count-deliveries-tab').textContent = pendingDeliveries;
+      const sideBrand = document.getElementById('side-brand-name');
+      if (sideBrand) sideBrand.textContent = brandName;
+      const leadsSide = document.getElementById('count-leads-side');
+      const ordersSide = document.getElementById('count-orders-side');
+      const delSide = document.getElementById('count-deliveries-side');
+      if (leadsSide) {
+        leadsSide.textContent = dueFollowUps > 0 ? dueFollowUps : activeLeadCount;
+        leadsSide.className = 'min-w-[1.25rem] h-5 px-1.5 rounded-full text-[10px] font-bold flex items-center justify-center ' +
+          (dueFollowUps > 0 ? 'bg-amber-400 text-emerald-950' : 'bg-white/15 text-white');
+      }
+      if (ordersSide) ordersSide.textContent = state.orders.filter(isInOrdersTab).length;
+      if (delSide) delSide.textContent = pendingDeliveries;
 
       const isFather = state.role === 'father' || state.lockedFather;
       const isWideMap = ((state.activeTab === 'deliveries' || isFather) && state.deliveryViewMode === 'map')
@@ -3989,6 +4339,10 @@
 
       document.getElementById('btn-header-signout').classList.toggle('hidden', !state.lockedFather);
       document.getElementById('bottom-nav').classList.toggle('hidden', isFather);
+      const sideNav = document.getElementById('desk-side-nav');
+      if (sideNav) sideNav.classList.toggle('opacity-40', isFather);
+      if (sideNav) sideNav.style.pointerEvents = isFather ? 'none' : '';
+      document.body.classList.add('desk-logged-in');
       const mainEl = document.getElementById('main-content');
       mainEl.classList.toggle('pb-28', !isFather);
       mainEl.classList.toggle('pb-8', isFather);
@@ -3997,9 +4351,15 @@
         const tab = btn.getAttribute('data-tab');
         if (tab === 'more') btn.classList.toggle('hidden', !state.canManageSettings);
         const active = state.activeTab === tab;
-        btn.classList.toggle('text-[#14532d]', active);
-        btn.classList.toggle('font-bold', active);
-        btn.classList.toggle('text-slate-500', !active);
+        if (btn.classList.contains('side-nav-btn')) {
+          btn.classList.toggle('bg-white/15', active);
+          btn.classList.toggle('text-white', active);
+          btn.classList.toggle('text-emerald-50/90', !active);
+        } else {
+          btn.classList.toggle('text-[#14532d]', active);
+          btn.classList.toggle('font-bold', active);
+          btn.classList.toggle('text-slate-500', !active);
+        }
       });
 
       const fab = document.getElementById('fab-primary');
@@ -4007,7 +4367,7 @@
       if (!isFather && state.activeTab === 'leads') {
         fab.classList.remove('hidden'); fabLabel.textContent = 'Add Lead';
       } else if (!isFather && state.activeTab === 'orders') {
-        fab.classList.remove('hidden'); fabLabel.textContent = 'New Order';
+        fab.classList.remove('hidden'); fabLabel.textContent = 'Book Order';
       } else {
         fab.classList.add('hidden');
       }
@@ -4033,6 +4393,14 @@
       main.querySelectorAll('.lead-filter-btn').forEach((btn) => btn.addEventListener('click', () => { state.leadFilter = btn.getAttribute('data-lead-filter'); render(); }));
       const expandFollowups = main.querySelector('#btn-expand-followups');
       if (expandFollowups) expandFollowups.addEventListener('click', () => { state.showFollowUps = true; render(); });
+      const pipelineBook = main.querySelector('#btn-pipeline-book');
+      if (pipelineBook) pipelineBook.addEventListener('click', () => openCustomerPickerModal());
+      main.querySelectorAll('.open-customer-360-btn').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openCustomer360(btn.getAttribute('data-open-customer-360'));
+        });
+      });
       const toggleFollowupsBtn = main.querySelector('#btn-toggle-followups');
       if (toggleFollowupsBtn) {
         toggleFollowupsBtn.addEventListener('click', () => {
@@ -4912,9 +5280,11 @@
     document.getElementById('btn-clear-search').addEventListener('click', () => { state.searchQuery = ''; document.getElementById('search-input').value = ''; render(); });
     document.querySelectorAll('.bottom-nav-btn').forEach((btn) => btn.addEventListener('click', () => { state.activeTab = btn.getAttribute('data-tab'); render(); }));
     document.getElementById('fab-primary').addEventListener('click', () => {
-      if (state.activeTab === 'orders') openOrderFormModal(null);
+      if (state.activeTab === 'orders') openCustomerPickerModal();
       else openLeadFormModal(null);
     });
+    const sideBook = document.getElementById('btn-side-book-order');
+    if (sideBook) sideBook.addEventListener('click', () => openCustomerPickerModal());
 
     const urlParams = new URLSearchParams(window.location.search);
     const customerLeadId = urlParams.get('address');

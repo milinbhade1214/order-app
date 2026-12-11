@@ -142,6 +142,84 @@ export function buildRatingItemsFromOrder(ord) {
   }));
 }
 
+export function findLeadByPhone(leads, phone) {
+  const want = normalizePhone10(phone);
+  if (!want) return null;
+  const list = Array.isArray(leads) ? leads : [];
+  return list.find((l) => normalizePhone10(l.phone) === want) || null;
+}
+
+/** Search leads as customers by name/phone/area (case-insensitive). */
+export function searchCustomers(leads, query, limit = 12) {
+  const q = String(query || '').trim().toLowerCase();
+  const list = Array.isArray(leads) ? leads : [];
+  if (!q) {
+    return list
+      .slice()
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, limit);
+  }
+  const phoneQ = q.replace(/\D/g, '');
+  return list
+    .filter((l) => {
+      const name = String(l.name || '').toLowerCase();
+      const phone = String(l.phone || '');
+      const area = String(l.area || l.address || '').toLowerCase();
+      if (name.includes(q) || area.includes(q)) return true;
+      if (phoneQ && phone.replace(/\D/g, '').includes(phoneQ)) return true;
+      return false;
+    })
+    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+    .slice(0, limit);
+}
+
+export function getOrdersForCustomer(orders, leadOrPhone) {
+  const list = Array.isArray(orders) ? orders : [];
+  if (!leadOrPhone) return [];
+  if (typeof leadOrPhone === 'object' && leadOrPhone.id) {
+    const id = leadOrPhone.id;
+    const phone = normalizePhone10(leadOrPhone.phone);
+    return list
+      .filter((o) => o.leadId === id || (phone && normalizePhone10(o.phone) === phone))
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }
+  const phone = normalizePhone10(leadOrPhone);
+  if (!phone) return [];
+  return list
+    .filter((o) => normalizePhone10(o.phone) === phone)
+    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+}
+
+export function getLastOrderForCustomer(orders, leadOrPhone) {
+  const rows = getOrdersForCustomer(orders, leadOrPhone);
+  return rows[0] || null;
+}
+
+export function leadPipelineCounts(leads) {
+  const list = Array.isArray(leads) ? leads : [];
+  const active = list.filter((l) => !l.deprioritized);
+  const counts = {
+    new: 0,
+    contacted: 0,
+    interested: 0,
+    ordered: 0,
+    notInterested: 0,
+    followUpsDue: 0,
+    active: 0
+  };
+  active.forEach((l) => {
+    if (l.status === 'Ordered') counts.ordered += 1;
+    else {
+      counts.active += 1;
+      if (l.status === 'New') counts.new += 1;
+      else if (l.status === 'Contacted') counts.contacted += 1;
+      else if (l.status === 'Interested') counts.interested += 1;
+      else if (l.status === 'Not Interested') counts.notInterested += 1;
+    }
+  });
+  return counts;
+}
+
 export function fillTemplate(tpl, vars) {
   let out = String(tpl || '');
   Object.keys(vars || {}).forEach((k) => {

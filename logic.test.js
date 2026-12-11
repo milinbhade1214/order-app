@@ -40,6 +40,11 @@ import {
   formatStarsText,
   averageStars,
   buildRatingItemsFromOrder,
+  findLeadByPhone,
+  searchCustomers,
+  getOrdersForCustomer,
+  getLastOrderForCustomer,
+  leadPipelineCounts,
   buildFarmRequirementMessage,
   summarizeDeliveryDay,
   hasFollowUp,
@@ -203,6 +208,25 @@ describe('order totals', () => {
       buildRatingItemsFromOrder({ items: [{ name: 'Orange', quantityKg: 5 }] }),
       [{ name: 'Orange', quantityKg: 5 }]
     );
+  });
+
+  it('finds and searches customers / order history', () => {
+    const leads = [
+      { id: 'l1', name: 'Madhu', phone: '9403248854', status: 'Ordered', updatedAt: 2 },
+      { id: 'l2', name: 'Bhakti', phone: '9123456789', status: 'New', updatedAt: 3 }
+    ];
+    assert.equal(findLeadByPhone(leads, '+91 94032 48854').id, 'l1');
+    assert.equal(searchCustomers(leads, 'bhak').length, 1);
+    assert.equal(searchCustomers(leads, '940').length, 1);
+    const orders = [
+      { id: 'o1', leadId: 'l1', phone: '9403248854', createdAt: 10 },
+      { id: 'o2', leadId: 'l1', phone: '9403248854', createdAt: 20 }
+    ];
+    assert.equal(getLastOrderForCustomer(orders, leads[0]).id, 'o2');
+    assert.equal(getOrdersForCustomer(orders, '9403248854').length, 2);
+    const pc = leadPipelineCounts(leads);
+    assert.equal(pc.ordered, 1);
+    assert.equal(pc.new, 1);
   });
 });
 
