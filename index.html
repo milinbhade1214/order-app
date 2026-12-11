@@ -27,9 +27,9 @@
       --od-chip: #e8f3ec;
       --od-chip-text: #245c41;
       --od-border: #d5e6db;
-      --od-collect-bg: #f7f1ec;
-      --od-collect-text: #7a5644;
-      --od-collect-border: #e8ddd4;
+      --od-collect-bg: #feefec;
+      --od-collect-text: #d63a2f;
+      --od-collect-border: #f5c4be;
       --od-paid-bg: #e8f6ee;
       --od-paid-text: #0e7a3f;
       --od-paid-border: #bfe5cd;
@@ -60,6 +60,7 @@
       background: var(--od-collect-bg);
       color: var(--od-collect-text);
       border-color: var(--od-collect-border);
+      font-weight: 800;
     }
     .btn-brand {
       background: var(--od-brand);
@@ -469,7 +470,7 @@
   </div>
 
   <!-- Main App Shell -->
-  <div id="app" class="hidden w-full mx-auto min-h-screen flex-col relative lg:shadow-sm" style="background: var(--od-bg);">
+  <div id="app" class="hidden w-full min-h-screen flex-col relative" style="background: var(--od-bg);">
     <aside id="desk-side-nav" aria-label="Desk navigation">
       <div class="px-2.5 pb-3 mb-2 border-b border-white/10">
         <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-200/80">Pipeline</p>
@@ -1950,7 +1951,7 @@
             '.tot-table .kg { font-size: 20px; font-weight: 800; color: #2d6a4f; white-space: nowrap; }' +
             '.tot-table .rupee { font-size: 16px; color: #374151; white-space: nowrap; }' +
             '.totals-foot { margin-top: 18px; padding-top: 14px; border-top: 2px solid #2d6a4f; display: flex; flex-wrap: wrap; gap: 10px 20px; font-size: 15px; font-weight: 600; color: #166534; }' +
-            '.totals-foot .collect { color: #be123c; }' +
+            '.totals-foot .collect { color: #d63a2f; font-weight: 800; }' +
             '.foot { margin-top: 24px; font-size: 10px; color: #6b7280; display: flex; justify-content: space-between; }' +
           '</style></head><body>' +
             '<div class="head">' +
@@ -2036,7 +2037,7 @@
           '.order-items div + div { margin-top: 4px; }' +
           '.order-meta { margin-top: 10px; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #374151; }' +
           '.order-meta .paid { color: #15803d; }' +
-          '.order-meta .collect { color: #be123c; }' +
+          '.order-meta .collect { color: #d63a2f; font-weight: 800; }' +
           '.near-area { font-size: 14px; font-weight: 800; color: #4338ca; margin-bottom: 6px; }' +
           '.addr { font-size: 16px; font-weight: 600; line-height: 1.55; color: #111; white-space: pre-wrap; word-break: break-word; }' +
           '.foot { margin-top: 16px; font-size: 10px; color: #6b7280; display: flex; justify-content: space-between; }' +
@@ -2151,7 +2152,7 @@
         '.order-list { font-size: 24px; font-weight: 800; line-height: 1.25; flex: 1; }' +
         '.order-list div + div { margin-top: 2.5mm; padding-top: 2.5mm; border-top: 1.5px dashed #b7c4bc; }' +
         '.pay { margin-top: 4mm; padding-top: 3mm; border-top: 2px solid #2a3d34; font-size: 22px; font-weight: 800; letter-spacing: 0.02em; }' +
-        '.pay.collect { color: #6b5344; }' +
+        '.pay.collect { color: #d63a2f; font-weight: 800; }' +
         '.pay.paid { color: #2a3d34; }' +
         '.address { font-size: 22px; font-weight: 700; line-height: 1.3; white-space: pre-wrap; word-break: break-word; }' +
         '.receiver { font-size: 16px; font-weight: 700; color: #1a2e24; line-height: 1.3; }' +
@@ -2854,7 +2855,7 @@
         '<span class="text-emerald-700 font-semibold">' + pinnedCount + ' pinned</span>' +
         '<span class="' + (missingPin ? 'text-amber-700 font-bold' : 'text-slate-500') + '">' + missingPin + ' missing pin</span>' +
         '<span class="' + (missingAddress ? 'text-rose-700 font-bold' : 'text-slate-500') + '">' + missingAddress + ' missing address</span>' +
-        '<span class="' + (collectAmt > 0 ? 'text-rose-700 font-bold' : 'text-emerald-700 font-semibold') + '">Collect ₹' + collectAmt.toLocaleString('en-IN') + '</span>' +
+        '<span class="' + (collectAmt > 0 ? 'font-extrabold' : 'text-emerald-700 font-semibold') + '"' + (collectAmt > 0 ? ' style="color:var(--od-collect-text)"' : '') + '>Collect ₹' + collectAmt.toLocaleString('en-IN') + '</span>' +
       '</div>';
     }
 
@@ -2914,10 +2915,10 @@
                       (mode === 'orders'
                         ? '<input type="checkbox" data-select-order="' + ord.id + '" class="route-select-cb rounded border-slate-300 text-emerald-700 shrink-0"' + (checked ? ' checked' : '') + ' />'
                         : '') +
-                      '<span class="w-7 h-7 rounded-full ' + (isPaid ? 'bg-emerald-600' : 'bg-rose-600') + ' text-white text-xs font-extrabold flex items-center justify-center shrink-0">' + (idx + 1) + '</span>' +
+                      '<span class="w-7 h-7 rounded-full ' + (isPaid ? 'bg-emerald-600' : '') + ' text-white text-xs font-extrabold flex items-center justify-center shrink-0"' + (isPaid ? '' : ' style="background:var(--od-collect-text)"') + '>' + (idx + 1) + '</span>' +
                       '<div class="min-w-0">' +
                         '<p class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + (areaTag ? ' <span class="text-[10px] font-bold text-indigo-600">· ' + escapeHtml(areaTag) + '</span>' : '') + '</p>' +
-                        '<p class="text-xs text-slate-600 truncate">' + escapeHtml(formatOrderSummaryText(ord)) + ' · <span class="font-bold ' + (isPaid ? 'text-emerald-700' : 'text-rose-700') + '">' + (isPaid ? 'Paid' : ('Collect' + (total ? ' ₹' + total : ''))) + '</span></p>' +
+                        '<p class="text-xs text-slate-600 truncate">' + escapeHtml(formatOrderSummaryText(ord)) + ' · <span class="font-extrabold ' + (isPaid ? 'text-emerald-700' : '') + '"' + (isPaid ? '' : ' style="color:var(--od-collect-text)"') + '>' + (isPaid ? 'Paid' : ('Collect' + (total ? ' ₹' + total : ''))) + '</span></p>' +
                       '</div>' +
                     '</div>' +
                     '<div class="flex items-center gap-1 shrink-0">' +
@@ -3076,7 +3077,7 @@
               '<div class="min-w-0"><p class="text-xs font-bold text-slate-800 truncate">' + escapeHtml(formatOrderSummaryText(o)) + '</p>' +
                 '<p class="text-[11px] text-slate-500">' + escapeHtml(formatDeliveryDateLabel(o.deliveryDate || '')) + ' · ₹' + getOrderTotal(o) + '</p></div>' +
               '<div class="flex items-center gap-1 shrink-0">' +
-                '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md ' + (paid ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800') + '">' + (paid ? 'Paid' : 'Collect') + '</span>' +
+                '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ' + (paid ? 'bg-emerald-100 text-emerald-800 status-paid' : 'status-collect') + '">' + (paid ? 'Paid' : 'Collect') + '</span>' +
                 '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md ' + (done ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900') + '">' + (done ? 'Delivered' : 'Open') + '</span>' +
               '</div></div>';
           }).join('')
@@ -3627,7 +3628,7 @@
           '</div>' +
           (leadOrders.length > 0 ? '<div><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Orders Placed (' + leadOrders.length + ')</h3><div class="space-y-2">' + leadOrders.map((ord) => {
             const total = getOrderTotal(ord);
-            return '<div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-100 flex items-center justify-between gap-2"><div><p class="text-sm font-semibold text-slate-900">' + escapeHtml(formatOrderSummaryText(ord)) + (total > 0 ? ' · ₹' + escapeHtml(total) : '') + '</p><p class="text-[11px] text-slate-500">' + escapeHtml(formatShortDate(ord.createdAt)) + '</p></div><div class="flex items-center gap-1.5 shrink-0"><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + (ord.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800') + '">' + escapeHtml(ord.paymentStatus) + '</span><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + (ord.deliveryStatus === 'Delivered' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900') + '">' + escapeHtml(ord.deliveryStatus) + '</span></div></div>';
+            return '<div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-100 flex items-center justify-between gap-2"><div><p class="text-sm font-semibold text-slate-900">' + escapeHtml(formatOrderSummaryText(ord)) + (total > 0 ? ' · ₹' + escapeHtml(total) : '') + '</p><p class="text-[11px] text-slate-500">' + escapeHtml(formatShortDate(ord.createdAt)) + '</p></div><div class="flex items-center gap-1.5 shrink-0"><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full ' + (ord.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'status-collect') + '">' + escapeHtml(ord.paymentStatus) + '</span><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + (ord.deliveryStatus === 'Delivered' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900') + '">' + escapeHtml(ord.deliveryStatus) + '</span></div></div>';
           }).join('') + '</div></div>' : '') +
         '</div>';
 
@@ -3868,7 +3869,7 @@
             '<input id="order-delivery-date" name="deliveryDate" type="date" required value="' + escapeHtml(initDeliveryDate) + '" class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-semibold bg-white" />' +
           '</div>' +
           '<div><label class="block text-xs font-semibold text-slate-700 mb-1.5">Payment Status</label><div class="grid grid-cols-2 gap-2">' +
-            '<button type="button" data-payment="Collect" class="payment-btn py-2.5 px-3 rounded-xl font-semibold text-sm ' + (selectedPayment === 'Collect' ? 'border-2 border-rose-500 bg-rose-50 text-rose-900' : 'border border-slate-200 bg-white text-slate-700') + '">₹ Collect Payment</button>' +
+            '<button type="button" data-payment="Collect" class="payment-btn py-2.5 px-3 rounded-xl font-extrabold text-sm ' + (selectedPayment === 'Collect' ? 'status-collect border-2' : 'border border-slate-200 bg-white text-slate-700') + '">₹ Collect Payment</button>' +
             '<button type="button" data-payment="Paid" class="payment-btn py-2.5 px-3 rounded-xl font-semibold text-sm ' + (selectedPayment === 'Paid' ? 'border-2 border-emerald-600 bg-emerald-50 text-emerald-900' : 'border border-slate-200 bg-white text-slate-700') + '">✓ Paid</button>' +
           '</div></div>' +
           '<datalist id="area-suggestions">' + knownAreas.map((a) => '<option value="' + escapeHtml(a) + '"></option>').join('') + '</datalist>' +
@@ -4016,7 +4017,7 @@
               const val = b.getAttribute('data-payment');
               const active = val === selectedPayment;
               b.className = active
-                ? (val === 'Paid' ? 'payment-btn py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-900 font-semibold text-sm' : 'payment-btn py-2.5 px-3 rounded-xl border-2 border-rose-500 bg-rose-50 text-rose-900 font-semibold text-sm')
+                ? (val === 'Paid' ? 'payment-btn py-2.5 px-3 rounded-xl border-2 border-emerald-600 bg-emerald-50 text-emerald-900 font-semibold text-sm' : 'payment-btn py-2.5 px-3 rounded-xl border-2 status-collect font-extrabold text-sm')
                 : 'payment-btn py-2.5 px-3 rounded-xl border border-slate-200 bg-white text-slate-700 font-semibold text-sm';
             });
           });
@@ -5492,7 +5493,7 @@
             '<div style="min-width:170px;font-family:Inter,sans-serif;">' +
               '<div style="font-weight:800;font-size:13px;margin-bottom:2px;">#' + (idx + 1) + ' ' + escapeHtml(ord.customerName) + '</div>' +
               '<div style="font-size:12px;color:#334155;margin-bottom:4px;">' + escapeHtml(formatOrderSummaryText(ord)) + '</div>' +
-              '<div style="font-size:11px;font-weight:700;color:' + (isPaid ? '#15803d' : '#be123c') + ';margin-bottom:6px;">' + (isPaid ? '✓ Paid' : ('₹ Collect' + (total ? ' ₹' + total : ''))) + '</div>' +
+              '<div style="font-size:11px;font-weight:800;color:' + (isPaid ? '#15803d' : '#d63a2f') + ';margin-bottom:6px;">' + (isPaid ? '✓ Paid' : ('₹ Collect' + (total ? ' ₹' + total : ''))) + '</div>' +
               '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address, ord.coords || stop.coords)) + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:5px 10px;background:#2563eb;color:#fff;border-radius:8px;font-size:11px;font-weight:700;text-decoration:none;">Navigate in Google Maps →</a>' +
             '</div>';
           window.L.marker(pt, { icon: numIcon }).addTo(map).bindPopup(popupHtml);
