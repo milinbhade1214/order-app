@@ -34,6 +34,30 @@
       max-width: 42rem;
     }
     #desk-side-nav { display: none; }
+    /* Mobile: keep the phone UI quiet — desk chrome stays on laptop */
+    @media (max-width: 1023px) {
+      #header-subtitle { display: none; }
+      #role-switch-label { display: none; }
+      #btn-role-switch { padding-left: 0.55rem; padding-right: 0.55rem; }
+      #fab-label { display: none; }
+      #fab-primary {
+        width: 3.25rem;
+        height: 3.25rem;
+        padding: 0;
+        justify-content: center;
+        right: 1rem;
+        bottom: 5.25rem;
+      }
+      #fab-primary i { width: 1.25rem; height: 1.25rem; }
+      #main-content { padding-top: 0.75rem; padding-left: 0.75rem; padding-right: 0.75rem; }
+      .desk-only { display: none !important; }
+      .mobile-hide { display: none !important; }
+      .lead-card-mobile .lead-note-row { display: none; }
+      .lead-card-mobile .lead-welcome-toggle { display: none; }
+      .lead-card-mobile .lead-call-hint { display: none; }
+      .order-card-actions .desk-action { display: none !important; }
+      .farm-widget-actions .desk-action { display: none !important; }
+    }
     @media (min-width: 1024px) {
       body.desk-logged-in {
         background:
@@ -462,7 +486,7 @@
       formatFollowUpLabel,
       getActiveFollowUpLeads,
       countTodayFollowUps
-    } from './logic.js?v=39';
+    } from './logic.js?v=40';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -3699,13 +3723,21 @@
         : '';
 
       const pipe = leadPipelineCounts(state.leads);
+      const pipelineCompact =
+        '<div class="flex items-center justify-between gap-2 px-1 py-0.5 lg:hidden">' +
+          '<p class="text-xs font-semibold text-slate-600">' +
+            '<span class="text-slate-900 font-extrabold">' + pipe.active + '</span> active' +
+            (todayFollowUpCount > 0 ? ' · <span class="text-amber-700 font-extrabold">' + todayFollowUpCount + '</span> due today' : '') +
+            (pipe.ordered > 0 ? ' · <span class="text-emerald-700 font-bold">' + pipe.ordered + '</span> customers' : '') +
+          '</p>' +
+        '</div>';
       const pipelineStrip =
-        '<div class="bg-white rounded-2xl border border-slate-200/80 p-3 lg:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">' +
+        '<div class="desk-only bg-white rounded-2xl border border-slate-200/80 p-3 lg:p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">' +
           '<div class="flex items-center justify-between gap-2 mb-2.5">' +
-            '<div><p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lead pipeline</p><p class="text-sm font-extrabold text-slate-900 hidden lg:block">Warm leads → booked customers</p></div>' +
-            '<button type="button" id="btn-pipeline-book" class="hidden lg:inline-flex px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">Book Order</button>' +
+            '<div><p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Lead pipeline</p><p class="text-sm font-extrabold text-slate-900">Warm leads → booked customers</p></div>' +
+            '<button type="button" id="btn-pipeline-book" class="inline-flex px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">Book Order</button>' +
           '</div>' +
-          '<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">' +
+          '<div class="grid grid-cols-6 gap-2">' +
             [
               ['New', pipe.new, 'bg-sky-50 border-sky-200 text-sky-900', 'text-sky-700'],
               ['Contacted', pipe.contacted, 'bg-indigo-50 border-indigo-200 text-indigo-900', 'text-indigo-700'],
@@ -3745,7 +3777,9 @@
           ? (active ? 'bg-white/25 text-white' : (todayFollowUpCount > 0 ? 'bg-rose-500 text-white' : 'bg-amber-200 text-amber-900'))
           : (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600');
         const badgeVal = st === 'Followups' && todayFollowUpCount > 0 ? todayFollowUpCount : count;
-        return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ' + activeCls + '"><span>' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 rounded-full ' + badgeCls + '">' + badgeVal + '</span>' : '') + '</button>';
+        const shortLabel = st === 'Not Interested' ? 'Not Int.' : (st === 'Followups' ? 'Follow-ups' : st);
+        const hideOnMobile = (!active && (st === 'Contacted' || st === 'Not Interested')) ? ' mobile-hide' : '';
+        return '<button type="button" data-lead-filter="' + st + '" class="lead-filter-btn' + hideOnMobile + ' shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ' + activeCls + '"><span class="lg:hidden">' + shortLabel + '</span><span class="hidden lg:inline">' + st + '</span>' + (st !== 'All' ? '<span class="text-[11px] px-1.5 rounded-full ' + badgeCls + '">' + badgeVal + '</span>' : '') + '</button>';
       }).join('');
 
       const renderFollowUpRow = (lead) => {
@@ -3785,22 +3819,26 @@
             : filteredActive.map((lead) => {
                 const lastNote = lead.interactions && lead.interactions[0] ? lead.interactions[0].note : 'No notes yet — tap to add interaction';
                 const lastCallHint = lead.lastCalledAt
-                  ? '<span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + (lead.lastCallConnected ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">Call ' + escapeHtml(formatCallTime(lead.lastCalledAt).split(',')[0] || '') + '</span>'
+                  ? '<span class="lead-call-hint text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + (lead.lastCallConnected ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-slate-100 text-slate-600 border border-slate-200') + '">Call ' + escapeHtml(formatCallTime(lead.lastCalledAt).split(',')[0] || '') + '</span>'
                   : '';
                 return '<div class="relative overflow-hidden rounded-2xl">' +
                   '<div class="absolute inset-0 bg-amber-500 text-white flex items-center justify-end px-5 gap-2 text-xs font-bold select-none"><i data-lucide="archive" class="w-4 h-4"></i><span>Deprioritize</span></div>' +
-                  '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card swipe-lead-card relative bg-white rounded-2xl border border-slate-200/70 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer space-y-2.5">' +
-                    '<div class="flex items-start justify-between gap-2.5">' +
-                      '<div class="flex items-start gap-3 min-w-0 flex-1">' +
-                        '<div class="w-10 h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
+                  '<div data-open-lead="' + lead.id + '" data-swipe-lead="' + lead.id + '" class="lead-card lead-card-mobile swipe-lead-card relative bg-white rounded-2xl border border-slate-200/70 p-3 lg:p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-emerald-300 transition-transform duration-150 cursor-pointer space-y-0 lg:space-y-2.5">' +
+                    '<div class="flex items-center justify-between gap-2.5">' +
+                      '<div class="flex items-center gap-2.5 min-w-0 flex-1">' +
+                        '<div class="w-9 h-9 lg:w-10 lg:h-10 rounded-full flex items-center justify-center font-bold text-sm shrink-0 ' + getAvatarStyle(getLeadDisplayName(lead)) + '">' + escapeHtml(getLeadInitial(lead)) + '</div>' +
                         '<div class="min-w-0 flex-1">' +
-                          '<div class="flex items-center gap-2 flex-wrap"><h3 class="text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span>' + lastCallHint + '</div>' +
-                          '<p class="text-xs text-slate-500 mt-0.5 truncate">' + escapeHtml(lead.address || lead.phone) + '</p>' +
+                          '<div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-sm lg:text-[15px] font-bold text-slate-900 truncate">' + escapeHtml(getLeadDisplayName(lead)) + '</h3><span class="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0 ' + getLeadStatusBadge(lead.status) + '">' + escapeHtml(lead.status) + '</span>' + lastCallHint + '</div>' +
+                          '<p class="text-xs text-slate-500 mt-0.5 truncate">' + escapeHtml(lead.phone || lead.address || '') + '</p>' +
                         '</div>' +
                       '</div>' +
-                      '<button type="button" data-toggle-welcome="' + lead.id + '" data-stop-prop="true" title="' + (lead.welcomeSent ? 'Welcome msg sent (tap to undo)' : 'Mark welcome msg sent') + '" class="toggle-welcome-btn w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition ' + (lead.welcomeSent ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '"><i data-lucide="check-circle-2" class="w-4 h-4"></i></button>' +
+                      '<div class="flex items-center gap-1 shrink-0" data-stop-prop="true">' +
+                        '<a href="tel:' + escapeHtml(cleanPhone(lead.phone)) + '" title="Call" class="w-9 h-9 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 flex items-center justify-center transition lg:hidden"><i data-lucide="phone" class="w-4 h-4"></i></a>' +
+                        '<a href="' + escapeHtml(getWelcomeLeadWhatsAppUrl(lead)) + '" target="_blank" rel="noopener noreferrer" data-mark-welcome="' + lead.id + '" title="WhatsApp" class="mark-welcome-link w-9 h-9 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 flex items-center justify-center transition lg:hidden"><i data-lucide="message-circle" class="w-4 h-4"></i></a>' +
+                        '<button type="button" data-toggle-welcome="' + lead.id + '" data-stop-prop="true" title="' + (lead.welcomeSent ? 'Welcome msg sent (tap to undo)' : 'Mark welcome msg sent') + '" class="lead-welcome-toggle toggle-welcome-btn w-7 h-7 rounded-full flex items-center justify-center shrink-0 transition ' + (lead.welcomeSent ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-100 text-slate-400 hover:bg-slate-200') + '"><i data-lucide="check-circle-2" class="w-4 h-4"></i></button>' +
+                      '</div>' +
                     '</div>' +
-                    '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
+                    '<div class="lead-note-row flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
                       '<div class="min-w-0 flex-1">' +
                         '<p class="text-xs text-slate-600 truncate">' + escapeHtml(lastNote) + '</p>' +
                         '<p class="text-[10px] text-slate-400 mt-0.5">' + escapeHtml(formatTimeAgo(lead.updatedAt)) + '</p>' +
@@ -3850,7 +3888,7 @@
                       '<p class="text-xs text-slate-500 truncate mt-0.5">' + escapeHtml(lead.address || lead.phone) + '</p>' +
                     '</div>' +
                     '<div class="flex items-center gap-1.5 shrink-0">' +
-                      '<button type="button" data-open-customer-360="' + lead.id + '" data-stop-prop="true" class="open-customer-360-btn px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold">Profile</button>' +
+                      '<button type="button" data-open-customer-360="' + lead.id + '" data-stop-prop="true" class="open-customer-360-btn desk-only px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold">Profile</button>' +
                       '<button type="button" data-repeat-order="' + lead.id + '" data-stop-prop="true" class="repeat-order-btn px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Book</button>' +
                     '</div>' +
                   '</div>';
@@ -3860,11 +3898,12 @@
         : '';
 
       return setupBanner +
+        pipelineCompact +
         pipelineStrip +
         followUpAlert +
         '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">' + filterPills + '</div>' +
         followUpsSectionHtml +
-        '<div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5 lg:gap-3">' + cardsHtml + '</div>' +
+        '<div class="grid grid-cols-1 lg:grid-cols-2 gap-2 lg:gap-3">' + cardsHtml + '</div>' +
         orderedSectionHtml +
         depSectionHtml;
     }
@@ -3915,21 +3954,21 @@
         : '';
 
       const farmWidgetHtml =
-        '<div class="bg-white rounded-2xl border border-slate-200/70 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-2.5">' +
+        '<div class="bg-white rounded-2xl border border-slate-200/70 p-3 lg:p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-2 lg:space-y-2.5">' +
           '<div class="grid grid-cols-3 divide-x divide-slate-100 text-center">' +
-            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">Oranges</p><p class="text-base font-extrabold text-orange-700">' + totalOrangeKg + ' kg</p></div>' +
-            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">Mosambi</p><p class="text-base font-extrabold text-lime-700">' + totalMosambiKg + ' kg</p></div>' +
-            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">Orders</p><p class="text-base font-extrabold text-slate-900 leading-tight">' + dateScopedOrders.length + '</p><p class="text-[11px] font-bold text-emerald-700">₹' + totalOrderValue.toLocaleString('en-IN') + '</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Oranges</p><p class="text-sm lg:text-base font-extrabold text-orange-700">' + totalOrangeKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Mosambi</p><p class="text-sm lg:text-base font-extrabold text-lime-700">' + totalMosambiKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Orders</p><p class="text-sm lg:text-base font-extrabold text-slate-900 leading-tight">' + dateScopedOrders.length + '</p><p class="text-[11px] font-bold text-emerald-700">₹' + totalOrderValue.toLocaleString('en-IN') + '</p></div>' +
           '</div>' +
           (otherKeys.length > 0
             ? '<div class="flex flex-wrap gap-1.5 text-[11px] justify-center">' + otherKeys.map((k) => '<span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-semibold">' + escapeHtml(k) + ': ' + otherItemsMap[k] + ' kg</span>').join('') + '</div>'
             : '') +
           datePillsInline +
           (dateScopedOrders.length > 0
-            ? '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">' +
-                '<span class="text-[11px] text-slate-500 truncate">' + (state.deliveryInfo.farmPhone ? ('Farm: ' + escapeHtml(state.deliveryInfo.farmPhone)) : 'Farm summary ready') + '</span>' +
-                '<div class="flex items-center gap-1.5 shrink-0">' +
-                  '<button type="button" id="btn-print-total-orders" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Total Order Print</button>' +
+            ? '<div class="farm-widget-actions flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">' +
+                '<span class="text-[11px] text-slate-500 truncate mobile-hide">' + (state.deliveryInfo.farmPhone ? ('Farm: ' + escapeHtml(state.deliveryInfo.farmPhone)) : 'Farm summary ready') + '</span>' +
+                '<div class="flex items-center gap-1.5 shrink-0 w-full lg:w-auto justify-end">' +
+                  '<button type="button" id="btn-print-total-orders" class="desk-action px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Total Order Print</button>' +
                   '<a href="' + escapeHtml(farmWaUrl) + '" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-xl bg-[#14532d] hover:bg-[#114224] text-white text-xs font-bold flex items-center gap-1.5"><i data-lucide="send" class="w-3.5 h-3.5"></i> Send to Farm</a>' +
                 '</div>' +
               '</div>'
@@ -3948,24 +3987,24 @@
       });
 
       const pillsHtml = [
-        { id: 'All', label: 'Ready to Dispatch', count: dateScopedOrders.length },
-        { id: 'Collect', label: 'Collect Payment', count: collectCount },
-        { id: 'Paid', label: 'Paid', count: paidCount }
+        { id: 'All', label: 'Ready', full: 'Ready to Dispatch', count: dateScopedOrders.length },
+        { id: 'Collect', label: 'Collect', full: 'Collect Payment', count: collectCount },
+        { id: 'Paid', label: 'Paid', full: 'Paid', count: paidCount }
       ].map((f) => {
         const active = state.orderFilter === f.id;
-        return '<button type="button" data-order-filter="' + f.id + '" class="order-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') + '"><span>' + f.label + '</span><span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + f.count + '</span></button>';
+        return '<button type="button" data-order-filter="' + f.id + '" class="order-filter-btn shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition ' + (active ? 'bg-[#14532d] text-white shadow-sm' : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50') + '"><span class="lg:hidden">' + f.label + '</span><span class="hidden lg:inline">' + f.full + '</span><span class="text-[11px] px-1.5 rounded-full ' + (active ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600') + '">' + f.count + '</span></button>';
       }).join('');
 
       const viewToggleHtml =
-        '<div class="flex items-center justify-between gap-2 flex-wrap">' +
-          '<div class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 flex-1">' + pillsHtml + '</div>' +
+        '<div class="flex items-center justify-between gap-2">' +
+          '<div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 flex-1 min-w-0">' + pillsHtml + '</div>' +
           '<div class="flex items-center gap-1.5 shrink-0">' +
             (filtered.length > 0
-              ? '<button type="button" id="btn-print-filtered-orders" class="px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1" title="Print current list (filter / search)"><i data-lucide="printer" class="w-4 h-4"></i><span class="hidden sm:inline">List Print</span></button>'
+              ? '<button type="button" id="btn-print-filtered-orders" class="desk-only px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1" title="Print current list (filter / search)"><i data-lucide="printer" class="w-4 h-4"></i><span>List Print</span></button>'
               : '') +
-            '<div class="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">' +
-              '<button type="button" data-order-view="list" class="order-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.orderViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i><span>List</span></button>' +
-              '<button type="button" data-order-view="map" class="order-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.orderViewMode === 'map' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i><span>Map</span></button>' +
+            '<div class="grid grid-cols-2 gap-0.5 bg-slate-200/70 p-0.5 rounded-xl">' +
+              '<button type="button" data-order-view="list" class="order-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.orderViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i><span class="hidden sm:inline">List</span></button>' +
+              '<button type="button" data-order-view="map" class="order-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.orderViewMode === 'map' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i><span class="hidden sm:inline">Map</span></button>' +
             '</div>' +
           '</div>' +
         '</div>';
@@ -3991,25 +4030,25 @@
             const total = getOrderTotal(ord);
             const delCharge = Number(ord.deliveryCharge) || 0;
             const itemBadges = items.map((it) => '<span class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-800 border border-orange-200">' + formatItemEmoji(it.name) + escapeHtml(it.quantityKg) + ' kg ' + escapeHtml(it.name) + (it.amount ? ' · ₹' + escapeHtml(it.amount) : '') + '</span>').join('');
-            return '<div class="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-3">' +
+            return '<div class="bg-white rounded-2xl border border-slate-200/80 p-3 lg:p-4 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-2.5 lg:space-y-3">' +
               '<div class="flex items-start justify-between gap-2">' +
                 '<div class="min-w-0">' +
-                  '<div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-sm sm:text-[15px] font-bold text-slate-900">' + escapeHtml(ord.customerName) + '</h3>' + (ord.area ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">📍 ' + escapeHtml(ord.area) + '</span>' : '') + '</div>' +
-                  '<div class="flex items-center gap-1.5 flex-wrap mt-1">' + itemBadges + (delCharge > 0 ? '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">+ ₹' + escapeHtml(delCharge) + ' delivery</span>' : '') + '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">📅 ' + escapeHtml(formatDeliveryDateLabel(ord.deliveryDate || getLocalDateStr(0))) + '</span></div>' +
-                  '<p class="text-xs text-slate-500 mt-1.5 flex items-center gap-1"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i><span class="truncate">' + escapeHtml(ord.address) + '</span></p>' +
+                  '<div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-sm lg:text-[15px] font-bold text-slate-900">' + escapeHtml(ord.customerName) + '</h3>' + (ord.area ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">' + escapeHtml(ord.area) + '</span>' : '') + '</div>' +
+                  '<div class="flex items-center gap-1.5 flex-wrap mt-1">' + itemBadges + (delCharge > 0 ? '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600">+ ₹' + escapeHtml(delCharge) + ' del.</span>' : '') + '<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">' + escapeHtml(formatDeliveryDateLabel(ord.deliveryDate || getLocalDateStr(0))) + '</span></div>' +
+                  '<p class="text-xs text-slate-500 mt-1 truncate">' + escapeHtml(ord.address) + '</p>' +
                 '</div>' +
                 (total > 0 ? '<div class="text-right shrink-0"><span class="text-sm font-extrabold text-slate-900">₹' + escapeHtml(total) + '</span></div>' : '') +
               '</div>' +
-              (ord.notes ? '<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100">' + escapeHtml(ord.notes) + '</p>' : '') +
-              '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-100 flex-wrap">' +
-                '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-3 py-1 rounded-full border transition ' + (isPaid ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200') + '">' + (isPaid ? '✓ Paid' : '₹ Collect Payment') + '</button>' +
+              (ord.notes ? '<p class="text-xs text-slate-600 bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-100 line-clamp-2">' + escapeHtml(ord.notes) + '</p>' : '') +
+              '<div class="order-card-actions flex items-center justify-between gap-2 pt-1 border-t border-slate-100">' +
+                '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-2.5 py-1 rounded-full border transition ' + (isPaid ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200' : 'bg-rose-100 text-rose-800 border-rose-300 hover:bg-rose-200') + '">' + (isPaid ? '✓ Paid' : 'Collect') + '</button>' +
                 '<div class="flex items-center gap-1.5">' +
-                  '<a href="' + escapeHtml(getOrderConfirmedWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Order Confirmed WhatsApp" class="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-[11px] font-bold flex items-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span>Confirm Msg</span></a>' +
+                  '<a href="' + escapeHtml(getOrderConfirmedWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" title="Send Order Confirmed WhatsApp" class="w-8 h-8 lg:w-auto lg:px-2.5 lg:py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100 text-[11px] font-bold flex items-center justify-center gap-1"><i data-lucide="message-circle" class="w-3.5 h-3.5"></i><span class="hidden lg:inline">Confirm Msg</span></a>' +
                   '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>' +
-                  '<button type="button" data-delete-order="' + ord.id + '" title="Delete order" class="delete-order-btn p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
+                  '<button type="button" data-delete-order="' + ord.id + '" title="Delete order" class="delete-order-btn desk-action p-1.5 rounded-lg border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>' +
                 '</div>' +
               '</div>' +
-              '<button type="button" data-create-delivery="' + ord.id + '" class="create-delivery-btn w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="truck" class="w-4 h-4"></i> Create Delivery (Send to Deliveries)</button>' +
+              '<button type="button" data-create-delivery="' + ord.id + '" class="create-delivery-btn w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm transition"><i data-lucide="truck" class="w-4 h-4"></i><span class="lg:hidden">Create Delivery</span><span class="hidden lg:inline">Create Delivery (Send to Deliveries)</span></button>' +
             '</div>';
           }).join('');
 
@@ -4042,13 +4081,13 @@
       const pendingCollectAmt = summarySource.filter((o) => o.paymentStatus === 'Collect').reduce((s, o) => s + getOrderTotal(o), 0);
 
       const summaryHtml =
-        '<div class="bg-white rounded-2xl border border-slate-200/70 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-2.5">' +
+        '<div class="bg-white rounded-2xl border border-slate-200/70 p-3 lg:p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-2 lg:space-y-2.5">' +
           '<div class="grid grid-cols-3 divide-x divide-slate-100 text-center">' +
-            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">Oranges Left</p><p class="text-base font-extrabold text-orange-700">' + pendingOrangeKg + ' kg</p></div>' +
-            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">Mosambi Left</p><p class="text-base font-extrabold text-lime-700">' + pendingMosambiKg + ' kg</p></div>' +
-            '<div class="px-1"><p class="text-[11px] font-medium text-slate-500">To Collect</p><p class="text-base font-extrabold ' + (pendingCollectAmt > 0 ? 'text-rose-600' : 'text-emerald-700') + '">₹' + pendingCollectAmt + '</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Oranges</p><p class="text-sm lg:text-base font-extrabold text-orange-700">' + pendingOrangeKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Mosambi</p><p class="text-sm lg:text-base font-extrabold text-lime-700">' + pendingMosambiKg + ' kg</p></div>' +
+            '<div class="px-1"><p class="text-[10px] lg:text-[11px] font-medium text-slate-500">Collect</p><p class="text-sm lg:text-base font-extrabold ' + (pendingCollectAmt > 0 ? 'text-rose-600' : 'text-emerald-700') + '">₹' + pendingCollectAmt + '</p></div>' +
           '</div>' +
-          '<div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
+          '<div class="desk-only flex items-center justify-between gap-2 pt-2 border-t border-slate-100">' +
             '<span class="text-[11px] text-slate-500 truncate"><strong class="text-slate-700">' + escapeHtml(state.deliveryInfo.driverName) + '</strong> · ' + escapeHtml(state.deliveryInfo.driverPhones) + (state.deliveryInfo.vehicleNumber ? ' · ' + escapeHtml(state.deliveryInfo.vehicleNumber) : '') + '</span>' +
             (state.canManageSettings
               ? '<button id="btn-edit-driver-info" type="button" class="text-[11px] font-semibold text-emerald-800 hover:underline shrink-0">Edit</button>'
@@ -4057,19 +4096,19 @@
         '</div>';
 
       const toggleHtml =
-        '<div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">' +
-          '<div class="flex-1 grid grid-cols-3 gap-1 bg-slate-200/70 p-1 rounded-xl min-w-[210px]">' +
-            '<button type="button" data-delivery-filter="Today" class="delivery-filter-btn py-2 rounded-lg text-xs font-bold transition ' + (state.deliveryFilter === 'Today' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-700') + '">Today (' + todayOrders.length + ')</button>' +
-            '<button type="button" data-delivery-filter="Upcoming" class="delivery-filter-btn py-2 rounded-lg text-xs font-bold transition ' + (state.deliveryFilter === 'Upcoming' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-700') + '">Upcoming (' + upcomingOrders.length + ')</button>' +
-            '<button type="button" data-delivery-filter="Delivered" class="delivery-filter-btn py-2 rounded-lg text-xs font-bold transition ' + (state.deliveryFilter === 'Delivered' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-700') + '">Done (' + deliveredOrders.length + ')</button>' +
+        '<div class="flex items-center gap-2">' +
+          '<div class="flex-1 grid grid-cols-3 gap-0.5 bg-slate-200/70 p-0.5 rounded-xl min-w-0">' +
+            '<button type="button" data-delivery-filter="Today" class="delivery-filter-btn py-2 rounded-lg text-[11px] lg:text-xs font-bold transition ' + (state.deliveryFilter === 'Today' ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-700') + '">Today (' + todayOrders.length + ')</button>' +
+            '<button type="button" data-delivery-filter="Upcoming" class="delivery-filter-btn py-2 rounded-lg text-[11px] lg:text-xs font-bold transition ' + (state.deliveryFilter === 'Upcoming' ? 'bg-sky-600 text-white shadow-sm' : 'text-slate-700') + '">Soon (' + upcomingOrders.length + ')</button>' +
+            '<button type="button" data-delivery-filter="Delivered" class="delivery-filter-btn py-2 rounded-lg text-[11px] lg:text-xs font-bold transition ' + (state.deliveryFilter === 'Delivered' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-700') + '">Done (' + deliveredOrders.length + ')</button>' +
           '</div>' +
           '<div class="flex items-center gap-1.5 shrink-0">' +
             (list.length > 0
-              ? '<button type="button" id="btn-print-deliveries-list" class="px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1"><i data-lucide="printer" class="w-4 h-4"></i><span class="hidden sm:inline">Print PDF</span></button>'
+              ? '<button type="button" id="btn-print-deliveries-list" class="desk-only px-2.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1"><i data-lucide="printer" class="w-4 h-4"></i><span>Print PDF</span></button>'
               : '') +
-            '<div class="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">' +
-              '<button type="button" data-del-view="list" title="List view" class="del-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.deliveryViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i><span>List</span></button>' +
-              '<button type="button" data-del-view="map" title="Map & Shortest Route" class="del-view-btn px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1 transition ' + (state.deliveryViewMode === 'map' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i><span>Map</span></button>' +
+            '<div class="grid grid-cols-2 gap-0.5 bg-slate-200/70 p-0.5 rounded-xl">' +
+              '<button type="button" data-del-view="list" title="List view" class="del-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.deliveryViewMode === 'list' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600') + '"><i data-lucide="list" class="w-4 h-4"></i></button>' +
+              '<button type="button" data-del-view="map" title="Map & Shortest Route" class="del-view-btn px-2 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1 transition ' + (state.deliveryViewMode === 'map' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600') + '"><i data-lucide="map" class="w-4 h-4"></i></button>' +
             '</div>' +
           '</div>' +
         '</div>';
@@ -4092,49 +4131,49 @@
             const total = getOrderTotal(ord);
             const delCharge = Number(ord.deliveryCharge) || 0;
             const itemsHtml = items.map((it) => '<span class="inline-flex items-center gap-1 text-sm font-extrabold px-3 py-1 rounded-xl bg-orange-100 text-orange-950">' + formatItemEmoji(it.name) + escapeHtml(it.quantityKg) + ' kg ' + escapeHtml(it.name) + '</span>').join('');
-            return '<div class="bg-white rounded-2xl border-2 ' + (isDelivered ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200') + ' p-4 shadow-sm space-y-3">' +
-              '<div class="space-y-2">' +
+            return '<div class="bg-white rounded-2xl border ' + (isDelivered ? 'border-emerald-200 bg-emerald-50/20' : 'border-slate-200') + ' p-3 lg:p-4 shadow-sm space-y-2.5 lg:space-y-3">' +
+              '<div class="space-y-1.5 lg:space-y-2">' +
                 '<div class="flex items-start justify-between gap-2">' +
-                  '<div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-base font-extrabold text-slate-900">' + escapeHtml(ord.customerName) + '</h3>' +
-                    '<button type="button" data-print-label="' + ord.id + '" title="Print A5 label" class="print-label-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold shrink-0"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print</button>' +
-                    (ord.area ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">📍 ' + escapeHtml(ord.area) + '</span>' : '') +
-                  '</div><a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="text-xs font-medium text-slate-500 hover:text-teal-700 underline decoration-slate-300 mt-0.5 inline-block">' + escapeHtml(ord.phone) + '</a></div>' +
-                  (!state.lockedFather && state.role !== 'father' ? '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 shrink-0"><i data-lucide="pencil" class="w-4 h-4"></i></button>' : '') +
+                  '<div class="min-w-0"><div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-[15px] lg:text-base font-extrabold text-slate-900">' + escapeHtml(ord.customerName) + '</h3>' +
+                    '<button type="button" data-print-label="' + ord.id + '" title="Print A5 label" class="print-label-btn desk-only inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[11px] font-bold shrink-0"><i data-lucide="printer" class="w-3.5 h-3.5"></i> Print</button>' +
+                    (ord.area ? '<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">' + escapeHtml(ord.area) + '</span>' : '') +
+                  '</div><a href="tel:' + escapeHtml(cleanPhone(ord.phone)) + '" class="text-xs font-medium text-slate-500 hover:text-teal-700 mt-0.5 inline-block">' + escapeHtml(ord.phone) + '</a></div>' +
+                  (!state.lockedFather && state.role !== 'father' ? '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn desk-only p-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 shrink-0"><i data-lucide="pencil" class="w-4 h-4"></i></button>' : '') +
                 '</div>' +
-                '<div class="flex flex-wrap gap-1.5">' + itemsHtml + (delCharge > 0 ? '<span class="inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700">+ ₹' + escapeHtml(delCharge) + ' delivery</span>' : '') + '</div>' +
+                '<div class="flex flex-wrap gap-1.5">' + itemsHtml + (delCharge > 0 ? '<span class="inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700">+ ₹' + escapeHtml(delCharge) + '</span>' : '') + '</div>' +
               '</div>' +
-              '<div class="bg-slate-50 rounded-xl p-3 border border-slate-200/70 space-y-1.5"><p class="text-sm font-medium text-slate-800 leading-snug">' + escapeHtml(ord.address) + '</p>' +
+              '<div class="bg-slate-50 rounded-xl px-3 py-2.5 border border-slate-200/70 space-y-1"><p class="text-sm font-medium text-slate-800 leading-snug line-clamp-2">' + escapeHtml(ord.address) + '</p>' +
                 ((ord.receiverName || ord.receiverPhone)
-                  ? '<div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/80 text-xs">' +
-                      '<span class="font-semibold text-slate-700">👤 Receiver: ' + escapeHtml(ord.receiverName || 'Contact') + (ord.receiverPhone ? ' · ' + escapeHtml(ord.receiverPhone) : '') + '</span>' +
+                  ? '<div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/80 text-xs">' +
+                      '<span class="font-semibold text-slate-700 truncate">' + escapeHtml(ord.receiverName || 'Receiver') + (ord.receiverPhone ? ' · ' + escapeHtml(ord.receiverPhone) : '') + '</span>' +
                       (ord.receiverPhone ? '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone)) + '" class="px-2 py-0.5 rounded-md bg-teal-50 border border-teal-200 text-teal-800 font-bold shrink-0">Call</a>' : '') +
                     '</div>'
                   : '') +
-                (ord.notes ? '<p class="text-xs text-slate-500 flex items-center gap-1"><i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i><span>' + escapeHtml(ord.notes) + '</span></p>' : '') +
+                (ord.notes ? '<p class="text-xs text-slate-500 truncate">' + escapeHtml(ord.notes) + '</p>' : '') +
               '</div>' +
-              '<div class="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 ' + (isPaid ? 'bg-emerald-50 border border-emerald-300' : 'bg-rose-50 border border-rose-300') + '">' +
-                '<div class="flex items-center gap-2"><i data-lucide="' + (isPaid ? 'check-circle-2' : 'indian-rupee') + '" class="w-4 h-4 ' + (isPaid ? 'text-emerald-600' : 'text-rose-600') + '"></i><span class="text-sm font-bold ' + (isPaid ? 'text-emerald-900' : 'text-rose-900') + '">' + (isPaid ? ('Paid' + (total > 0 ? ' (₹' + total + ')' : '')) : ('Collect Payment' + (total > 0 ? ': ₹' + total : ''))) + '</span></div>' +
+              '<div class="rounded-xl px-3 py-2 flex items-center justify-between gap-2 ' + (isPaid ? 'bg-emerald-50 border border-emerald-300' : 'bg-rose-50 border border-rose-300') + '">' +
+                '<div class="flex items-center gap-2 min-w-0"><i data-lucide="' + (isPaid ? 'check-circle-2' : 'indian-rupee') + '" class="w-4 h-4 shrink-0 ' + (isPaid ? 'text-emerald-600' : 'text-rose-600') + '"></i><span class="text-sm font-bold truncate ' + (isPaid ? 'text-emerald-900' : 'text-rose-900') + '">' + (isPaid ? ('Paid' + (total > 0 ? ' · ₹' + total : '')) : ('Collect' + (total > 0 ? ' · ₹' + total : ''))) + '</span></div>' +
                 (!isPaid
-                  ? '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm">Mark Paid</button>'
-                  : '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-[11px] font-semibold text-emerald-700 underline">Undo</button>') +
+                  ? '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-xs font-bold px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-sm shrink-0">Paid</button>'
+                  : '<button type="button" data-toggle-payment="' + ord.id + '" class="toggle-payment-btn text-[11px] font-semibold text-emerald-700 underline shrink-0">Undo</button>') +
               '</div>' +
               (isDelivered
                 ? buildOrderRatingHtml(ord) +
                   '<div class="grid grid-cols-2 gap-2">' +
-                    '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> ' + (ord.receiverPhone ? 'Call Receiver' : 'Call') + '</a>' +
-                    '<button type="button" data-send-feedback="' + ord.id + '" class="send-feedback-btn py-2.5 px-2 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm transition ' + (ord.feedbackSent ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white') + '"><i data-lucide="message-circle" class="w-4 h-4"></i> ' + (ord.feedbackSent ? 'Feedback Sent ✓' : 'Send Feedback Msg') + '</button>' +
+                    '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
+                    '<button type="button" data-send-feedback="' + ord.id + '" class="send-feedback-btn py-2.5 px-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition ' + (ord.feedbackSent ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white') + '"><i data-lucide="message-circle" class="w-4 h-4"></i> ' + (ord.feedbackSent ? 'Sent ✓' : 'Feedback') + '</button>' +
                   '</div>'
                 : '<div class="grid grid-cols-2 gap-2">' +
-                    '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> ' + (ord.receiverPhone ? 'Call Receiver' : 'Call') + '</a>' +
-                    '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="message-circle" class="w-4 h-4 text-emerald-700"></i> Notify</a>' +
-                    (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn py-2.5 px-2 rounded-xl bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-50 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition"><i data-lucide="map-pin" class="w-4 h-4"></i> ' + (extractLatLng(ord.mapsUrl, ord.coords) ? 'Edit Pin' : 'Set Pin') + '</button>' : '') +
-                    '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address, ord.coords)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-sm transition"><i data-lucide="navigation" class="w-4 h-4"></i> Navigate</a>' +
+                    '<a href="tel:' + escapeHtml(cleanPhone(ord.receiverPhone || ord.phone)) + '" class="py-2.5 px-2 rounded-xl border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-900 font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="phone" class="w-4 h-4 text-teal-700"></i> Call</a>' +
+                    '<a href="' + escapeHtml(getOutForDeliveryWhatsAppUrl(ord)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="message-circle" class="w-4 h-4 text-emerald-700"></i> Notify</a>' +
+                    (!state.lockedFather ? '<button type="button" data-pick-pin="' + ord.id + '" class="pick-pin-btn desk-only py-2.5 px-2 rounded-xl bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-50 font-bold text-xs flex items-center justify-center gap-1.5 transition"><i data-lucide="map-pin" class="w-4 h-4"></i> ' + (extractLatLng(ord.mapsUrl, ord.coords) ? 'Edit Pin' : 'Set Pin') + '</button>' : '') +
+                    '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address, ord.coords)) + '" target="_blank" rel="noopener noreferrer" class="py-2.5 px-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-sm transition col-span-2 lg:col-span-1"><i data-lucide="navigation" class="w-4 h-4"></i> Navigate</a>' +
                   '</div>'
               ) +
               (state.deliveryFilter === 'Upcoming' && !state.lockedFather && state.role !== 'father'
-                ? '<button type="button" data-move-to-orders="' + ord.id + '" class="move-to-orders-btn w-full py-2.5 px-4 rounded-xl font-bold text-xs sm:text-sm bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 flex items-center justify-center gap-2 transition"><i data-lucide="arrow-left-circle" class="w-4 h-4"></i> Move Back to Orders</button>'
+                ? '<button type="button" data-move-to-orders="' + ord.id + '" class="move-to-orders-btn desk-only w-full py-2.5 px-4 rounded-xl font-bold text-xs bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 flex items-center justify-center gap-2 transition"><i data-lucide="arrow-left-circle" class="w-4 h-4"></i> Move Back to Orders</button>'
                 : '') +
-              '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ' + (isDelivered ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm') + '"><i data-lucide="' + (isDelivered ? 'rotate-ccw' : 'check-circle') + '" class="w-4 h-4"></i>' + (isDelivered ? 'Move Back to Pending' : 'Mark Delivered') + '</button>' +
+              '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-2.5 lg:py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition ' + (isDelivered ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300' : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm') + '"><i data-lucide="' + (isDelivered ? 'rotate-ccw' : 'check-circle') + '" class="w-4 h-4"></i>' + (isDelivered ? 'Undo Delivered' : 'Mark Delivered') + '</button>' +
             '</div>';
           }).join('');
 
