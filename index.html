@@ -1034,8 +1034,7 @@
                 const key = String(it.name);
                 return '<div class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 space-y-2">' +
                   '<div class="flex items-center justify-between gap-2">' +
-                    '<p class="text-sm font-extrabold text-slate-900 leading-snug break-words">' + formatItemEmoji(it.name) + escapeHtml(it.name) + '</p>' +
-                    (it.quantityKg ? '<span class="text-[11px] font-bold text-slate-500 shrink-0">' + escapeHtml(formatOrderItemLine(it)) + '</span>' : '') +
+                    '<p class="text-sm font-extrabold text-slate-900 leading-snug break-words">' + formatItemEmoji(it.name) + escapeHtml(formatOrderItemLine(it) || it.name) + '</p>' +
                   '</div>' +
                   renderStarPicker(key, selections[key] || 0) +
                 '</div>';
