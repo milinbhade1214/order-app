@@ -420,6 +420,20 @@ export function resolveNewOrderItemsDraft(lastOrder, opts) {
   return getOrderItems(lastOrder);
 }
 
+/**
+ * Delivery charge string for a new Book Order draft.
+ * Field stays visible — default blank (0). Past deliveryCharge is copied
+ * only on explicit rebook (opts.copyLastItems / opts.rebook).
+ */
+export function resolveNewOrderDeliveryCharge(lastOrder, opts) {
+  const options = opts || {};
+  const copyLast = !!(options.copyLastItems || options.rebook);
+  if (!copyLast || !lastOrder) return '';
+  const charge = lastOrder.deliveryCharge;
+  if (charge == null || charge === '') return '';
+  return String(charge);
+}
+
 export function leadPipelineCounts(leads) {
   const list = Array.isArray(leads) ? leads : [];
   const active = list.filter((l) => !l.deprioritized);

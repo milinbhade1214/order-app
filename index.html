@@ -681,6 +681,7 @@
       getOrdersForCustomer,
       getLastOrderForCustomer,
       resolveNewOrderItemsDraft,
+      resolveNewOrderDeliveryCharge,
       leadPipelineCounts,
       extractLatLng as extractLatLngPure,
       normalizeCoords,
@@ -4541,7 +4542,9 @@
       const initReceiverName = isEdit ? (existingOrder.receiverName || '') : (fromLead ? (fromLead.receiverName || '') : '');
       const knownAreas = Array.from(new Set(['Manish Nagar', 'Sadar', 'Dharampeth', 'Civil Lines', 'Ramdaspeth', 'Hingna', 'Wardha Road', 'Trimurti Nagar', 'Pratap Nagar', 'Kamptee'].concat(state.orders.map((o) => (o.area || '').trim()).filter(Boolean))));
       const initReceiverPhone = isEdit ? (existingOrder.receiverPhone || '') : (fromLead ? (fromLead.receiverPhone || '') : '');
-      const initDeliveryCharge = isEdit && existingOrder.deliveryCharge ? String(existingOrder.deliveryCharge) : (lastOrder && lastOrder.deliveryCharge ? String(lastOrder.deliveryCharge) : '');
+      const initDeliveryCharge = isEdit && existingOrder.deliveryCharge
+        ? String(existingOrder.deliveryCharge)
+        : resolveNewOrderDeliveryCharge(lastOrder, { copyLastItems });
       const initDeliveryDate = isEdit && existingOrder.deliveryDate ? existingOrder.deliveryDate : getLocalDateStr(0);
       const subtitle = isEdit
         ? 'Update order details'

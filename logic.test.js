@@ -67,6 +67,7 @@ import {
   getOrdersForCustomer,
   getLastOrderForCustomer,
   resolveNewOrderItemsDraft,
+  resolveNewOrderDeliveryCharge,
   leadPipelineCounts,
   buildFarmRequirementMessage,
   summarizeDeliveryDay,
@@ -344,6 +345,16 @@ describe('order totals', () => {
       resolveNewOrderItemsDraft(last, { rebook: true }),
       last.items
     );
+  });
+
+  it('does not prefill delivery charge unless explicitly rebooking', () => {
+    const last = { id: 'o9', deliveryCharge: 40, items: [{ name: 'Orange', quantityKg: 1 }] };
+    assert.equal(resolveNewOrderDeliveryCharge(last, {}), '');
+    assert.equal(resolveNewOrderDeliveryCharge(last, null), '');
+    assert.equal(resolveNewOrderDeliveryCharge(null, { copyLastItems: true }), '');
+    assert.equal(resolveNewOrderDeliveryCharge(last, { copyLastItems: true }), '40');
+    assert.equal(resolveNewOrderDeliveryCharge(last, { rebook: true }), '40');
+    assert.equal(resolveNewOrderDeliveryCharge({ deliveryCharge: '' }, { copyLastItems: true }), '');
   });
 });
 
