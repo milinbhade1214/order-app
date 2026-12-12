@@ -5016,7 +5016,7 @@
         if (state.orderFilter === 'Paid' && o.paymentStatus !== 'Paid') return false;
         if (state.orderReadyFilter === 'NotReady' && isOrderDispatchReady(o)) return false;
         if (!q) return true;
-        return (o.customerName || '').toLowerCase().includes(q) || (o.area || '').toLowerCase().includes(q) || (o.fruit || '').toLowerCase().includes(q) || (o.address || '').toLowerCase().includes(q) || (o.notes || '').toLowerCase().includes(q);
+        return (o.customerName || '').toLowerCase().includes(q) || (o.area || '').toLowerCase().includes(q) || (o.fruit || '').toLowerCase().includes(q) || formatOrderSummaryText(o).toLowerCase().includes(q) || (o.address || '').toLowerCase().includes(q) || (o.notes || '').toLowerCase().includes(q);
       });
 
       const pillsHtml = [
