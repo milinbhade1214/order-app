@@ -660,6 +660,7 @@
       getOrderItems,
       getOrderTotal,
       formatItemEmoji,
+      resolveItemIcon,
       formatOrderSummaryText,
       formatOrderItemLine,
       fillTemplate,
@@ -718,7 +719,7 @@
       calcLineAmount,
       parseMyBillBookRateList,
       mergeCatalogImport
-    } from './logic.js?v=50';
+    } from './logic.js?v=51';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -1034,7 +1035,7 @@
                 const key = String(it.name);
                 return '<div class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 space-y-2">' +
                   '<div class="flex items-center justify-between gap-2">' +
-                    '<p class="text-sm font-extrabold text-slate-900 leading-snug break-words">' + formatItemEmoji(it.name) + escapeHtml(formatOrderItemLine(it) || it.name) + '</p>' +
+                    '<p class="text-sm font-extrabold text-slate-900 leading-snug break-words whitespace-pre-line">' + escapeHtml(formatOrderItemLine(it) || it.name) + '</p>' +
                   '</div>' +
                   renderStarPicker(key, selections[key] || 0) +
                 '</div>';
@@ -4264,6 +4265,7 @@
         const amountNum = it.amount != null && it.amount !== '' ? Number(it.amount) : calcLineAmount(quantityKg, ratePerKg);
         return {
           name,
+          icon: resolveItemIcon({ name, icon: it.icon || (cat && cat.icon) }),
           quantityKg,
           ratePerKg,
           amount: amountNum ? String(amountNum) : '',
@@ -4439,7 +4441,7 @@
             '<div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 space-y-1.5">' +
               '<div class="flex items-start justify-between gap-2">' +
                 '<div class="min-w-0 flex-1">' +
-                  '<p class="text-xs font-bold text-slate-900 leading-snug">' + escapeHtml(it.name || 'Item') + '</p>' +
+                  '<p class="text-xs font-bold text-slate-900 leading-snug">' + escapeHtml(resolveItemIcon(it)) + ' ' + escapeHtml(it.name || 'Item') + '</p>' +
                   (Number(it.ratePerKg) > 0 ? '<p class="text-[11px] font-semibold text-[var(--od-brand-deep)] mt-0.5">Price ₹' + escapeHtml(it.ratePerKg) + '</p>' : '') +
                 '</div>' +
                 '<button type="button" data-remove-idx="' + idx + '" class="remove-item-btn p-1 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0" title="Remove item"><i data-lucide="x" class="w-4 h-4"></i></button>' +
@@ -4465,8 +4467,9 @@
               if (f === 'name') {
                 row.name = e.target.value;
                 const cat = findCatalogItemByName(catalog, row.name);
-                if (cat && Number(cat.ratePerKg) > 0) {
-                  row.ratePerKg = Number(cat.ratePerKg);
+                if (cat) {
+                  if (Number(cat.ratePerKg) > 0) row.ratePerKg = Number(cat.ratePerKg);
+                  if (cat.icon) row.icon = cat.icon;
                   row.amountLocked = false;
                   applyRateToDraft(row);
                   renderItemRows();
@@ -4508,6 +4511,7 @@
           const ratePerKg = Number(cat.ratePerKg) || 0;
           itemsDraft.push({
             name: cat.name,
+            icon: resolveItemIcon(cat),
             quantityKg: '',
             ratePerKg,
             amount: '',
@@ -4553,7 +4557,7 @@
           searchInp.addEventListener('focus', () => { if (searchInp.value.trim()) renderCatalogSearch(searchInp.value); });
         }
         root.querySelector('#btn-add-custom-item').addEventListener('click', () => {
-          itemsDraft.push({ name: '', quantityKg: '', ratePerKg: 0, amount: '', amountLocked: false });
+          itemsDraft.push({ name: '', icon: '📦', quantityKg: '', ratePerKg: 0, amount: '', amountLocked: false });
           renderItemRows();
         });
         delInput.addEventListener('input', recalcTotals);
@@ -4618,7 +4622,8 @@
               const quantityKg = parseFloat(it.quantityKg) || 0;
               const ratePerKg = parseFloat(it.ratePerKg) || 0;
               const amount = parseFloat(it.amount) || calcLineAmount(quantityKg, ratePerKg) || 0;
-              return { name, quantityKg, ratePerKg: ratePerKg || null, amount };
+              const icon = resolveItemIcon(it);
+              return { name, icon, quantityKg, ratePerKg: ratePerKg || null, amount };
             })
             .filter((it) => it.name && it.quantityKg > 0);
 
@@ -4665,7 +4670,7 @@
               const leadId = linkedLead
                 ? linkedLead.id
                 : await ensureLeadForOrder(customerName, phone, address, mapsUrl, receiverName, receiverPhone, area);
-              const summaryStr = cleanItems.map(formatOrderItemLine).filter(Boolean).join(' + ');
+              const summaryStr = cleanItems.map(formatOrderItemLine).filter(Boolean).join('\n');
               const newRef = await withTimeout(addDoc(collection(db, 'orders'), {
                 ...payload,
                 leadId,
@@ -5343,10 +5348,14 @@
                 ? '<p class="text-[11px] font-semibold text-[var(--od-brand-deep)]">' + escapeHtml(state.catalogImportNote) + '</p>'
                 : '') +
             '</div>' +
+            '<p class="text-[11px] text-slate-500">Icon column = emoji used in WhatsApp lines: <code class="text-[10px]">- 🍊 Item name x 0.5</code></p>' +
             '<div id="catalog-items-editor" class="space-y-2">' +
               catalog.map((it, idx) => (
                 '<div class="space-y-1.5 p-2 rounded-xl border border-slate-200/80 bg-slate-50/50" data-cat-row="' + idx + '">' +
-                  '<input data-cat-field="name" data-cat-idx="' + idx + '" type="text" value="' + escapeHtml(it.name) + '" placeholder="Full item name" class="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs font-semibold" />' +
+                  '<div class="grid grid-cols-12 gap-1.5 items-center">' +
+                    '<div class="col-span-2"><label class="text-[10px] font-semibold text-slate-500">Icon</label><input data-cat-field="icon" data-cat-idx="' + idx + '" type="text" maxlength="4" value="' + escapeHtml(it.icon || '') + '" placeholder="🍊" class="w-full px-1.5 py-2 rounded-lg border border-slate-200 text-center text-base" title="Emoji for WhatsApp" /></div>' +
+                    '<div class="col-span-10"><label class="text-[10px] font-semibold text-slate-500">Item name</label><input data-cat-field="name" data-cat-idx="' + idx + '" type="text" value="' + escapeHtml(it.name) + '" placeholder="Full item name" class="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs font-semibold" /></div>' +
+                  '</div>' +
                   '<div class="grid grid-cols-12 gap-1.5 items-center">' +
                     '<div class="col-span-5"><input data-cat-field="ratePerKg" data-cat-idx="' + idx + '" type="number" min="0" step="1" value="' + (it.ratePerKg || '') + '" placeholder="Price ₹" class="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs font-semibold" /></div>' +
                     '<div class="col-span-3 flex items-center justify-center"><label class="text-[10px] font-bold text-slate-600 inline-flex items-center gap-1"><input data-cat-field="active" data-cat-idx="' + idx + '" type="checkbox" ' + (it.active !== false ? 'checked' : '') + ' /> On</label></div>' +
@@ -6136,7 +6145,7 @@
           const popupHtml =
             '<div style="min-width:170px;font-family:Inter,sans-serif;">' +
               '<div style="font-weight:800;font-size:13px;margin-bottom:2px;">#' + (idx + 1) + ' ' + escapeHtml(ord.customerName) + '</div>' +
-              '<div style="font-size:12px;color:#334155;margin-bottom:4px;">' + escapeHtml(formatOrderSummaryText(ord)) + '</div>' +
+              '<div style="font-size:12px;color:#334155;margin-bottom:4px;white-space:pre-line;">' + escapeHtml(formatOrderSummaryText(ord)) + '</div>' +
               '<div style="font-size:11px;font-weight:800;color:' + (isPaid ? '#15803d' : '#d63a2f') + ';margin-bottom:6px;">' + (isPaid ? '✓ Paid' : ('₹ Collect' + (total ? ' ₹' + total : ''))) + '</div>' +
               '<a href="' + escapeHtml(getMapsUrl(ord.mapsUrl, ord.address, ord.coords || stop.coords)) + '" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:5px 10px;background:#2563eb;color:#fff;border-radius:8px;font-size:11px;font-weight:700;text-decoration:none;">Navigate in Google Maps →</a>' +
             '</div>';
@@ -6438,12 +6447,14 @@
         const rows = Array.from(main.querySelectorAll('[data-cat-row]'));
         return normalizeCatalogItems(rows.map((row, idx) => {
           const nameInp = row.querySelector('[data-cat-field="name"]');
+          const iconInp = row.querySelector('[data-cat-field="icon"]');
           const rateInp = row.querySelector('[data-cat-field="ratePerKg"]');
           const activeInp = row.querySelector('[data-cat-field="active"]');
           const prev = state.catalogItems[idx];
           return {
             id: prev && prev.id ? prev.id : undefined,
             name: nameInp ? nameInp.value : '',
+            icon: iconInp ? iconInp.value : '',
             ratePerKg: rateInp ? rateInp.value : 0,
             active: activeInp ? !!activeInp.checked : true,
             unit: 'kg',
@@ -6511,7 +6522,7 @@
       if (btnCatalogAdd) {
         btnCatalogAdd.addEventListener('click', () => {
           const draft = readCatalogDraftFromDom();
-          draft.push({ id: 'cat_' + Date.now().toString(36), name: '', unit: 'kg', ratePerKg: 0, active: true, sort: draft.length });
+          draft.push({ id: 'cat_' + Date.now().toString(36), name: '', icon: '📦', unit: 'kg', ratePerKg: 0, active: true, sort: draft.length });
           state.catalogItems = draft;
           render();
         });

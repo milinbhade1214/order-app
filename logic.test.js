@@ -49,6 +49,8 @@ import {
   parseReceiverFromNote,
   formatOrderSummaryText,
   formatOrderItemLine,
+  resolveItemIcon,
+  guessItemIcon,
   clampStars,
   formatStarsText,
   averageStars,
@@ -228,20 +230,24 @@ describe('item catalog', () => {
     assert.ok(DEFAULT_CATALOG_ITEMS.some((r) => r.name === 'Organic Ambiya Orange 10 KG'));
   });
 
-  it('formats order lines as Item name x quantity list', () => {
-    assert.equal(formatOrderItemLine({ name: 'Organic Ambiya Orange 10 KG', quantityKg: 1 }), 'Organic Ambiya Orange 10 KG x 1');
-    assert.equal(formatOrderItemLine({ name: 'Organic Ambiya Orange 10 KG', quantityKg: 0.5 }), 'Organic Ambiya Orange 10 KG x 0.5');
-    assert.equal(formatOrderItemLine({ name: 'Organic Ambiya Orange 10 KG', quantityKg: 2 }), 'Organic Ambiya Orange 10 KG x 2');
-    assert.equal(formatOrderItemLine({ name: 'Orange', quantityKg: 10 }), 'Orange x 10');
+  it('formats order lines as - emoji Item name x quantity', () => {
+    assert.equal(guessItemIcon('Organic Ambiya Orange 10 KG'), '🍊');
+    assert.equal(resolveItemIcon({ name: 'Custom', icon: '✨' }), '✨');
+    assert.equal(formatOrderItemLine({ name: 'Organic Ambiya Orange 10 KG', quantityKg: 1 }), '- 🍊 Organic Ambiya Orange 10 KG x 1');
+    assert.equal(formatOrderItemLine({ name: 'Organic Ambiya Orange 10 KG', quantityKg: 0.5 }), '- 🍊 Organic Ambiya Orange 10 KG x 0.5');
+    assert.equal(formatOrderItemLine({ name: 'Paneer 1 KG', icon: '🧀', quantityKg: 2 }), '- 🧀 Paneer 1 KG x 2');
+    assert.equal(formatOrderItemLine({ name: 'Orange', quantityKg: 10 }), '- 🍊 Orange x 10');
     assert.equal(
       formatOrderSummaryText({
         items: [
           { name: 'Organic Ambiya Orange 10 KG', quantityKg: 0.5, amount: 500 },
-          { name: 'Paneer 1 KG', quantityKg: 2, amount: 1200 }
+          { name: 'Paneer 1 KG', icon: '🧀', quantityKg: 2, amount: 1200 }
         ]
       }),
-      'Organic Ambiya Orange 10 KG x 0.5\nPaneer 1 KG x 2'
+      '- 🍊 Organic Ambiya Orange 10 KG x 0.5\n- 🧀 Paneer 1 KG x 2'
     );
+    const normalized = normalizeCatalogItems([{ name: 'Orange', ratePerKg: 100 }]);
+    assert.equal(normalized[0].icon, '🍊');
   });
 });
 
@@ -261,7 +267,7 @@ describe('order totals', () => {
     const items = getOrderItems({ fruit: 'Orange', quantityKg: 10, amount: 400 });
     assert.deepEqual(items, [{ name: 'Orange', quantityKg: 10, amount: 400 }]);
     assert.equal(getOrderTotal({ fruit: 'Orange', quantityKg: 10, amount: 400 }), 400);
-    assert.equal(formatOrderSummaryText({ fruit: 'Orange', quantityKg: 10, amount: 400 }), 'Orange x 10');
+    assert.equal(formatOrderSummaryText({ fruit: 'Orange', quantityKg: 10, amount: 400 }), '- 🍊 Orange x 10');
   });
 
   it('handles empty / invalid order payloads safely', () => {
@@ -271,13 +277,13 @@ describe('order totals', () => {
     assert.equal(getOrderTotal({ items: [{ amount: 'x' }], deliveryCharge: '30' }), 30);
     assert.equal(formatOrderSummaryText({
       items: [{ name: 'Orange', quantityKg: 2.5 }, { name: 'Mosambi', quantityKg: 1 }]
-    }), 'Orange x 2.5\nMosambi x 1');
+    }), '- 🍊 Orange x 2.5\n- 🍈 Mosambi x 1');
   });
 
   it('picks fruit emoji by name', () => {
     assert.equal(formatItemEmoji('Nagpur Orange'), '🍊 ');
     assert.equal(formatItemEmoji('Sweet Mosambi'), '🍈 ');
-    assert.equal(formatItemEmoji('Cow Ghee'), '📦 ');
+    assert.equal(formatItemEmoji('Cow Ghee'), '🧈 ');
   });
 
   it('clamps and formats star ratings', () => {
@@ -538,8 +544,8 @@ describe('farm summary & delivery day', () => {
       }
     ], 'Today', 'Tribhuvan Fruits', fixedNow);
     assert.match(msg, /Tribhuvan Fruits/);
-    assert.match(msg, /Orange x 12\.5/);
-    assert.match(msg, /Mosambi x 5/);
+    assert.match(msg, /- 🍊 Orange x 12\.5/);
+    assert.match(msg, /- 🍈 Mosambi x 5/);
     assert.match(msg, /Total Orders: 2/);
     assert.match(msg, /Total qty: 17\.5/);
   });
@@ -564,8 +570,8 @@ describe('farm summary & delivery day', () => {
         ]
       }
     ], 'Today', 'Tribhuvan', fixedNow);
-    assert.match(msg, /Organic Ambiya Orange 10 KG x 2/);
-    assert.match(msg, /Paneer 1 KG x 1/);
+    assert.match(msg, /- 🍊 Organic Ambiya Orange 10 KG x 2/);
+    assert.match(msg, /- 🧀 Paneer 1 KG x 1/);
   });
 
   it('summarizes delivery-day readiness including Lekhesh-style missing pin', () => {

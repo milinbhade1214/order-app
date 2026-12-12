@@ -96,28 +96,50 @@ export function getOrderItems(ord) {
 }
 
 /** Booking-only item list (not MyBillBook inventory). Full SKU names from rate list. */
+/** Guess a WhatsApp-friendly emoji from item name when Settings icon is empty. */
+export function guessItemIcon(name) {
+  const n = String(name || '').toLowerCase();
+  if (n.includes('orange')) return '🍊';
+  if (n.includes('mosambi')) return '🍈';
+  if (n.includes('sitafal') || n.includes('custard')) return '🍏';
+  if (n.includes('paneer')) return '🧀';
+  if (n.includes('ghee')) return '🧈';
+  if (n.includes('loni') || n.includes('butter')) return '🧈';
+  if (n.includes('khowa') || n.includes('mawa')) return '🥛';
+  if (n.includes('dal') || n.includes('tur') || n.includes('shenga')) return '🫘';
+  if (n.includes('container')) return '🫙';
+  return '📦';
+}
+
+/** Prefer saved catalog/order icon; else guess from name. */
+export function resolveItemIcon(it) {
+  const raw = String(it?.icon || '').trim();
+  if (raw) return raw;
+  return guessItemIcon(it?.name);
+}
+
 export const DEFAULT_CATALOG_ITEMS = [
-  { id: 'cat_buffalo_loni_pure_1_kg', name: 'Buffalo Loni Pure 1 KG', unit: 'kg', ratePerKg: 800, active: true, sort: 0 },
-  { id: 'cat_cow_pure_loni_1_kg', name: 'Cow Pure Loni 1 KG', unit: 'kg', ratePerKg: 1200, active: true, sort: 1 },
-  { id: 'cat_ghee_container_plastic_500_ml', name: 'Ghee Container Plastic 500 ML', unit: 'kg', ratePerKg: 50, active: true, sort: 2 },
-  { id: 'cat_ghee_container_steel_1_kg', name: 'Ghee Container Steel 1 KG', unit: 'kg', ratePerKg: 100, active: true, sort: 3 },
-  { id: 'cat_ghee_container_steel_2_kg', name: 'Ghee Container Steel 2 KG', unit: 'kg', ratePerKg: 150, active: true, sort: 4 },
-  { id: 'cat_ghee_container_steel_500_ml', name: 'Ghee Container Steel 500 ML', unit: 'kg', ratePerKg: 75, active: true, sort: 5 },
-  { id: 'cat_organic_ambiya_mosambi_10_kg', name: 'Organic Ambiya Mosambi 10 KG', unit: 'kg', ratePerKg: 1000, active: true, sort: 6 },
-  { id: 'cat_organic_ambiya_mosambi_1_kg', name: 'Organic Ambiya Mosambi 1 KG', unit: 'kg', ratePerKg: 100, active: true, sort: 7 },
-  { id: 'cat_organic_ambiya_mosambi_20_kg', name: 'Organic Ambiya Mosambi 20 KG', unit: 'kg', ratePerKg: 2000, active: true, sort: 8 },
-  { id: 'cat_organic_ambiya_mosambi_5_kg', name: 'Organic Ambiya Mosambi 5 KG', unit: 'kg', ratePerKg: 500, active: true, sort: 9 },
-  { id: 'cat_organic_ambiya_orange_10_kg', name: 'Organic Ambiya Orange 10 KG', unit: 'kg', ratePerKg: 1000, active: true, sort: 10 },
-  { id: 'cat_organic_ambiya_orange_1_kg', name: 'Organic Ambiya Orange 1 KG', unit: 'kg', ratePerKg: 100, active: true, sort: 11 },
-  { id: 'cat_organic_ambiya_orange_20_kg', name: 'Organic Ambiya Orange 20 KG', unit: 'kg', ratePerKg: 2000, active: true, sort: 12 },
-  { id: 'cat_organic_ambiya_orange_5_kg', name: 'Organic Ambiya Orange 5 KG', unit: 'kg', ratePerKg: 500, active: true, sort: 13 },
-  { id: 'cat_organic_sitafal_1_kg', name: 'Organic Sitafal 1 KG', unit: 'kg', ratePerKg: 200, active: true, sort: 14 },
-  { id: 'cat_organic_tur_dal', name: 'Organic Tur Dal', unit: 'kg', ratePerKg: 290, active: true, sort: 15 },
-  { id: 'cat_organic_tur_shenga_1_kg', name: 'Organic Tur Shenga 1 KG', unit: 'kg', ratePerKg: 100, active: true, sort: 16 },
-  { id: 'cat_paneer_1_kg', name: 'Paneer 1 KG', unit: 'kg', ratePerKg: 600, active: true, sort: 17 },
-  { id: 'cat_pure_desi_buffalo_ghee_1_kg', name: 'Pure Desi Buffalo Ghee 1 KG', unit: 'kg', ratePerKg: 1000, active: true, sort: 18 },
-  { id: 'cat_pure_desi_cow_ghee_1_kg', name: 'Pure Desi Cow Ghee 1 KG', unit: 'kg', ratePerKg: 1600, active: true, sort: 19 },
-  { id: 'cat_pure_milk_khowa_1_kg', name: 'Pure Milk Khowa 1 KG', unit: 'kg', ratePerKg: 600, active: true, sort: 20 }
+  { id: 'cat_buffalo_loni_pure_1_kg', name: 'Buffalo Loni Pure 1 KG', icon: '🧈', unit: 'kg', ratePerKg: 800, active: true, sort: 0 },
+  { id: 'cat_cow_pure_loni_1_kg', name: 'Cow Pure Loni 1 KG', icon: '🧈', unit: 'kg', ratePerKg: 1200, active: true, sort: 1 },
+  { id: 'cat_ghee_container_plastic_500_ml', name: 'Ghee Container Plastic 500 ML', icon: '🫙', unit: 'kg', ratePerKg: 50, active: true, sort: 2 },
+  { id: 'cat_ghee_container_steel_1_kg', name: 'Ghee Container Steel 1 KG', icon: '🫙', unit: 'kg', ratePerKg: 100, active: true, sort: 3 },
+  { id: 'cat_ghee_container_steel_2_kg', name: 'Ghee Container Steel 2 KG', icon: '🫙', unit: 'kg', ratePerKg: 150, active: true, sort: 4 },
+  { id: 'cat_ghee_container_steel_500_ml', name: 'Ghee Container Steel 500 ML', icon: '🫙', unit: 'kg', ratePerKg: 75, active: true, sort: 5 },
+  { id: 'cat_organic_ambiya_mosambi_10_kg', name: 'Organic Ambiya Mosambi 10 KG', icon: '🍈', unit: 'kg', ratePerKg: 1000, active: true, sort: 6 },
+  { id: 'cat_organic_ambiya_mosambi_1_kg', name: 'Organic Ambiya Mosambi 1 KG', icon: '🍈', unit: 'kg', ratePerKg: 100, active: true, sort: 7 },
+  { id: 'cat_organic_ambiya_mosambi_20_kg', name: 'Organic Ambiya Mosambi 20 KG', icon: '🍈', unit: 'kg', ratePerKg: 2000, active: true, sort: 8 },
+  { id: 'cat_organic_ambiya_mosambi_5_kg', name: 'Organic Ambiya Mosambi 5 KG', icon: '🍈', unit: 'kg', ratePerKg: 500, active: true, sort: 9 },
+  { id: 'cat_organic_ambiya_orange_10_kg', name: 'Organic Ambiya Orange 10 KG', icon: '🍊', unit: 'kg', ratePerKg: 1000, active: true, sort: 10 },
+  { id: 'cat_organic_ambiya_orange_1_kg', name: 'Organic Ambiya Orange 1 KG', icon: '🍊', unit: 'kg', ratePerKg: 100, active: true, sort: 11 },
+  { id: 'cat_organic_ambiya_orange_20_kg', name: 'Organic Ambiya Orange 20 KG', icon: '🍊', unit: 'kg', ratePerKg: 2000, active: true, sort: 12 },
+  { id: 'cat_organic_ambiya_orange_5_kg', name: 'Organic Ambiya Orange 5 KG', icon: '🍊', unit: 'kg', ratePerKg: 500, active: true, sort: 13 },
+  { id: 'cat_organic_sitafal_1_kg', name: 'Organic Sitafal 1 KG', icon: '🍏', unit: 'kg', ratePerKg: 200, active: true, sort: 14 },
+  { id: 'cat_organic_tur_dal', name: 'Organic Tur Dal', icon: '🫘', unit: 'kg', ratePerKg: 290, active: true, sort: 15 },
+  { id: 'cat_organic_tur_shenga_1_kg', name: 'Organic Tur Shenga 1 KG', icon: '🫘', unit: 'kg', ratePerKg: 100, active: true, sort: 16 },
+  { id: 'cat_paneer_1_kg', name: 'Paneer 1 KG', icon: '🧀', unit: 'kg', ratePerKg: 600, active: true, sort: 17 },
+  { id: 'cat_pure_desi_buffalo_ghee_1_kg', name: 'Pure Desi Buffalo Ghee 1 KG', icon: '🧈', unit: 'kg', ratePerKg: 1000, active: true, sort: 18 },
+  { id: 'cat_pure_desi_cow_ghee_1_kg', name: 'Pure Desi Cow Ghee 1 KG', icon: '🧈', unit: 'kg', ratePerKg: 1600, active: true, sort: 19 },
+  { id: 'cat_pure_milk_khowa_1_kg', name: 'Pure Milk Khowa 1 KG', icon: '🥛', unit: 'kg', ratePerKg: 600, active: true, sort: 20 }
 ];
 
 export function normalizeCatalogItems(list) {
@@ -127,9 +149,11 @@ export function normalizeCatalogItems(list) {
     const name = String(it?.name || '').trim();
     if (!name) return;
     const id = String(it?.id || '').trim() || ('cat_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24) + '_' + idx);
+    const icon = String(it?.icon || '').trim() || guessItemIcon(name);
     out.push({
       id,
       name,
+      icon,
       unit: String(it?.unit || 'kg').trim() || 'kg',
       ratePerKg: Math.max(0, Number(it?.ratePerKg) || 0),
       active: it?.active === false ? false : true,
@@ -233,6 +257,7 @@ export function parseMyBillBookRateList(text) {
     seen.set(key, {
       id: 'cat_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 48),
       name,
+      icon: guessItemIcon(name),
       unit: 'kg',
       ratePerKg: Math.max(0, price),
       active: true,
@@ -256,6 +281,7 @@ export function mergeCatalogImport(existing, imported, opts) {
       map.set(key, {
         ...cur,
         ratePerKg: Number(imp.ratePerKg) > 0 ? Number(imp.ratePerKg) : cur.ratePerKg,
+        icon: cur.icon || imp.icon || guessItemIcon(cur.name),
         active: true
       });
     } else {
@@ -274,11 +300,9 @@ export function getOrderTotal(ord) {
   return Number(ord.amount) || 0;
 }
 
+/** @deprecated Prefer resolveItemIcon / formatOrderItemLine; kept for older UI call sites. */
 export function formatItemEmoji(name) {
-  const n = String(name || '').toLowerCase();
-  if (n.includes('orange')) return '🍊 ';
-  if (n.includes('mosambi')) return '🍈 ';
-  return '📦 ';
+  return guessItemIcon(name) + ' ';
 }
 
 /** Format qty for display (trim trailing zeros: 0.5, 2, 1.5). */
@@ -289,13 +313,14 @@ export function formatQty(qty) {
   return String(rounded);
 }
 
-/** One order line: "Item name x quantity" (full SKU name, supports 0.5). */
+/** One order line for WhatsApp / UI: "- 🍊 Item name x quantity". */
 export function formatOrderItemLine(it) {
   const name = String(it?.name || '').trim();
   const qtyText = formatQty(it?.quantityKg);
   if (!name) return '';
-  if (!qtyText) return name;
-  return name + ' x ' + qtyText;
+  const icon = resolveItemIcon(it);
+  const body = qtyText ? (name + ' x ' + qtyText) : name;
+  return '- ' + icon + ' ' + body;
 }
 
 /** Order items as a list (newline) for WhatsApp / labels. */
@@ -618,7 +643,7 @@ export function buildFarmRequirementMessage(ordersList, dateFilterLabel, brand =
       const lbl = formatDeliveryDateLabel(dk, ref) + ' (' + dk + ')';
       lines.push('📅 ' + lbl + ' — ' + byDate[dk].count + ' order(s):');
       Object.keys(byDate[dk].items).sort().forEach((name) => {
-        lines.push('  ' + formatItemEmoji(name) + formatOrderItemLine({ name, quantityKg: byDate[dk].items[name] }));
+        lines.push('  ' + formatOrderItemLine({ name, quantityKg: byDate[dk].items[name] }));
       });
       lines.push('');
     });
@@ -626,7 +651,7 @@ export function buildFarmRequirementMessage(ordersList, dateFilterLabel, brand =
   }
 
   Object.keys(grandItems).sort().forEach((name) => {
-    lines.push(formatItemEmoji(name) + formatOrderItemLine({ name, quantityKg: grandItems[name] }));
+    lines.push(formatOrderItemLine({ name, quantityKg: grandItems[name] }));
   });
 
   if (dateKeys.length <= 1) {
