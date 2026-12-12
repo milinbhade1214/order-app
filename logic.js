@@ -95,6 +95,49 @@ export function getOrderItems(ord) {
   return [{ name: ord.fruit || 'Item', quantityKg: Number(ord.quantityKg) || 0, amount: Number(ord.amount) || 0 }];
 }
 
+/** Booking-only item list (not MyBillBook inventory). */
+export const DEFAULT_CATALOG_ITEMS = [
+  { id: 'cat_orange', name: 'Orange', unit: 'kg', ratePerKg: 0, active: true, sort: 0 },
+  { id: 'cat_mosambi', name: 'Mosambi', unit: 'kg', ratePerKg: 0, active: true, sort: 1 }
+];
+
+export function normalizeCatalogItems(list) {
+  const raw = Array.isArray(list) ? list : [];
+  const out = [];
+  raw.forEach((it, idx) => {
+    const name = String(it?.name || '').trim();
+    if (!name) return;
+    const id = String(it?.id || '').trim() || ('cat_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 24) + '_' + idx);
+    out.push({
+      id,
+      name,
+      unit: String(it?.unit || 'kg').trim() || 'kg',
+      ratePerKg: Math.max(0, Number(it?.ratePerKg) || 0),
+      active: it?.active === false ? false : true,
+      sort: Number.isFinite(Number(it?.sort)) ? Number(it.sort) : idx
+    });
+  });
+  out.sort((a, b) => (a.sort - b.sort) || a.name.localeCompare(b.name));
+  return out;
+}
+
+export function getActiveCatalogItems(list) {
+  return normalizeCatalogItems(list).filter((it) => it.active !== false);
+}
+
+export function findCatalogItemByName(list, name) {
+  const key = String(name || '').trim().toLowerCase();
+  if (!key) return null;
+  return getActiveCatalogItems(list).find((it) => it.name.toLowerCase() === key) || null;
+}
+
+export function calcLineAmount(quantityKg, ratePerKg) {
+  const q = Number(quantityKg) || 0;
+  const r = Number(ratePerKg) || 0;
+  if (q <= 0 || r <= 0) return 0;
+  return Math.round(q * r);
+}
+
 export function getOrderTotal(ord) {
   if (!ord) return 0;
   if (typeof ord.totalAmount === 'number' && !isNaN(ord.totalAmount)) return ord.totalAmount;

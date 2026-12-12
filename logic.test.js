@@ -15,6 +15,11 @@ import {
   isDeliveredInDeliveries,
   getOrderItems,
   getOrderTotal,
+  DEFAULT_CATALOG_ITEMS,
+  normalizeCatalogItems,
+  getActiveCatalogItems,
+  findCatalogItemByName,
+  calcLineAmount,
   formatItemEmoji,
   fillTemplate,
   parseMapCoords,
@@ -177,6 +182,24 @@ describe('dates & delivery buckets', () => {
     ord = { ...ord, deliveryStatus: 'Delivered', deliveredAt: fixedNow.getTime() };
     assert.equal(isTodayOrDueOrder(ord, fixedNow), false);
     assert.equal(isDeliveredInDeliveries(ord), true);
+  });
+});
+
+describe('item catalog', () => {
+  it('normalizes catalog and calculates line amounts', () => {
+    const items = normalizeCatalogItems([
+      { name: ' Orange ', ratePerKg: '80' },
+      { name: '', ratePerKg: 10 },
+      { id: 'm1', name: 'Mosambi', ratePerKg: 70, active: false }
+    ]);
+    assert.equal(items.length, 2);
+    assert.equal(items[0].name, 'Orange');
+    assert.equal(items[0].ratePerKg, 80);
+    assert.equal(getActiveCatalogItems(items).length, 1);
+    assert.equal(findCatalogItemByName(DEFAULT_CATALOG_ITEMS, 'orange').name, 'Orange');
+    assert.equal(calcLineAmount(10, 80), 800);
+    assert.equal(calcLineAmount(2.5, 70), 175);
+    assert.equal(calcLineAmount(0, 80), 0);
   });
 });
 

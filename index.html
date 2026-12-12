@@ -709,8 +709,13 @@
       isFeedbackWaiting,
       buildEndOfDayRollPatches,
       applyDoorstepItemAdjust,
-      summarizePackChecklist
-    } from './logic.js?v=45';
+      summarizePackChecklist,
+      DEFAULT_CATALOG_ITEMS,
+      normalizeCatalogItems,
+      getActiveCatalogItems,
+      findCatalogItemByName,
+      calcLineAmount
+    } from './logic.js?v=46';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -782,6 +787,7 @@
       searchOpen: false,
       searchQuery: '',
       settings: { companyName: '', logoDataUrl: '', upiId: '', paymentQrDataUrl: '' },
+      catalogItems: DEFAULT_CATALOG_ITEMS.map((it) => ({ ...it })),
       settingsLoaded: false,
       deliveryInfo: {
         driverName: 'Narayan Bhade',
@@ -3639,6 +3645,15 @@
       );
 
       unsubscribers.push(
+        onSnapshot(doc(db, 'settings', 'catalog'), (snap) => {
+          const d = snap.exists() ? snap.data() : {};
+          const next = normalizeCatalogItems(d.items);
+          state.catalogItems = next.length ? next : DEFAULT_CATALOG_ITEMS.map((it) => ({ ...it }));
+          if (state.activeTab === 'more' || document.getElementById('order-form')) render();
+        }, onSnapErr('Catalog'))
+      );
+
+      unsubscribers.push(
         onSnapshot(doc(db, 'settings', 'delivery'), (snap) => {
           const d = snap.exists() ? snap.data() : {};
           state.deliveryInfo = {
@@ -4237,19 +4252,27 @@
       const options = opts || {};
       const isEdit = !!existingOrder;
       const lastOrder = (!isEdit && fromLead) ? getLastOrderForCustomer(state.orders, fromLead) : null;
+      const catalog = getActiveCatalogItems(state.catalogItems);
+      function draftFromLine(it) {
+        const name = it.name || '';
+        const quantityKg = it.quantityKg || 1;
+        const cat = findCatalogItemByName(catalog, name);
+        const ratePerKg = Number(it.ratePerKg) || (cat ? Number(cat.ratePerKg) || 0 : 0);
+        const amountNum = it.amount != null && it.amount !== '' ? Number(it.amount) : calcLineAmount(quantityKg, ratePerKg);
+        return {
+          name,
+          quantityKg,
+          ratePerKg,
+          amount: amountNum ? String(amountNum) : '',
+          amountLocked: !!(it.amount != null && Number(it.amount) > 0 && ratePerKg > 0 && Number(it.amount) !== calcLineAmount(quantityKg, ratePerKg))
+        };
+      }
+      const defaultCat = catalog[0] || { name: 'Orange', ratePerKg: 0 };
       const itemsDraft = isEdit
-        ? getOrderItems(existingOrder).map((it) => ({
-            name: it.name || '',
-            quantityKg: it.quantityKg || 1,
-            amount: it.amount ? String(it.amount) : ''
-          }))
+        ? getOrderItems(existingOrder).map(draftFromLine)
         : (lastOrder
-          ? getOrderItems(lastOrder).map((it) => ({
-              name: it.name || '',
-              quantityKg: it.quantityKg || 1,
-              amount: it.amount ? String(it.amount) : ''
-            }))
-          : [{ name: 'Orange', quantityKg: 10, amount: '' }]);
+          ? getOrderItems(lastOrder).map(draftFromLine)
+          : [draftFromLine({ name: defaultCat.name, quantityKg: 10, ratePerKg: defaultCat.ratePerKg })]);
       let selectedPayment = isEdit ? (existingOrder.paymentStatus || 'Collect') : 'Collect';
 
       const initName = isEdit ? (existingOrder.customerName || '') : (fromLead ? fromLead.name : '');
@@ -4281,21 +4304,23 @@
                 '<button type="button" id="btn-change-customer" class="text-[11px] font-bold text-emerald-800 underline shrink-0">Change</button>' +
               '</div>'
             : '') +
-          '<datalist id="fruit-suggestions"><option value="Orange"></option><option value="Mosambi"></option></datalist>' +
+          '<datalist id="fruit-suggestions">' + catalog.map((c) => '<option value="' + escapeHtml(c.name) + '"></option>').join('') + '</datalist>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Customer Name *</label><input name="customerName" required value="' + escapeHtml(initName) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number *</label><input name="phone" type="tel" required value="' + escapeHtml(initPhone) + '" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /><p id="phone-match-hint" class="hidden text-[11px] font-semibold text-emerald-700 mt-1"></p></div>' +
           '</div>' +
 
           '<div class="space-y-2">' +
-            '<div class="flex items-center justify-between gap-2">' +
+            '<div class="flex items-center justify-between gap-2 flex-wrap">' +
               '<label class="text-xs font-semibold text-slate-700">Order Items *</label>' +
-              '<div class="flex items-center gap-1.5">' +
-                '<button type="button" id="btn-quick-add-orange" class="text-[11px] font-semibold px-2 py-1 rounded-lg btn-soft border" style="border-color: var(--od-border);">+ Orange</button>' +
-                '<button type="button" id="btn-quick-add-mosambi" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-lime-50 hover:bg-lime-100 text-lime-800 border border-lime-200">+ Mosambi</button>' +
+              '<div class="flex items-center gap-1.5 flex-wrap">' +
+                catalog.slice(0, 6).map((c) =>
+                  '<button type="button" data-quick-cat="' + escapeHtml(c.id) + '" class="text-[11px] font-semibold px-2 py-1 rounded-lg btn-soft border" style="border-color: var(--od-border);">+ ' + escapeHtml(c.name) + (c.ratePerKg ? ' ₹' + c.ratePerKg : '') + '</button>'
+                ).join('') +
                 '<button type="button" id="btn-add-custom-item" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200">+ Other</button>' +
               '</div>' +
             '</div>' +
+            '<p class="text-[11px] text-slate-500">Rates from Settings → Items. Amount auto-fills; edit to override. Billing still in MyBillBook.</p>' +
             '<div id="order-items-list" class="space-y-2"></div>' +
           '</div>' +
 
@@ -4374,12 +4399,8 @@
               if (recvNameInp && !(recvNameInp.value || '').trim()) recvNameInp.value = match.receiverName || '';
               if (recvPhoneInp && !(recvPhoneInp.value || '').trim()) recvPhoneInp.value = match.receiverPhone || '';
               const last = getLastOrderForCustomer(state.orders, match);
-              if (last && itemsDraft.length === 1 && itemsDraft[0].name === 'Orange') {
-                const nextItems = getOrderItems(last).map((it) => ({
-                  name: it.name || '',
-                  quantityKg: it.quantityKg || 1,
-                  amount: it.amount ? String(it.amount) : ''
-                }));
+              if (last && itemsDraft.length === 1 && (itemsDraft[0].name === 'Orange' || itemsDraft[0].name === defaultCat.name)) {
+                const nextItems = getOrderItems(last).map(draftFromLine);
                 if (nextItems.length) {
                   itemsDraft.splice(0, itemsDraft.length, ...nextItems);
                   renderItemRows();
@@ -4403,14 +4424,23 @@
           totalEl.textContent = '₹' + (itemsSum + del);
         }
 
+        function applyRateToDraft(row) {
+          if (!row || row.amountLocked) return;
+          const amt = calcLineAmount(row.quantityKg, row.ratePerKg);
+          row.amount = amt ? String(amt) : '';
+        }
+
         function renderItemRows() {
           listEl.innerHTML = itemsDraft.map((it, idx) => (
             '<div class="grid grid-cols-12 gap-1.5 items-center bg-slate-50 p-2 rounded-xl border border-slate-200/80">' +
-              '<div class="col-span-5">' +
-                '<input type="text" list="fruit-suggestions" data-idx="' + idx + '" data-field="name" required value="' + escapeHtml(it.name) + '" placeholder="Item (e.g. Orange)" class="item-field w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" />' +
+              '<div class="col-span-4">' +
+                '<input type="text" list="fruit-suggestions" data-idx="' + idx + '" data-field="name" required value="' + escapeHtml(it.name) + '" placeholder="Item" class="item-field w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" />' +
               '</div>' +
-              '<div class="col-span-3">' +
-                '<input type="number" min="0.5" step="0.5" data-idx="' + idx + '" data-field="quantityKg" required value="' + escapeHtml(it.quantityKg) + '" placeholder="Qty kg" class="item-field w-full px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" />' +
+              '<div class="col-span-2">' +
+                '<input type="number" min="0.5" step="0.5" data-idx="' + idx + '" data-field="quantityKg" required value="' + escapeHtml(it.quantityKg) + '" placeholder="kg" class="item-field w-full px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" />' +
+              '</div>' +
+              '<div class="col-span-2">' +
+                '<input type="number" min="0" step="1" data-idx="' + idx + '" data-field="ratePerKg" value="' + (it.ratePerKg || '') + '" placeholder="₹/kg" class="item-field w-full px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" title="Rate per kg" />' +
               '</div>' +
               '<div class="' + (itemsDraft.length > 1 ? 'col-span-3' : 'col-span-4') + '">' +
                 '<input type="number" min="0" step="1" data-idx="' + idx + '" data-field="amount" value="' + escapeHtml(it.amount) + '" placeholder="₹ Amt" class="item-field w-full px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" />' +
@@ -4425,7 +4455,33 @@
             inp.addEventListener('input', (e) => {
               const i = parseInt(e.target.getAttribute('data-idx'), 10);
               const f = e.target.getAttribute('data-field');
-              itemsDraft[i][f] = e.target.value;
+              const row = itemsDraft[i];
+              if (!row) return;
+              if (f === 'name') {
+                row.name = e.target.value;
+                const cat = findCatalogItemByName(catalog, row.name);
+                if (cat && Number(cat.ratePerKg) > 0) {
+                  row.ratePerKg = Number(cat.ratePerKg);
+                  row.amountLocked = false;
+                  applyRateToDraft(row);
+                  renderItemRows();
+                  return;
+                }
+              } else if (f === 'quantityKg') {
+                row.quantityKg = e.target.value;
+                applyRateToDraft(row);
+                const amtInp = listEl.querySelector('input[data-idx="' + i + '"][data-field="amount"]');
+                if (amtInp && !row.amountLocked) amtInp.value = row.amount;
+              } else if (f === 'ratePerKg') {
+                row.ratePerKg = e.target.value;
+                row.amountLocked = false;
+                applyRateToDraft(row);
+                const amtInp = listEl.querySelector('input[data-idx="' + i + '"][data-field="amount"]');
+                if (amtInp) amtInp.value = row.amount;
+              } else if (f === 'amount') {
+                row.amount = e.target.value;
+                row.amountLocked = true;
+              }
               recalcTotals();
             });
           });
@@ -4442,16 +4498,25 @@
           if (window.lucide) window.lucide.createIcons();
         }
 
-        root.querySelector('#btn-quick-add-orange').addEventListener('click', () => {
-          itemsDraft.push({ name: 'Orange', quantityKg: 10, amount: '' });
-          renderItemRows();
-        });
-        root.querySelector('#btn-quick-add-mosambi').addEventListener('click', () => {
-          itemsDraft.push({ name: 'Mosambi', quantityKg: 10, amount: '' });
-          renderItemRows();
+        root.querySelectorAll('[data-quick-cat]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-quick-cat');
+            const cat = catalog.find((c) => c.id === id) || catalog.find((c) => c.name === btn.textContent.replace(/^\+\s*/, '').split(' ₹')[0]);
+            const name = cat ? cat.name : 'Item';
+            const ratePerKg = cat ? Number(cat.ratePerKg) || 0 : 0;
+            const quantityKg = 10;
+            itemsDraft.push({
+              name,
+              quantityKg,
+              ratePerKg,
+              amount: calcLineAmount(quantityKg, ratePerKg) ? String(calcLineAmount(quantityKg, ratePerKg)) : '',
+              amountLocked: false
+            });
+            renderItemRows();
+          });
         });
         root.querySelector('#btn-add-custom-item').addEventListener('click', () => {
-          itemsDraft.push({ name: '', quantityKg: 5, amount: '' });
+          itemsDraft.push({ name: '', quantityKg: 5, ratePerKg: 0, amount: '', amountLocked: false });
           renderItemRows();
         });
         delInput.addEventListener('input', recalcTotals);
@@ -4511,11 +4576,13 @@
           const deliveryDate = String(fd.get('deliveryDate') || getLocalDateStr(0));
 
           const cleanItems = itemsDraft
-            .map((it) => ({
-              name: String(it.name || '').trim(),
-              quantityKg: parseFloat(it.quantityKg) || 0,
-              amount: parseFloat(it.amount) || 0
-            }))
+            .map((it) => {
+              const name = String(it.name || '').trim();
+              const quantityKg = parseFloat(it.quantityKg) || 0;
+              const ratePerKg = parseFloat(it.ratePerKg) || 0;
+              const amount = parseFloat(it.amount) || calcLineAmount(quantityKg, ratePerKg) || 0;
+              return { name, quantityKg, ratePerKg: ratePerKg || null, amount };
+            })
             .filter((it) => it.name && it.quantityKg > 0);
 
           if (!customerName || !phone || !address || cleanItems.length === 0) {
@@ -5210,6 +5277,30 @@
         '</details>'
       ) : '';
 
+      const catalog = normalizeCatalogItems(state.catalogItems);
+      const catalogCard = state.canManageSettings ? (
+        '<details open class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
+          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="shopping-basket" class="w-4 h-4 text-[#2d6a4f]"></i><span class="text-sm font-bold text-slate-900">Items &amp; Rates</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
+          '<div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">' +
+            '<p class="text-[11px] text-slate-500">Lightweight list for quick booking only. Final billing stays in MyBillBook.</p>' +
+            '<div id="catalog-items-editor" class="space-y-2">' +
+              catalog.map((it, idx) => (
+                '<div class="grid grid-cols-12 gap-1.5 items-center" data-cat-row="' + idx + '">' +
+                  '<div class="col-span-5"><input data-cat-field="name" data-cat-idx="' + idx + '" type="text" value="' + escapeHtml(it.name) + '" placeholder="Item name" class="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs font-semibold" /></div>' +
+                  '<div class="col-span-3"><input data-cat-field="ratePerKg" data-cat-idx="' + idx + '" type="number" min="0" step="1" value="' + (it.ratePerKg || '') + '" placeholder="₹/kg" class="w-full px-2.5 py-2 rounded-lg border border-slate-200 text-xs font-semibold" /></div>' +
+                  '<div class="col-span-2 flex items-center justify-center"><label class="text-[10px] font-bold text-slate-600 inline-flex items-center gap-1"><input data-cat-field="active" data-cat-idx="' + idx + '" type="checkbox" ' + (it.active !== false ? 'checked' : '') + ' /> On</label></div>' +
+                  '<div class="col-span-2 flex justify-end"><button type="button" data-cat-remove="' + idx + '" class="px-2 py-1.5 text-[11px] font-bold text-rose-700 border border-rose-200 bg-rose-50">Del</button></div>' +
+                '</div>'
+              )).join('') +
+            '</div>' +
+            '<div class="flex flex-wrap gap-2">' +
+              '<button type="button" id="btn-catalog-add" class="px-3 py-2 text-xs font-bold border border-[var(--od-border)] bg-white">+ Add item</button>' +
+              '<button type="button" id="btn-catalog-save" class="px-3 py-2 text-xs font-extrabold btn-brand">Save items &amp; rates</button>' +
+            '</div>' +
+          '</div>' +
+        '</details>'
+      ) : '';
+
       const teamCard = state.canManageSettings ? (
         '<details class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
           '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="user-plus" class="w-4 h-4 text-[#2d6a4f]"></i><span class="text-sm font-bold text-slate-900">Team &amp; Temporary Access</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
@@ -5335,7 +5426,7 @@
         '</details>'
       ) : '';
 
-      return '<div class="space-y-3">' + settingsGateNote + brandingCard + teamCard + templatesCard + backupCard + debugCard + accountCard + '</div>';
+      return '<div class="space-y-3">' + settingsGateNote + brandingCard + catalogCard + teamCard + templatesCard + backupCard + debugCard + accountCard + '</div>';
     }
 
     function render() {
@@ -6280,6 +6371,66 @@
 
       const gotoSetup = main.querySelector('#btn-goto-setup');
       if (gotoSetup) gotoSetup.addEventListener('click', () => { state.activeTab = 'more'; render(); });
+
+      function readCatalogDraftFromDom() {
+        const rows = Array.from(main.querySelectorAll('[data-cat-row]'));
+        return normalizeCatalogItems(rows.map((row, idx) => {
+          const nameInp = row.querySelector('[data-cat-field="name"]');
+          const rateInp = row.querySelector('[data-cat-field="ratePerKg"]');
+          const activeInp = row.querySelector('[data-cat-field="active"]');
+          const prev = state.catalogItems[idx];
+          return {
+            id: prev && prev.id ? prev.id : undefined,
+            name: nameInp ? nameInp.value : '',
+            ratePerKg: rateInp ? rateInp.value : 0,
+            active: activeInp ? !!activeInp.checked : true,
+            unit: 'kg',
+            sort: idx
+          };
+        }));
+      }
+
+      const btnCatalogAdd = main.querySelector('#btn-catalog-add');
+      if (btnCatalogAdd) {
+        btnCatalogAdd.addEventListener('click', () => {
+          const draft = readCatalogDraftFromDom();
+          draft.push({ id: 'cat_' + Date.now().toString(36), name: '', unit: 'kg', ratePerKg: 0, active: true, sort: draft.length });
+          state.catalogItems = draft;
+          render();
+        });
+      }
+      main.querySelectorAll('[data-cat-remove]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-cat-remove'));
+          const draft = readCatalogDraftFromDom();
+          draft.splice(idx, 1);
+          state.catalogItems = draft.length ? draft : DEFAULT_CATALOG_ITEMS.map((it) => ({ ...it }));
+          render();
+        });
+      });
+      const btnCatalogSave = main.querySelector('#btn-catalog-save');
+      if (btnCatalogSave) {
+        btnCatalogSave.addEventListener('click', async () => {
+          if (!state.canManageSettings) { showToast('Only permanent owners can change settings'); return; }
+          const items = readCatalogDraftFromDom();
+          if (!items.length) { showToast('Add at least one item'); return; }
+          btnCatalogSave.disabled = true;
+          btnCatalogSave.textContent = 'Saving…';
+          try {
+            await withTimeout(setDoc(doc(db, 'settings', 'catalog'), {
+              items,
+              updatedAt: Date.now()
+            }, { merge: true }), 8000, 'Save catalog');
+            state.catalogItems = items;
+            showToast('Items & rates saved');
+            render();
+          } catch (err) {
+            showToast('Could not save items');
+            btnCatalogSave.disabled = false;
+            btnCatalogSave.textContent = 'Save items & rates';
+          }
+        });
+      }
 
       const setupForm = main.querySelector('#business-setup-form');
       if (setupForm) {
