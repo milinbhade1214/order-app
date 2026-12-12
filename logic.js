@@ -353,6 +353,50 @@ export function isDeliveryRunActive(run, now = Date.now()) {
   return true;
 }
 
+/** Progress snapshot for the Live Track desk + customer page. */
+export function summarizeLiveRun(run, now = Date.now()) {
+  const stops = Array.isArray(run?.stops) ? run.stops : [];
+  const total = stops.length;
+  const delivered = stops.filter((s) => String(s.status) === 'Delivered').length;
+  const pending = Math.max(0, total - delivered);
+  const ts = typeof now === 'number' ? now : Date.now();
+  const gpsAt = Number(run?.driverLocation?.updatedAt) || 0;
+  return {
+    total,
+    delivered,
+    pending,
+    active: isDeliveryRunActive(run, ts),
+    area: getRunCurrentArea(run),
+    activeStopN: Number(run?.activeStopN) || null,
+    gpsAgeMs: gpsAt > 0 ? Math.max(0, ts - gpsAt) : null,
+    allDone: total > 0 && pending === 0
+  };
+}
+
+/** How many unfinished stops are before this customer's stop. */
+export function countStopsAhead(run, orderId) {
+  const stops = Array.isArray(run?.stops) ? run.stops : [];
+  const mine = stops.find((s) => String(s.orderId) === String(orderId || ''));
+  if (!mine) return null;
+  const myN = Number(mine.n);
+  if (!Number.isFinite(myN)) return null;
+  return stops.filter((s) => Number(s.n) < myN && String(s.status) !== 'Delivered').length;
+}
+
+export function nextPendingStopN(run) {
+  const stops = Array.isArray(run?.stops) ? run.stops : [];
+  const next = stops.find((s) => String(s.status) !== 'Delivered');
+  return next ? Number(next.n) : null;
+}
+
+/** Customer track page should stay on success after their stop is done. */
+export function customerTrackShouldShowSuccess(run, orderId, now = Date.now()) {
+  const stop = findRunStop(run, orderId);
+  if (stop && String(stop.status) === 'Delivered') return true;
+  const summary = summarizeLiveRun(run, now);
+  return summary.allDone === true;
+}
+
 /** Pure farm WhatsApp body (no phone / URL wrapping). */
 export function buildFarmRequirementMessage(ordersList, dateFilterLabel, brand = '', now) {
   const byDate = {};

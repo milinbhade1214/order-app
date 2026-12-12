@@ -28,6 +28,10 @@ import {
   getRunCurrentArea,
   findRunStop,
   isDeliveryRunActive,
+  summarizeLiveRun,
+  countStopsAhead,
+  nextPendingStopN,
+  customerTrackShouldShowSuccess,
   haversineKm,
   estimateRoadLeg,
   attachLegMetrics,
@@ -333,6 +337,32 @@ describe('live delivery run', () => {
     assert.equal(isDeliveryRunActive({ expiresAt: 5000 }, 5000), false);
     assert.equal(isDeliveryRunActive({ expiresAt: 9000, active: false }, 1000), false);
     assert.ok(endOfLocalDayMs(fixedNow.getTime()) > fixedNow.getTime());
+  });
+
+  it('summarizes run progress and queue position', () => {
+    const run = {
+      active: true,
+      expiresAt: fixedNow.getTime() + 60000,
+      activeStopN: 2,
+      driverLocation: { areaHint: 'Ramdaspeth', updatedAt: fixedNow.getTime() - 5000 },
+      stops: [
+        { orderId: 'o1', n: 1, area: 'A', status: 'Delivered' },
+        { orderId: 'o2', n: 2, area: 'Ramdaspeth', status: 'Pending' },
+        { orderId: 'o3', n: 3, area: 'B', status: 'Pending' }
+      ]
+    };
+    const sum = summarizeLiveRun(run, fixedNow.getTime());
+    assert.equal(sum.total, 3);
+    assert.equal(sum.delivered, 1);
+    assert.equal(sum.pending, 2);
+    assert.equal(sum.area, 'Ramdaspeth');
+    assert.equal(sum.activeStopN, 2);
+    assert.equal(sum.gpsAgeMs, 5000);
+    assert.equal(countStopsAhead(run, 'o3'), 1);
+    assert.equal(countStopsAhead(run, 'o2'), 0);
+    assert.equal(nextPendingStopN(run), 2);
+    assert.equal(customerTrackShouldShowSuccess(run, 'o1', fixedNow.getTime()), true);
+    assert.equal(customerTrackShouldShowSuccess(run, 'o2', fixedNow.getTime()), false);
   });
 });
 
