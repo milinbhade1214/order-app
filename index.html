@@ -1333,7 +1333,7 @@
         '<div class="od-card p-3.5 space-y-3">' +
           '<div>' +
             '<h3 class="text-sm font-extrabold text-[var(--od-ink)]">Share on WhatsApp</h3>' +
-            '<p class="text-[11px] text-[var(--od-muted)] mt-0.5">Amount goes in the message. Copy QR, then paste in chat.</p>' +
+            '<p class="text-[11px] text-[var(--od-muted)] mt-0.5">Message has amount + UPI ID only. Copy QR if they need the image.</p>' +
           '</div>' +
           '<div class="grid grid-cols-2 gap-2">' +
             '<div><label class="block text-[10px] font-bold text-[var(--od-muted)] mb-1">Amount ₹</label>' +
@@ -1351,45 +1351,26 @@
       '</div>';
     }
 
-    function buildUpiPayLinkForAmount(amount, note) {
-      const pa = getPaymentUpiId();
-      if (!pa) return '';
-      const brand = String(state.settings.companyName || 'Tribhuvan Fruits').trim();
-      const am = Number(amount) || 0;
-      const tn = String(note || '').trim().slice(0, 40);
-      let link = 'upi://pay?pa=' + encodeURIComponent(pa) + '&pn=' + encodeURIComponent(brand) + '&cu=INR';
-      if (am > 0) link += '&am=' + encodeURIComponent(String(am));
-      if (tn) link += '&tn=' + encodeURIComponent(tn);
-      return link;
-    }
-
-    function buildUpiPayLink(ord) {
-      return buildUpiPayLinkForAmount(getOrderTotal(ord), 'Order ' + String((ord && ord.customerName) || '').trim());
-    }
-
     function buildPaymentShareMessage({ amount, phone, customerName, items } = {}) {
       const brand = (state.settings.companyName || '').trim() || 'Order Desk';
       const upi = getPaymentUpiId();
       const total = Number(amount) || 0;
       const name = String(customerName || '').trim();
       const itemLine = String(items || '').trim();
-      const upiLink = buildUpiPayLinkForAmount(total, name || 'Payment');
+      // No upi:// deep link — long URLs break WhatsApp; tapping the UPI ID is enough.
       const lines = [
         name ? ('🙏 नमस्कार ' + name + ' जी!') : '🙏 नमस्कार!',
         '',
-        brand + ' — पेमेंट QR / UPI',
+        brand + ' — पेमेंट',
         itemLine ? ('📦 ' + itemLine) : '',
         total > 0 ? ('💰 रक्कम: ₹' + total) : '',
         upi ? ('UPI: ' + upi) : '',
         '',
         upi
-          ? 'UPI ॲपमध्ये हा ID पेस्ट करा किंवा खालील लिंक वापरा. QR इमेज WhatsApp मध्ये paste करा.'
+          ? 'UPI ID वर टॅप करून पेमेंट करा. गरज असल्यास QR इमेज paste करा.'
           : 'कृपया QR स्कॅन करून पेमेंट करा. QR इमेज WhatsApp मध्ये paste करा.',
-        upiLink || '',
-        '',
         '❤️ ' + brand
-      ].filter((line, idx, arr) => line !== '' || (idx > 0 && arr[idx - 1] !== ''));
-      while (lines.length && lines[lines.length - 1] === '') lines.pop();
+      ].filter(Boolean);
       return lines.join('\n');
     }
 
