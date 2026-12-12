@@ -299,6 +299,10 @@
         min-height: 560px;
         height: calc(100vh - 12rem);
       }
+      #live-track-map {
+        min-height: 420px;
+        height: calc(100vh - 16rem);
+      }
       .dispatch-route-col {
         max-height: calc(100vh - 9rem);
         overflow-y: auto;
@@ -1585,11 +1589,129 @@
       window.__activeRunUnsub = onSnapshot(doc(db, 'delivery_runs', runId), (snap) => {
         if (!snap.exists()) return;
         const data = snap.data() || {};
+        const wasActive = !!(state.activeRun && isDeliveryRunActive(state.activeRun));
         state.activeRunId = runId;
         state.activeRun = { id: runId, ...data };
-        if (!isDeliveryRunActive(data) && state.sharingLocation) stopSharingLocation();
-        if (state.activeTab === 'live-track') render();
+        const nowActive = isDeliveryRunActive(data);
+        if (!nowActive && state.sharingLocation) stopSharingLocation();
+        if (state.activeTab !== 'live-track') return;
+        // Soft refresh: keep map mounted; only rebuild controls when run flips on/off
+        if (wasActive !== nowActive) {
+          render();
+          return;
+        }
+        refreshLiveTrackStatusDom();
+        paintLiveTrackDeskMap(state.activeRun, { soft: true });
       }, () => {});
+    }
+
+    function destroyLiveTrackDeskMap() {
+      if (window.__liveTrackDeskMap) {
+        try { window.__liveTrackDeskMap.remove(); } catch (e) {}
+      }
+      window.__liveTrackDeskMap = null;
+      window.__liveTrackDeskDriver = null;
+      window.__liveTrackDeskStops = null;
+      window.__liveTrackDeskFitted = false;
+    }
+
+    function refreshLiveTrackStatusDom() {
+      const run = state.activeRun;
+      const summary = summarizeLiveRun(run);
+      const title = document.getElementById('live-track-title');
+      const sub = document.getElementById('live-track-sub');
+      const badge = document.getElementById('live-track-badge');
+      const active = !!(run && isDeliveryRunActive(run));
+      if (title) title.textContent = active ? (summary.allDone ? 'All stops done' : 'Run in progress') : 'Not started';
+      if (sub) {
+        sub.textContent = active
+          ? (summary.delivered + '/' + summary.total + ' delivered' +
+              (summary.area ? ' · now in ' + summary.area : '') +
+              ' · ' + formatGpsAge(summary.gpsAgeMs))
+          : sub.textContent;
+      }
+      if (badge) {
+        badge.textContent = active ? 'LIVE' : 'OFF';
+        badge.className = 'shrink-0 text-[11px] font-extrabold px-2.5 py-1 border ' +
+          (active ? 'bg-[var(--od-brand-soft)] text-[var(--od-brand-deep)]' : 'bg-white text-[var(--od-muted)]');
+      }
+      const openCount = document.getElementById('live-track-open-count');
+      if (openCount) openCount.textContent = summary.pending + ' open';
+    }
+
+    function paintLiveTrackDeskMap(run, opts) {
+      const options = opts || {};
+      const el = document.getElementById('live-track-map');
+      if (!el || !window.L) return;
+      const active = !!(run && isDeliveryRunActive(run));
+      const stops = active && Array.isArray(run.stops) ? run.stops : [];
+      const withCoords = stops.filter((s) => Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng)));
+      const driver = run && run.driverLocation && Number.isFinite(Number(run.driverLocation.lat)) && Number.isFinite(Number(run.driverLocation.lng))
+        ? { lat: Number(run.driverLocation.lat), lng: Number(run.driverLocation.lng) }
+        : null;
+      const start = getStartCoords();
+      const center = driver
+        || (withCoords[0] ? { lat: Number(withCoords[0].lat), lng: Number(withCoords[0].lng) } : null)
+        || (start || { lat: 21.1458, lng: 79.0882 });
+
+      if (!window.__liveTrackDeskMap || window.__liveTrackDeskMap._container !== el) {
+        destroyLiveTrackDeskMap();
+        el.innerHTML = '';
+        const map = window.L.map(el, { zoomControl: true, attributionControl: true }).setView([center.lat, center.lng], 12);
+        window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; OpenStreetMap'
+        }).addTo(map);
+        window.__liveTrackDeskMap = map;
+        window.__liveTrackDeskStops = window.L.layerGroup().addTo(map);
+        window.__liveTrackDeskFitted = false;
+      }
+
+      const map = window.__liveTrackDeskMap;
+      if (window.__liveTrackDeskStops) window.__liveTrackDeskStops.clearLayers();
+      const bounds = [];
+      withCoords.forEach((s) => {
+        const done = String(s.status) === 'Delivered';
+        const at = Number(run.activeStopN) === Number(s.n);
+        const bg = done ? '#0e7a3f' : (at ? '#1d4ed8' : '#64748b');
+        const ring = at ? 'box-shadow:0 0 0 3px rgba(29,78,216,0.35);' : '';
+        const ord = getOrderById(s.orderId);
+        const label = ord ? ord.customerName : ('Stop #' + s.n);
+        const icon = window.L.divIcon({
+          className: '',
+          html: '<div style="width:28px;height:28px;border-radius:999px;background:' + bg + ';color:#fff;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #fff;' + ring + '">' + s.n + '</div>',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        const m = window.L.marker([Number(s.lat), Number(s.lng)], { icon });
+        m.bindPopup('<strong>#' + s.n + '</strong> ' + escapeHtml(label) + (s.area ? '<br>' + escapeHtml(s.area) : '') + (done ? '<br>Delivered' : ''));
+        window.__liveTrackDeskStops.addLayer(m);
+        bounds.push([Number(s.lat), Number(s.lng)]);
+      });
+      if (driver) {
+        if (window.__liveTrackDeskDriver) {
+          window.__liveTrackDeskDriver.setLatLng([driver.lat, driver.lng]);
+        } else {
+          const dIcon = window.L.divIcon({
+            className: '',
+            html: '<div style="width:18px;height:18px;border-radius:999px;background:#111827;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3)"></div>',
+            iconSize: [18, 18],
+            iconAnchor: [9, 9]
+          });
+          window.__liveTrackDeskDriver = window.L.marker([driver.lat, driver.lng], { icon: dIcon, zIndexOffset: 500 }).addTo(map);
+          window.__liveTrackDeskDriver.bindPopup('Driver GPS');
+        }
+        bounds.push([driver.lat, driver.lng]);
+      } else if (window.__liveTrackDeskDriver) {
+        try { map.removeLayer(window.__liveTrackDeskDriver); } catch (e) {}
+        window.__liveTrackDeskDriver = null;
+      }
+      if (bounds.length > 0 && (!window.__liveTrackDeskFitted || !options.soft)) {
+        if (bounds.length === 1) map.setView(bounds[0], 14);
+        else map.fitBounds(bounds, { padding: [40, 40] });
+        window.__liveTrackDeskFitted = true;
+      }
+      setTimeout(() => { try { map.invalidateSize(); } catch (e) {} }, 80);
     }
 
     async function loadActiveRun(runId) {
@@ -1801,20 +1923,20 @@
           '<div class="flex items-start justify-between gap-3">' +
             '<div class="min-w-0">' +
               '<p class="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--od-muted)]">Live Track</p>' +
-              '<h2 class="text-lg font-extrabold text-[var(--od-ink)] mt-0.5">' +
+              '<h2 id="live-track-title" class="text-lg font-extrabold text-[var(--od-ink)] mt-0.5">' +
                 (active ? (summary.allDone ? 'All stops done' : 'Run in progress') : 'Not started') +
               '</h2>' +
-              '<p class="text-sm text-[var(--od-muted)] mt-1">' +
+              '<p id="live-track-sub" class="text-sm text-[var(--od-muted)] mt-1">' +
                 (active
                   ? (summary.delivered + '/' + summary.total + ' delivered' +
                       (summary.area ? ' · now in ' + escapeHtml(summary.area) : '') +
                       ' · ' + formatGpsAge(summary.gpsAgeMs))
                   : (isPass
                     ? 'Ask owner to start Live Track, then share GPS here.'
-                    : 'Pin today’s stops on Deliveries map, then start a run. Customer track links appear below.')) +
+                    : 'Pin today’s stops on Deliveries map, then start a run. Map + customer links appear here.')) +
               '</p>' +
             '</div>' +
-            '<span class="shrink-0 text-[11px] font-extrabold px-2.5 py-1 border ' +
+            '<span id="live-track-badge" class="shrink-0 text-[11px] font-extrabold px-2.5 py-1 border ' +
               (active ? 'bg-[var(--od-brand-soft)] text-[var(--od-brand-deep)]' : 'bg-white text-[var(--od-muted)]') +
               '" style="border-color: var(--od-border);">' + (active ? 'LIVE' : 'OFF') + '</span>' +
           '</div>' +
@@ -1833,6 +1955,25 @@
                   : '')
               : '') +
             '<button type="button" id="btn-live-to-deliveries" class="px-3 py-2 text-xs font-semibold border border-[var(--od-border)] bg-white text-[var(--od-muted)]">← Deliveries</button>' +
+          '</div>' +
+        '</div>';
+
+      const mapCard =
+        '<div class="od-card overflow-hidden">' +
+          '<div class="px-3 py-2 border-b border-[var(--od-border)] flex items-center justify-between gap-2">' +
+            '<p class="text-xs font-bold text-[var(--od-ink)]">Live map</p>' +
+            '<p class="text-[11px] text-[var(--od-muted)]">' +
+              (active
+                ? (driverHint(run) + (withCoordsHint(run)))
+                : 'Start a run to plot stops') +
+            '</p>' +
+          '</div>' +
+          '<div id="live-track-map" class="w-full bg-[var(--od-brand-mist)]" style="z-index:1; min-height:320px; height:min(58vh, 520px);"></div>' +
+          '<div class="px-3 py-2 border-t border-[var(--od-border)] flex flex-wrap gap-3 text-[11px] text-[var(--od-muted)]">' +
+            '<span><span class="inline-block w-2.5 h-2.5 rounded-full bg-slate-500 mr-1"></span>Pending</span>' +
+            '<span><span class="inline-block w-2.5 h-2.5 rounded-full bg-blue-700 mr-1"></span>Current stop</span>' +
+            '<span><span class="inline-block w-2.5 h-2.5 rounded-full bg-[var(--od-brand-deep)] mr-1"></span>Delivered</span>' +
+            '<span><span class="inline-block w-2.5 h-2.5 rounded-full bg-slate-900 mr-1"></span>Driver GPS</span>' +
           '</div>' +
         '</div>';
 
@@ -1882,17 +2023,33 @@
         ? '<div class="od-card overflow-hidden">' +
             '<div class="px-3 py-2.5 border-b border-[var(--od-border)] flex items-center justify-between gap-2">' +
               '<p class="text-xs font-bold text-[var(--od-ink)]">Stops &amp; customer links</p>' +
-              '<p class="text-[11px] text-[var(--od-muted)]">' + summary.pending + ' open</p>' +
+              '<p id="live-track-open-count" class="text-[11px] text-[var(--od-muted)]">' + summary.pending + ' open</p>' +
             '</div>' +
-            '<div>' + stopRows + '</div>' +
+            '<div class="max-h-[28rem] overflow-y-auto">' + stopRows + '</div>' +
           '</div>'
         : '<div class="od-card p-5 text-center space-y-2">' +
             '<i data-lucide="radio" class="w-8 h-8 mx-auto text-[var(--od-muted)]"></i>' +
-            '<p class="text-sm font-bold text-[var(--od-ink)]">Start a run to generate track links</p>' +
-            '<p class="text-xs text-[var(--od-muted)]">Customers then see stop #, area, and live GPS from this page.</p>' +
+            '<p class="text-sm font-bold text-[var(--od-ink)]">Start a run to open the live map</p>' +
+            '<p class="text-xs text-[var(--od-muted)]">You’ll see stop markers + driver GPS here. Customers get their own track link.</p>' +
           '</div>';
 
-      return '<div class="space-y-3 lg:space-y-4 max-w-3xl">' + statusCard + controlCard + stopsCard + '</div>';
+      return '<div class="space-y-3 lg:space-y-4">' +
+        statusCard +
+        '<div class="grid grid-cols-1 xl:grid-cols-5 gap-3 lg:gap-4">' +
+          '<div class="xl:col-span-3 space-y-3">' + mapCard + controlCard + '</div>' +
+          '<div class="xl:col-span-2">' + stopsCard + '</div>' +
+        '</div>' +
+      '</div>';
+    }
+
+    function driverHint(run) {
+      const gps = run && run.driverLocation && Number.isFinite(Number(run.driverLocation.lat));
+      return gps ? 'Driver GPS on · ' : 'No driver GPS yet · ';
+    }
+
+    function withCoordsHint(run) {
+      const n = (Array.isArray(run?.stops) ? run.stops : []).filter((s) => Number.isFinite(Number(s.lat))).length;
+      return n + ' pinned stop' + (n === 1 ? '' : 's');
     }
 
     function formatTimeAgo(ts) {
@@ -5300,8 +5457,12 @@
       }
 
       const main = document.getElementById('main-content');
-      if (state.activeTab === 'live-track') main.innerHTML = renderLiveTrackView();
-      else if (isFather && state.activeTab === 'payment-qr') main.innerHTML = renderPaymentQrFullView();
+      const wasLiveTrack = !!document.getElementById('live-track-map');
+      if (state.activeTab !== 'live-track' && wasLiveTrack) destroyLiveTrackDeskMap();
+      if (state.activeTab === 'live-track') {
+        destroyLiveTrackDeskMap();
+        main.innerHTML = renderLiveTrackView();
+      } else if (isFather && state.activeTab === 'payment-qr') main.innerHTML = renderPaymentQrFullView();
       else if (state.activeTab === 'leads' && !isFather) main.innerHTML = renderLeadsView();
       else if (state.activeTab === 'orders' && !isFather) main.innerHTML = renderOrdersView();
       else if (state.activeTab === 'more' && !isFather && state.canManageSettings) main.innerHTML = renderMoreView();
@@ -5312,6 +5473,9 @@
           main.scrollTop = savedMainScroll;
         } else {
           window.scrollTo(0, savedWinScroll);
+        }
+        if (state.activeTab === 'live-track') {
+          paintLiveTrackDeskMap(state.activeRun, { soft: false });
         }
       });
 
