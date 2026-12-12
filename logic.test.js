@@ -20,6 +20,9 @@ import {
   getActiveCatalogItems,
   findCatalogItemByName,
   calcLineAmount,
+  parseMyBillBookRateList,
+  mergeCatalogImport,
+  splitCsvLine,
   formatItemEmoji,
   fillTemplate,
   parseMapCoords,
@@ -196,10 +199,37 @@ describe('item catalog', () => {
     assert.equal(items[0].name, 'Orange');
     assert.equal(items[0].ratePerKg, 80);
     assert.equal(getActiveCatalogItems(items).length, 1);
-    assert.equal(findCatalogItemByName(DEFAULT_CATALOG_ITEMS, 'orange').name, 'Orange');
+    assert.equal(findCatalogItemByName([{ name: 'Orange', ratePerKg: 80, active: true }], 'orange').name, 'Orange');
     assert.equal(calcLineAmount(10, 80), 800);
     assert.equal(calcLineAmount(2.5, 70), 175);
     assert.equal(calcLineAmount(0, 80), 0);
+  });
+
+  it('parses MyBillBook rate list and collapses matching pack sizes', () => {
+    assert.deepEqual(splitCsvLine('A,"",0.0,100.0'), ['A', '', '0.0', '100.0']);
+    const csv = [
+      'Company Name: Demo',
+      '',
+      'Name,Code,MRP,Price',
+      'Organic Ambiya Orange 1 KG,"",0.0,100.0',
+      'Organic Ambiya Orange 10 KG,"",0.0,1000.0',
+      'Ghee Container Steel 1 KG,"",0.0,100.0',
+      'Ghee Container Steel 2 KG,"",0.0,150.0',
+      'Organic Tur Dal,"",0.0,290.0'
+    ].join('\n');
+    const rows = parseMyBillBookRateList(csv);
+    const orange = rows.find((r) => r.name === 'Organic Ambiya Orange');
+    assert.ok(orange);
+    assert.equal(orange.ratePerKg, 100);
+    assert.ok(rows.find((r) => r.name === 'Ghee Container Steel 1 KG'));
+    assert.ok(rows.find((r) => r.name === 'Ghee Container Steel 2 KG'));
+    assert.equal(rows.find((r) => r.name === 'Organic Tur Dal').ratePerKg, 290);
+    const merged = mergeCatalogImport([{ name: 'Keep Me', ratePerKg: 10 }], rows, { replace: false });
+    assert.ok(merged.find((r) => r.name === 'Keep Me'));
+    assert.ok(merged.find((r) => r.name === 'Organic Ambiya Orange'));
+    const replaced = mergeCatalogImport([{ name: 'Keep Me', ratePerKg: 10 }], rows, { replace: true });
+    assert.equal(replaced.find((r) => r.name === 'Keep Me'), undefined);
+    assert.ok(DEFAULT_CATALOG_ITEMS.length >= 10);
   });
 });
 

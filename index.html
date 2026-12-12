@@ -714,8 +714,10 @@
       normalizeCatalogItems,
       getActiveCatalogItems,
       findCatalogItemByName,
-      calcLineAmount
-    } from './logic.js?v=46';
+      calcLineAmount,
+      parseMyBillBookRateList,
+      mergeCatalogImport
+    } from './logic.js?v=47';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -788,6 +790,7 @@
       searchQuery: '',
       settings: { companyName: '', logoDataUrl: '', upiId: '', paymentQrDataUrl: '' },
       catalogItems: DEFAULT_CATALOG_ITEMS.map((it) => ({ ...it })),
+      catalogImportNote: '',
       settingsLoaded: false,
       deliveryInfo: {
         driverName: 'Narayan Bhade',
@@ -5283,6 +5286,20 @@
           '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="shopping-basket" class="w-4 h-4 text-[#2d6a4f]"></i><span class="text-sm font-bold text-slate-900">Items &amp; Rates</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
           '<div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">' +
             '<p class="text-[11px] text-slate-500">Lightweight list for quick booking only. Final billing stays in MyBillBook.</p>' +
+            '<div class="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">' +
+              '<p class="text-xs font-bold text-slate-800">Import from MyBillBook rate list</p>' +
+              '<p class="text-[11px] text-slate-500">Paste CSV / rate list or upload file. Uses <strong>Name + Price</strong>. Pack sizes like “10 KG” collapse to ₹/kg when rates match.</p>' +
+              '<textarea id="catalog-import-text" rows="4" placeholder="Name,Code,MRP,Price&#10;Organic Ambiya Orange 1 KG,,0,100" class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-mono"></textarea>' +
+              '<div class="flex flex-wrap gap-2 items-center">' +
+                '<label class="px-3 py-2 text-xs font-bold border border-slate-200 bg-white cursor-pointer inline-flex items-center gap-1.5"><i data-lucide="upload" class="w-3.5 h-3.5"></i> Upload CSV<input id="catalog-import-file" type="file" accept=".csv,text/csv,text/plain" class="hidden" /></label>' +
+                '<button type="button" id="btn-catalog-import-merge" class="px-3 py-2 text-xs font-extrabold btn-brand">Import / merge</button>' +
+                '<button type="button" id="btn-catalog-import-replace" class="px-3 py-2 text-xs font-bold border border-[var(--od-border)] bg-white">Replace all</button>' +
+                '<button type="button" id="btn-catalog-import-sample" class="px-3 py-2 text-xs font-semibold text-[var(--od-brand-deep)] underline">Load Tribhuvan rate list</button>' +
+              '</div>' +
+              (state.catalogImportNote
+                ? '<p class="text-[11px] font-semibold text-[var(--od-brand-deep)]">' + escapeHtml(state.catalogImportNote) + '</p>'
+                : '') +
+            '</div>' +
             '<div id="catalog-items-editor" class="space-y-2">' +
               catalog.map((it, idx) => (
                 '<div class="grid grid-cols-12 gap-1.5 items-center" data-cat-row="' + idx + '">' +
@@ -6388,6 +6405,72 @@
             sort: idx
           };
         }));
+      }
+
+      async function applyCatalogImport(text, replace) {
+        const imported = parseMyBillBookRateList(text);
+        if (!imported.length) {
+          showToast('No items found — need Name + Price columns');
+          return;
+        }
+        const next = mergeCatalogImport(readCatalogDraftFromDom(), imported, { replace: !!replace });
+        state.catalogItems = next;
+        try {
+          await withTimeout(setDoc(doc(db, 'settings', 'catalog'), {
+            items: next,
+            updatedAt: Date.now()
+          }, { merge: true }), 8000, 'Save catalog import');
+          state.catalogImportNote = (replace ? 'Replaced & saved ' : 'Merged & saved ') + imported.length + ' rows → ' + next.length + ' items.';
+          showToast(state.catalogImportNote);
+        } catch (e) {
+          state.catalogImportNote = (replace ? 'Replaced ' : 'Merged ') + imported.length + ' items locally — Save failed, tap Save items.';
+          showToast(state.catalogImportNote);
+        }
+        render();
+      }
+
+      const importFile = main.querySelector('#catalog-import-file');
+      if (importFile) {
+        importFile.addEventListener('change', async () => {
+          const file = importFile.files && importFile.files[0];
+          if (!file) return;
+          const text = await file.text();
+          const ta = main.querySelector('#catalog-import-text');
+          if (ta) ta.value = text;
+          await applyCatalogImport(text, false);
+          importFile.value = '';
+        });
+      }
+      const btnImportMerge = main.querySelector('#btn-catalog-import-merge');
+      if (btnImportMerge) {
+        btnImportMerge.addEventListener('click', async () => {
+          const ta = main.querySelector('#catalog-import-text');
+          await applyCatalogImport(ta ? ta.value : '', false);
+        });
+      }
+      const btnImportReplace = main.querySelector('#btn-catalog-import-replace');
+      if (btnImportReplace) {
+        btnImportReplace.addEventListener('click', async () => {
+          const ta = main.querySelector('#catalog-import-text');
+          if (!window.confirm('Replace all items with this import?')) return;
+          await applyCatalogImport(ta ? ta.value : '', true);
+        });
+      }
+      const btnImportSample = main.querySelector('#btn-catalog-import-sample');
+      if (btnImportSample) {
+        btnImportSample.addEventListener('click', async () => {
+          try {
+            const res = await fetch('./tribhuvan-rate-list.csv', { cache: 'no-store' });
+            if (!res.ok) throw new Error('missing');
+            const text = await res.text();
+            const ta = main.querySelector('#catalog-import-text');
+            if (ta) ta.value = text;
+            if (!window.confirm('Replace catalog with Tribhuvan rate list (' + parseMyBillBookRateList(text).length + ' items)?')) return;
+            await applyCatalogImport(text, true);
+          } catch (e) {
+            showToast('Could not load rate list file');
+          }
+        });
       }
 
       const btnCatalogAdd = main.querySelector('#btn-catalog-add');

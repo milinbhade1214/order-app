@@ -95,10 +95,24 @@ export function getOrderItems(ord) {
   return [{ name: ord.fruit || 'Item', quantityKg: Number(ord.quantityKg) || 0, amount: Number(ord.amount) || 0 }];
 }
 
-/** Booking-only item list (not MyBillBook inventory). */
+/** Booking-only item list (not MyBillBook inventory). Seeded from Tribhuvan rate list. */
 export const DEFAULT_CATALOG_ITEMS = [
-  { id: 'cat_orange', name: 'Orange', unit: 'kg', ratePerKg: 0, active: true, sort: 0 },
-  { id: 'cat_mosambi', name: 'Mosambi', unit: 'kg', ratePerKg: 0, active: true, sort: 1 }
+  { id: 'cat_buffalo_loni_pure', name: 'Buffalo Loni Pure', unit: 'kg', ratePerKg: 800, active: true, sort: 0 },
+  { id: 'cat_cow_pure_loni', name: 'Cow Pure Loni', unit: 'kg', ratePerKg: 1200, active: true, sort: 1 },
+  { id: 'cat_ghee_container_plastic_500_ml', name: 'Ghee Container Plastic 500 ML', unit: 'kg', ratePerKg: 50, active: true, sort: 2 },
+  { id: 'cat_ghee_container_steel_1_kg', name: 'Ghee Container Steel 1 KG', unit: 'kg', ratePerKg: 100, active: true, sort: 3 },
+  { id: 'cat_ghee_container_steel_2_kg', name: 'Ghee Container Steel 2 KG', unit: 'kg', ratePerKg: 150, active: true, sort: 4 },
+  { id: 'cat_ghee_container_steel_500_ml', name: 'Ghee Container Steel 500 ML', unit: 'kg', ratePerKg: 75, active: true, sort: 5 },
+
+  { id: 'cat_organic_ambiya_mosambi', name: 'Organic Ambiya Mosambi', unit: 'kg', ratePerKg: 100, active: true, sort: 6 },
+  { id: 'cat_organic_ambiya_orange', name: 'Organic Ambiya Orange', unit: 'kg', ratePerKg: 100, active: true, sort: 7 },
+  { id: 'cat_organic_sitafal', name: 'Organic Sitafal', unit: 'kg', ratePerKg: 200, active: true, sort: 8 },
+  { id: 'cat_organic_tur_dal', name: 'Organic Tur Dal', unit: 'kg', ratePerKg: 290, active: true, sort: 9 },
+  { id: 'cat_organic_tur_shenga', name: 'Organic Tur Shenga', unit: 'kg', ratePerKg: 100, active: true, sort: 10 },
+  { id: 'cat_paneer', name: 'Paneer', unit: 'kg', ratePerKg: 600, active: true, sort: 11 },
+  { id: 'cat_pure_desi_buffalo_ghee', name: 'Pure Desi Buffalo Ghee', unit: 'kg', ratePerKg: 1000, active: true, sort: 12 },
+  { id: 'cat_pure_desi_cow_ghee', name: 'Pure Desi Cow Ghee', unit: 'kg', ratePerKg: 1600, active: true, sort: 13 },
+  { id: 'cat_pure_milk_khowa', name: 'Pure Milk Khowa', unit: 'kg', ratePerKg: 600, active: true, sort: 14 }
 ];
 
 export function normalizeCatalogItems(list) {
@@ -136,6 +150,155 @@ export function calcLineAmount(quantityKg, ratePerKg) {
   const r = Number(ratePerKg) || 0;
   if (q <= 0 || r <= 0) return 0;
   return Math.round(q * r);
+}
+
+/** Split one CSV line, honoring double-quoted fields. */
+export function splitCsvLine(line) {
+  const s = String(line || '');
+  const out = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === '"') {
+      if (inQuotes && s[i + 1] === '"') { cur += '"'; i += 1; }
+      else inQuotes = !inQuotes;
+      continue;
+    }
+    if (ch === ',' && !inQuotes) { out.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.map((c) => c.trim());
+}
+
+export function parsePriceCell(value) {
+  const n = Number(String(value || '').replace(/[₹Rs\s,]/gi, '').trim());
+  return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * Parse MyBillBook-style rate list / CSV into catalog rows.
+ * Prefer Price over MRP. Collapse "Name N KG" packs into one item with ₹/kg.
+ */
+export function parseMyBillBookRateList(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  let headerIdx = -1;
+  let nameCol = 0;
+  let priceCol = -1;
+  let mrpCol = -1;
+  for (let i = 0; i < lines.length; i++) {
+    const cols = splitCsvLine(lines[i]);
+    const lower = cols.map((c) => c.trim().toLowerCase());
+    if (lower.includes('name') && (lower.includes('price') || lower.includes('mrp') || lower.includes('selling price'))) {
+      headerIdx = i;
+      nameCol = lower.indexOf('name');
+      priceCol = lower.findIndex((c) => c === 'price' || c === 'selling price' || c === 'sale price');
+      mrpCol = lower.indexOf('mrp');
+      break;
+    }
+  }
+
+  const rawRows = [];
+  const start = headerIdx >= 0 ? headerIdx + 1 : 0;
+  for (let i = start; i < lines.length; i++) {
+    const raw = String(lines[i] || '').trim();
+    if (!raw) continue;
+    if (/^(company name|phone|rate list|dated)\b/i.test(raw)) continue;
+    const cols = splitCsvLine(raw);
+    if (!cols.length) continue;
+    let name = '';
+    let price = 0;
+    if (headerIdx >= 0) {
+      name = String(cols[nameCol] || '').trim();
+      const fromPrice = priceCol >= 0 ? parsePriceCell(cols[priceCol]) : 0;
+      const fromMrp = mrpCol >= 0 ? parsePriceCell(cols[mrpCol]) : 0;
+      price = fromPrice > 0 ? fromPrice : fromMrp;
+    } else {
+      // name,price or name\tprice
+      if (cols.length === 1 && /\t/.test(raw)) {
+        const parts = raw.split(/\t+/);
+        name = String(parts[0] || '').trim();
+        price = parsePriceCell(parts[1]);
+      } else {
+        name = String(cols[0] || '').trim();
+        price = parsePriceCell(cols[cols.length - 1]);
+      }
+    }
+    if (!name || /^(name|code|mrp|price)$/i.test(name)) continue;
+    if (price < 0) continue;
+    rawRows.push({ rawName: name, price });
+  }
+
+  const groups = new Map();
+  rawRows.forEach((row) => {
+    const packMatch = String(row.rawName).match(/^(.*?)[\s\-]+(\d+(?:\.\d+)?)\s*KG\.?$/i);
+    let baseName = row.rawName;
+    let packKg = null;
+    let perKg = row.price;
+    if (packMatch) {
+      baseName = packMatch[1].trim();
+      packKg = Number(packMatch[2]) || null;
+      if (packKg > 0) perKg = Math.round((row.price / packKg) * 100) / 100;
+    }
+    const key = baseName.toLowerCase();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({
+      rawName: row.rawName,
+      baseName,
+      packKg,
+      price: row.price,
+      perKg
+    });
+  });
+
+  const collapsed = [];
+  groups.forEach((rows) => {
+    const rates = rows.map((r) => Number(r.perKg) || 0);
+    const minR = Math.min(...rates);
+    const maxR = Math.max(...rates);
+    const consistent = rows.length === 1 || (maxR - minR) <= 1;
+    if (consistent && rows.some((r) => r.packKg)) {
+      const oneKg = rows.find((r) => r.packKg === 1);
+      const rate = oneKg ? oneKg.perKg : rates[0];
+      collapsed.push({ name: rows[0].baseName, ratePerKg: rate });
+      return;
+    }
+    rows.forEach((r) => {
+      collapsed.push({ name: r.rawName, ratePerKg: r.price });
+    });
+  });
+
+  return collapsed.map((r, idx) => ({
+    id: 'cat_' + r.name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40),
+    name: r.name,
+    unit: 'kg',
+    ratePerKg: Math.max(0, Number(r.ratePerKg) || 0),
+    active: true,
+    sort: idx
+  }));
+}
+
+export function mergeCatalogImport(existing, imported, opts) {
+  const options = opts || {};
+  const incoming = normalizeCatalogItems(imported);
+  if (options.replace) return incoming;
+  const map = new Map();
+  normalizeCatalogItems(existing).forEach((it) => map.set(it.name.toLowerCase(), { ...it }));
+  incoming.forEach((imp) => {
+    const key = imp.name.toLowerCase();
+    if (map.has(key)) {
+      const cur = map.get(key);
+      map.set(key, {
+        ...cur,
+        ratePerKg: Number(imp.ratePerKg) > 0 ? Number(imp.ratePerKg) : cur.ratePerKg,
+        active: true
+      });
+    } else {
+      map.set(key, { ...imp, sort: map.size });
+    }
+  });
+  return normalizeCatalogItems([...map.values()]);
 }
 
 export function getOrderTotal(ord) {
