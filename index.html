@@ -4780,7 +4780,7 @@
               (!isDelivered
                 ? '<div class="grid grid-cols-2 gap-2">' +
                     '<button type="button" data-delivery-attempt="' + ord.id + '" class="delivery-attempt-btn w-full py-2.5 px-3 border border-[var(--od-border)] bg-white hover:bg-[var(--od-brand-mist)] font-bold text-xs text-[var(--od-ink)]">Couldn\'t deliver</button>' +
-                    '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-2.5 px-3 btn-brand font-bold text-sm flex items-center justify-center gap-2"><i data-lucide="check-circle" class="w-4 h-4"></i> Delivered</button>' +
+                    '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-2.5 px-3 border-2 font-extrabold text-sm flex items-center justify-center gap-2 bg-white hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-brand); color: var(--od-brand-deep);"><i data-lucide="circle" class="w-4 h-4"></i> Mark Delivered</button>' +
                   '</div>'
                 : '<button type="button" data-toggle-delivery="' + ord.id + '" class="toggle-delivery-btn w-full py-2.5 lg:py-3 px-4 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition btn-soft border"><i data-lucide="rotate-ccw" class="w-4 h-4"></i>Undo Delivered</button>') +
             '</div>';
