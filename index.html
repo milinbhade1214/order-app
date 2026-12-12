@@ -2793,6 +2793,42 @@
       a.remove();
     }
 
+    function dataUrlToPngBlob(dataUrl) {
+      return new Promise((resolve, reject) => {
+        if (!dataUrl) {
+          reject(new Error('No image'));
+          return;
+        }
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth || img.width;
+            canvas.height = img.naturalHeight || img.height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0);
+            canvas.toBlob((blob) => {
+              if (blob) resolve(blob);
+              else reject(new Error('Could not encode image'));
+            }, 'image/png');
+          } catch (err) {
+            reject(err);
+          }
+        };
+        img.onerror = () => reject(new Error('Could not load image'));
+        img.src = dataUrl;
+      });
+    }
+
+    async function copyBroadcastImageToClipboard(dataUrl) {
+      if (!dataUrl) throw new Error('No image');
+      if (!navigator.clipboard || typeof ClipboardItem === 'undefined') {
+        throw new Error('Clipboard images not supported here');
+      }
+      const pngBlob = await dataUrlToPngBlob(dataUrl);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+    }
+
     function renderBroadcastView() {
       if (!state.canManageSettings) {
         return '<div class="od-card p-6 text-center"><p class="text-sm font-semibold text-slate-700">Broadcast is for permanent owners</p></div>';
@@ -2836,9 +2872,12 @@
             (session.imageDataUrl
               ? '<div class="flex items-center gap-2 border border-[var(--od-border)] bg-[var(--od-brand-mist)] p-2">' +
                   '<img src="' + escapeHtml(session.imageDataUrl) + '" alt="" class="w-12 h-12 object-cover shrink-0" />' +
-                  '<div class="min-w-0">' +
-                    '<p class="text-[11px] text-[var(--od-muted)]">Same image for all — attach in WhatsApp after Send opens the chat.</p>' +
-                    '<button type="button" id="btn-bc-save-image" class="text-[11px] font-bold text-[var(--od-brand-deep)] underline">Save image</button>' +
+                  '<div class="min-w-0 flex-1">' +
+                    '<p class="text-[11px] text-[var(--od-muted)]">WhatsApp won’t attach the image automatically — copy it, then paste in the chat after Send.</p>' +
+                    '<div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1">' +
+                      '<button type="button" id="btn-bc-copy-image" class="text-[11px] font-extrabold text-[var(--od-brand-deep)] underline">Copy image</button>' +
+                      '<button type="button" id="btn-bc-save-image" class="text-[11px] font-bold text-[var(--od-muted)] underline">Save image</button>' +
+                    '</div>' +
                   '</div>' +
                 '</div>'
               : '') +
@@ -2873,7 +2912,10 @@
                     : '<i data-lucide="image" class="w-5 h-5 text-slate-400"></i>') +
                 '</div>' +
                 '<label class="cursor-pointer px-3 py-2 border border-slate-200 bg-white text-xs font-semibold">' + (draft.imageDataUrl ? 'Change' : 'Add image') + '<input id="bc-image" type="file" accept="image/*" class="hidden" /></label>' +
-                (draft.imageDataUrl ? '<button type="button" id="btn-bc-clear-image" class="text-xs font-semibold text-rose-700">Remove</button>' : '') +
+                (draft.imageDataUrl
+                  ? '<button type="button" id="btn-bc-copy-image-draft" class="text-xs font-extrabold text-[var(--od-brand-deep)] underline">Copy image</button>' +
+                    '<button type="button" id="btn-bc-clear-image" class="text-xs font-semibold text-rose-700">Remove</button>'
+                  : '') +
               '</div>' +
             '</div>' +
             '<button type="button" id="btn-bc-start" class="w-full py-3 px-3 text-sm font-extrabold btn-brand">Show list</button>' +
@@ -6833,13 +6875,44 @@
           showToast('Saving image…');
         });
       }
+      const copyImageFrom = async (dataUrl) => {
+        if (!dataUrl) return;
+        try {
+          await copyBroadcastImageToClipboard(dataUrl);
+          showToast('Image copied — paste in WhatsApp');
+        } catch (err) {
+          showToast('Copy failed — use Save image instead');
+        }
+      };
+      const btnBcCopyImage = main.querySelector('#btn-bc-copy-image');
+      if (btnBcCopyImage) {
+        btnBcCopyImage.addEventListener('click', () => {
+          const session = state.broadcast;
+          if (!session || !session.imageDataUrl) return;
+          copyImageFrom(session.imageDataUrl);
+        });
+      }
+      const btnBcCopyImageDraft = main.querySelector('#btn-bc-copy-image-draft');
+      if (btnBcCopyImageDraft) {
+        btnBcCopyImageDraft.addEventListener('click', () => {
+          copyImageFrom(state.broadcastDraft && state.broadcastDraft.imageDataUrl);
+        });
+      }
       main.querySelectorAll('[data-bc-send]').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
           const session = state.broadcast;
           if (!session) return;
           const id = btn.getAttribute('data-bc-send');
           const recipient = (session.recipients || []).find((r) => r.id === id);
           if (!recipient) return;
+          if (session.imageDataUrl) {
+            try {
+              await copyBroadcastImageToClipboard(session.imageDataUrl);
+              showToast('Image copied · opening WhatsApp — paste in chat');
+            } catch (err) {
+              showToast("Couldn't copy image — use Copy image, then paste");
+            }
+          }
           const brand = (state.settings.companyName || '').trim() || 'Order Desk';
           const text = personalizeBroadcastMessage(session.message, recipient, brand);
           const url = getWhatsAppUrl(recipient.phone, text);
