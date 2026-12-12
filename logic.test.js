@@ -48,6 +48,7 @@ import {
   buildMultiStopGoogleMapsUrl,
   parseReceiverFromNote,
   formatOrderSummaryText,
+  formatOrderItemLine,
   clampStars,
   formatStarsText,
   averageStars,
@@ -205,7 +206,7 @@ describe('item catalog', () => {
     assert.equal(calcLineAmount(0, 80), 0);
   });
 
-  it('parses MyBillBook rate list and collapses matching pack sizes', () => {
+  it('parses MyBillBook rate list keeping full item names', () => {
     assert.deepEqual(splitCsvLine('A,"",0.0,100.0'), ['A', '', '0.0', '100.0']);
     const csv = [
       'Company Name: Demo',
@@ -214,22 +215,32 @@ describe('item catalog', () => {
       'Organic Ambiya Orange 1 KG,"",0.0,100.0',
       'Organic Ambiya Orange 10 KG,"",0.0,1000.0',
       'Ghee Container Steel 1 KG,"",0.0,100.0',
-      'Ghee Container Steel 2 KG,"",0.0,150.0',
       'Organic Tur Dal,"",0.0,290.0'
     ].join('\n');
     const rows = parseMyBillBookRateList(csv);
-    const orange = rows.find((r) => r.name === 'Organic Ambiya Orange');
-    assert.ok(orange);
-    assert.equal(orange.ratePerKg, 100);
+    assert.equal(rows.find((r) => r.name === 'Organic Ambiya Orange 1 KG').ratePerKg, 100);
+    assert.equal(rows.find((r) => r.name === 'Organic Ambiya Orange 10 KG').ratePerKg, 1000);
     assert.ok(rows.find((r) => r.name === 'Ghee Container Steel 1 KG'));
-    assert.ok(rows.find((r) => r.name === 'Ghee Container Steel 2 KG'));
     assert.equal(rows.find((r) => r.name === 'Organic Tur Dal').ratePerKg, 290);
     const merged = mergeCatalogImport([{ name: 'Keep Me', ratePerKg: 10 }], rows, { replace: false });
     assert.ok(merged.find((r) => r.name === 'Keep Me'));
-    assert.ok(merged.find((r) => r.name === 'Organic Ambiya Orange'));
-    const replaced = mergeCatalogImport([{ name: 'Keep Me', ratePerKg: 10 }], rows, { replace: true });
-    assert.equal(replaced.find((r) => r.name === 'Keep Me'), undefined);
-    assert.ok(DEFAULT_CATALOG_ITEMS.length >= 10);
+    assert.ok(merged.find((r) => r.name === 'Organic Ambiya Orange 10 KG'));
+    assert.ok(DEFAULT_CATALOG_ITEMS.some((r) => r.name === 'Organic Ambiya Orange 10 KG'));
+  });
+
+  it('formats order lines with full SKU names for messages', () => {
+    assert.equal(formatOrderItemLine({ name: 'Organic Ambiya Orange 10 KG', quantityKg: 1 }), 'Organic Ambiya Orange 10 KG');
+    assert.equal(formatOrderItemLine({ name: 'Organic Ambiya Orange 10 KG', quantityKg: 2 }), '2 × Organic Ambiya Orange 10 KG');
+    assert.equal(formatOrderItemLine({ name: 'Orange', quantityKg: 10 }), '10 kg Orange');
+    assert.equal(
+      formatOrderSummaryText({
+        items: [
+          { name: 'Organic Ambiya Orange 10 KG', quantityKg: 1, amount: 1000 },
+          { name: 'Paneer 1 KG', quantityKg: 2, amount: 1200 }
+        ]
+      }),
+      'Organic Ambiya Orange 10 KG + 2 × Paneer 1 KG'
+    );
   });
 });
 
@@ -511,7 +522,7 @@ describe('receiver note parsing', () => {
 });
 
 describe('farm summary & delivery day', () => {
-  it('builds farm requirement message with kg totals', () => {
+  it('builds farm requirement message with full item lines', () => {
     const msg = buildFarmRequirementMessage([
       {
         deliveryDate: '2026-03-01',
@@ -526,10 +537,10 @@ describe('farm summary & delivery day', () => {
       }
     ], 'Today', 'Tribhuvan Fruits', fixedNow);
     assert.match(msg, /Tribhuvan Fruits/);
-    assert.match(msg, /Orange: 12\.5 kg/);
-    assert.match(msg, /Mosambi: 5 kg/);
+    assert.match(msg, /12\.5 kg Orange/);
+    assert.match(msg, /5 kg Mosambi/);
     assert.match(msg, /Total Orders: 2/);
-    assert.match(msg, /Total Weight: 17\.5 kg/);
+    assert.match(msg, /Total qty: 17\.5/);
   });
 
   it('groups multi-day farm requirements', () => {
@@ -537,9 +548,24 @@ describe('farm summary & delivery day', () => {
       { deliveryDate: '2026-03-01', items: [{ name: 'Orange', quantityKg: 2, amount: 200 }] },
       { deliveryDate: '2026-03-02', items: [{ name: 'Mosambi', quantityKg: 3, amount: 300 }] }
     ], 'All Dates', 'Farm', fixedNow);
-    assert.match(msg, /Combined Total \(2 orders · 5 kg\)/);
+    assert.match(msg, /Combined Total \(2 orders · 5 units\)/);
     assert.match(msg, /Today/);
     assert.match(msg, /Tomorrow/);
+  });
+
+  it('farm message keeps full pack SKU names', () => {
+    const msg = buildFarmRequirementMessage([
+      {
+        deliveryDate: '2026-03-01',
+        items: [
+          { name: 'Organic Ambiya Orange 10 KG', quantityKg: 2, amount: 2000 },
+          { name: 'Paneer 1 KG', quantityKg: 1, amount: 600 }
+        ]
+      }
+    ], 'Today', 'Tribhuvan', fixedNow);
+    assert.match(msg, /2 × Organic Ambiya Orange 10 KG/);
+    assert.match(msg, /Paneer 1 KG/);
+    assert.doesNotMatch(msg, /Orange 10 KG: 2 kg/);
   });
 
   it('summarizes delivery-day readiness including Lekhesh-style missing pin', () => {
