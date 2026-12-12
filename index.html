@@ -519,6 +519,10 @@
         <span class="flex-1 text-left">Live Track</span>
         <span id="live-track-side-dot" class="hidden w-2 h-2 rounded-full bg-emerald-300 shrink-0"></span>
       </button>
+      <button type="button" data-tab="broadcast" class="side-nav-btn bottom-nav-btn owner-only-nav w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition relative">
+        <i data-lucide="megaphone" class="w-4 h-4 shrink-0"></i>
+        <span class="flex-1 text-left">Broadcast</span>
+      </button>
       <button type="button" data-tab="payment-qr" class="side-nav-btn bottom-nav-btn father-only-nav w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-emerald-50/90 hover:bg-white/10 transition relative hidden">
         <i data-lucide="qr-code" class="w-4 h-4 shrink-0"></i>
         <span class="flex-1 text-left">Payment QR</span>
@@ -607,6 +611,10 @@
             <span id="live-track-tab-dot" class="absolute -top-0.5 -right-1.5 w-2 h-2 rounded-full bg-emerald-500 hidden"></span>
           </div>
           <span>Live Track</span>
+        </button>
+        <button type="button" data-tab="broadcast" class="bottom-nav-btn owner-only-nav flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
+          <i data-lucide="megaphone" class="w-5 h-5"></i>
+          <span>Broadcast</span>
         </button>
         <button type="button" data-tab="payment-qr" class="bottom-nav-btn father-only-nav hidden flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition relative">
           <i data-lucide="qr-code" class="w-5 h-5"></i>
@@ -2785,8 +2793,10 @@
       a.remove();
     }
 
-    function renderBroadcastCard() {
-      if (!state.canManageSettings) return '';
+    function renderBroadcastView() {
+      if (!state.canManageSettings) {
+        return '<div class="od-card p-6 text-center"><p class="text-sm font-semibold text-slate-700">Broadcast is for permanent owners</p></div>';
+      }
       const draft = state.broadcastDraft || {};
       const leadsCount = buildBroadcastAudience(state.leads, state.orders, 'leads').length;
       const pastCount = buildBroadcastAudience(state.leads, state.orders, 'past_orders').length;
@@ -2818,7 +2828,7 @@
 
       const activePanel = session
         ? (
-          '<div class="space-y-2.5">' +
+          '<div class="od-card p-3.5 space-y-2.5">' +
             '<div class="flex items-center justify-between gap-2">' +
               '<p class="text-xs font-bold text-[var(--od-ink)]">' + progress.sent + ' sent · ' + progress.pending + ' left · ' + progress.total + ' total</p>' +
               '<button type="button" id="btn-bc-reset" class="text-[11px] font-bold text-rose-700 underline">Clear list</button>' +
@@ -2833,49 +2843,51 @@
                 '</div>'
               : '') +
             '<p class="text-[10px] text-slate-500 whitespace-pre-line line-clamp-3">' + escapeHtml(personalizeBroadcastMessage(session.message, { name: '{name}', phone: '' }, brand)) + '</p>' +
-            '<div class="border border-slate-200 overflow-hidden max-h-[28rem] overflow-y-auto">' +
+            '<div class="border border-slate-200 overflow-hidden max-h-[min(70vh,36rem)] overflow-y-auto">' +
               (listRows || '<p class="p-3 text-xs text-slate-500">No contacts</p>') +
             '</div>' +
           '</div>'
         )
-        : '';
+        : (
+          '<div class="od-card p-3.5 space-y-3">' +
+            '<div class="space-y-2">' +
+              '<p class="text-xs font-bold text-slate-800">1. Audience</p>' +
+              '<div class="flex flex-wrap gap-1.5">' +
+                audienceBtn('leads', 'All leads', leadsCount) +
+                audienceBtn('past_orders', 'Past orders', pastCount) +
+                audienceBtn('both', 'Both (unique)', bothCount) +
+              '</div>' +
+            '</div>' +
+            '<div class="space-y-1.5">' +
+              '<p class="text-xs font-bold text-slate-800">2. Message</p>' +
+              '<p class="text-[10px] text-slate-500">{name} {company}</p>' +
+              '<textarea id="bc-message" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm leading-relaxed">' + escapeHtml(draft.message || '') + '</textarea>' +
+              '<button type="button" id="btn-bc-use-welcome" class="px-2.5 py-1.5 text-[11px] font-bold border bg-white" style="border-color: var(--od-border);">Use Welcome template</button>' +
+            '</div>' +
+            '<div class="space-y-1.5">' +
+              '<p class="text-xs font-bold text-slate-800">3. Image (optional)</p>' +
+              '<div class="flex items-center gap-3">' +
+                '<div class="w-14 h-14 border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">' +
+                  (draft.imageDataUrl
+                    ? '<img src="' + escapeHtml(draft.imageDataUrl) + '" alt="" class="w-full h-full object-cover" />'
+                    : '<i data-lucide="image" class="w-5 h-5 text-slate-400"></i>') +
+                '</div>' +
+                '<label class="cursor-pointer px-3 py-2 border border-slate-200 bg-white text-xs font-semibold">' + (draft.imageDataUrl ? 'Change' : 'Add image') + '<input id="bc-image" type="file" accept="image/*" class="hidden" /></label>' +
+                (draft.imageDataUrl ? '<button type="button" id="btn-bc-clear-image" class="text-xs font-semibold text-rose-700">Remove</button>' : '') +
+              '</div>' +
+            '</div>' +
+            '<button type="button" id="btn-bc-start" class="w-full py-3 px-3 text-sm font-extrabold btn-brand">Show list</button>' +
+          '</div>'
+        );
 
       return (
-        '<details open class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
-          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="megaphone" class="w-4 h-4 text-[#2d6a4f]"></i><span class="text-sm font-bold text-slate-900">WhatsApp Broadcast</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
-          '<div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">' +
-            '<p class="text-[11px] text-slate-500">Pick audience + message, then a list of names with Send. Tap Send → WhatsApp opens → row shows Sent.</p>' +
-            (activePanel || (
-              '<div class="space-y-2">' +
-                '<p class="text-xs font-bold text-slate-800">1. Audience</p>' +
-                '<div class="flex flex-wrap gap-1.5">' +
-                  audienceBtn('leads', 'All leads', leadsCount) +
-                  audienceBtn('past_orders', 'Past orders', pastCount) +
-                  audienceBtn('both', 'Both (unique)', bothCount) +
-                '</div>' +
-              '</div>' +
-              '<div class="space-y-1.5">' +
-                '<p class="text-xs font-bold text-slate-800">2. Message</p>' +
-                '<p class="text-[10px] text-slate-500">{name} {company}</p>' +
-                '<textarea id="bc-message" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm leading-relaxed">' + escapeHtml(draft.message || '') + '</textarea>' +
-                '<button type="button" id="btn-bc-use-welcome" class="px-2.5 py-1.5 text-[11px] font-bold border bg-white" style="border-color: var(--od-border);">Use Welcome template</button>' +
-              '</div>' +
-              '<div class="space-y-1.5">' +
-                '<p class="text-xs font-bold text-slate-800">3. Image (optional)</p>' +
-                '<div class="flex items-center gap-3">' +
-                  '<div class="w-14 h-14 border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">' +
-                    (draft.imageDataUrl
-                      ? '<img src="' + escapeHtml(draft.imageDataUrl) + '" alt="" class="w-full h-full object-cover" />'
-                      : '<i data-lucide="image" class="w-5 h-5 text-slate-400"></i>') +
-                  '</div>' +
-                  '<label class="cursor-pointer px-3 py-2 border border-slate-200 bg-white text-xs font-semibold">' + (draft.imageDataUrl ? 'Change' : 'Add image') + '<input id="bc-image" type="file" accept="image/*" class="hidden" /></label>' +
-                  (draft.imageDataUrl ? '<button type="button" id="btn-bc-clear-image" class="text-xs font-semibold text-rose-700">Remove</button>' : '') +
-                '</div>' +
-              '</div>' +
-              '<button type="button" id="btn-bc-start" class="w-full py-3 px-3 text-sm font-extrabold btn-brand">Show list</button>'
-            )) +
+        '<div class="space-y-3">' +
+          '<div>' +
+            '<h2 class="text-base font-extrabold text-[var(--od-ink)]">WhatsApp Broadcast</h2>' +
+            '<p class="text-[11px] text-[var(--od-muted)] mt-0.5">Pick audience + message, then Send per name. Row becomes Sent.</p>' +
           '</div>' +
-        '</details>'
+          activePanel +
+        '</div>'
       );
     }
 
@@ -5696,7 +5708,7 @@
         '</details>'
       ) : '';
 
-      return '<div class="space-y-3">' + settingsGateNote + renderBroadcastCard() + brandingCard + catalogCard + teamCard + templatesCard + backupCard + debugCard + accountCard + '</div>';
+      return '<div class="space-y-3">' + settingsGateNote + brandingCard + catalogCard + teamCard + templatesCard + backupCard + debugCard + accountCard + '</div>';
     }
 
     function render() {
@@ -5751,10 +5763,12 @@
         ? (state.activeTab === 'payment-qr'
           ? 'Payment QR • Live Sync'
           : (state.activeTab === 'live-track' ? 'Live Track • Live Sync' : 'Delivery • Live Sync'))
-        : (state.activeTab === 'live-track' ? 'Live Track • Owner' : 'Owner View • Live Sync');
+        : (state.activeTab === 'live-track'
+          ? 'Live Track • Owner'
+          : (state.activeTab === 'broadcast' ? 'Broadcast • Owner' : 'Owner View • Live Sync'));
       document.getElementById('btn-role-switch').classList.toggle('hidden', state.lockedFather);
       document.getElementById('role-switch-label').textContent = isFather ? 'Owner View' : 'Father\'s View';
-      const hideSearch = state.activeTab === 'payment-qr' || state.activeTab === 'live-track';
+      const hideSearch = state.activeTab === 'payment-qr' || state.activeTab === 'live-track' || state.activeTab === 'broadcast';
       document.getElementById('search-bar-wrap').classList.toggle('hidden', !state.searchOpen || hideSearch);
       document.getElementById('btn-clear-search').classList.toggle('hidden', !state.searchQuery);
       document.getElementById('btn-toggle-search').classList.toggle('hidden', hideSearch);
@@ -5769,7 +5783,8 @@
         sideNav.style.pointerEvents = '';
       }
       document.querySelectorAll('.owner-only-nav').forEach((el) => {
-        if (el.getAttribute('data-tab') === 'more') {
+        const tab = el.getAttribute('data-tab');
+        if (tab === 'more' || tab === 'broadcast') {
           el.classList.toggle('hidden', isFather || !state.canManageSettings);
         } else {
           el.classList.toggle('hidden', isFather);
@@ -5783,16 +5798,16 @@
       if (liveDotSide) liveDotSide.classList.toggle('hidden', !liveOn);
       if (liveDotTab) liveDotTab.classList.toggle('hidden', !liveOn);
       if (bottomNavGrid) {
-        bottomNavGrid.classList.remove('grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5');
+        bottomNavGrid.classList.remove('grid-cols-2', 'grid-cols-3', 'grid-cols-4', 'grid-cols-5', 'grid-cols-6');
         if (isFather) bottomNavGrid.classList.add('grid-cols-3');
-        else bottomNavGrid.classList.add(state.canManageSettings ? 'grid-cols-5' : 'grid-cols-4');
+        else bottomNavGrid.classList.add(state.canManageSettings ? 'grid-cols-6' : 'grid-cols-4');
       }
       const mainEl = document.getElementById('main-content');
       const savedMainScroll = mainEl ? mainEl.scrollTop : 0;
       const savedWinScroll = window.scrollY || 0;
       mainEl.classList.toggle('pb-28', true);
       mainEl.classList.toggle('pb-8', false);
-      if (!state.canManageSettings && state.activeTab === 'more') state.activeTab = 'leads';
+      if (!state.canManageSettings && (state.activeTab === 'more' || state.activeTab === 'broadcast')) state.activeTab = 'leads';
       document.querySelectorAll('.bottom-nav-btn').forEach((btn) => {
         const tab = btn.getAttribute('data-tab');
         const active = state.activeTab === tab;
@@ -5826,6 +5841,7 @@
       } else if (isFather && state.activeTab === 'payment-qr') main.innerHTML = renderPaymentQrFullView();
       else if (state.activeTab === 'leads' && !isFather) main.innerHTML = renderLeadsView();
       else if (state.activeTab === 'orders' && !isFather) main.innerHTML = renderOrdersView();
+      else if (state.activeTab === 'broadcast' && !isFather && state.canManageSettings) main.innerHTML = renderBroadcastView();
       else if (state.activeTab === 'more' && !isFather && state.canManageSettings) main.innerHTML = renderMoreView();
       else main.innerHTML = renderDeliveriesView();
       // Keep scroll stable when Firestore re-renders (prevents "infinite"/jumping scroll)
