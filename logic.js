@@ -408,6 +408,18 @@ export function getLastOrderForCustomer(orders, leadOrPhone) {
   return rows[0] || null;
 }
 
+/**
+ * Line items for a new Book Order draft.
+ * Default New Order stays empty — past items/qty are copied only when the
+ * caller explicitly rebooks (opts.copyLastItems / opts.rebook).
+ */
+export function resolveNewOrderItemsDraft(lastOrder, opts) {
+  const options = opts || {};
+  const copyLastItems = !!(options.copyLastItems || options.rebook);
+  if (!copyLastItems || !lastOrder) return [];
+  return getOrderItems(lastOrder);
+}
+
 export function leadPipelineCounts(leads) {
   const list = Array.isArray(leads) ? leads : [];
   const active = list.filter((l) => !l.deprioritized);

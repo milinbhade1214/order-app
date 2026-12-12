@@ -680,6 +680,7 @@
       searchCustomers,
       getOrdersForCustomer,
       getLastOrderForCustomer,
+      resolveNewOrderItemsDraft,
       leadPipelineCounts,
       extractLatLng as extractLatLngPure,
       normalizeCoords,
@@ -3818,7 +3819,7 @@
       openModal(html, (root) => {
         root.querySelector('#btn-360-book').addEventListener('click', () => {
           closeModal();
-          openOrderFormModal(lead, null, { fromPicker: true });
+          openOrderFormModal(lead, null, { fromPicker: true, copyLastItems: true });
         });
         root.querySelector('#btn-360-open-lead').addEventListener('click', () => {
           closeModal();
@@ -4508,6 +4509,7 @@
     function openOrderFormModal(fromLead, existingOrder, opts) {
       const options = opts || {};
       const isEdit = !!existingOrder;
+      const copyLastItems = !!(options.copyLastItems || options.rebook);
       const lastOrder = (!isEdit && fromLead) ? getLastOrderForCustomer(state.orders, fromLead) : null;
       const catalog = getActiveCatalogItems(state.catalogItems);
       function draftFromLine(it) {
@@ -4527,9 +4529,7 @@
       }
       const itemsDraft = isEdit
         ? getOrderItems(existingOrder).map(draftFromLine)
-        : (lastOrder
-          ? getOrderItems(lastOrder).map(draftFromLine)
-          : []);
+        : resolveNewOrderItemsDraft(lastOrder, { copyLastItems }).map(draftFromLine);
       let selectedPayment = isEdit ? (existingOrder.paymentStatus || 'Collect') : 'Collect';
 
       const initName = isEdit ? (existingOrder.customerName || '') : (fromLead ? fromLead.name : '');
@@ -4546,7 +4546,7 @@
       const subtitle = isEdit
         ? 'Update order details'
         : (fromLead
-          ? ('Booking for ' + (fromLead.name || 'customer') + (lastOrder ? ' · last order prefilled' : ''))
+          ? ('Booking for ' + (fromLead.name || 'customer') + (copyLastItems && lastOrder ? ' · last order copied' : ''))
           : 'Creates customer record + moves to Orders');
 
       const html =
@@ -4652,14 +4652,6 @@
               if (areaInp && !(areaInp.value || '').trim()) areaInp.value = match.area || '';
               if (recvNameInp && !(recvNameInp.value || '').trim()) recvNameInp.value = match.receiverName || '';
               if (recvPhoneInp && !(recvPhoneInp.value || '').trim()) recvPhoneInp.value = match.receiverPhone || '';
-              const last = getLastOrderForCustomer(state.orders, match);
-              if (last && itemsDraft.length === 1 && (itemsDraft[0].name === 'Orange' || itemsDraft[0].name === defaultCat.name)) {
-                const nextItems = getOrderItems(last).map(draftFromLine);
-                if (nextItems.length) {
-                  itemsDraft.splice(0, itemsDraft.length, ...nextItems);
-                  renderItemRows();
-                }
-              }
             } else if (phoneHint) {
               phoneHint.classList.add('hidden');
               if (!fromLead) linkedLead = null;
