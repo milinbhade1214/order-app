@@ -281,19 +281,26 @@ export function formatItemEmoji(name) {
   return '📦 ';
 }
 
-/** One order line for UI / WhatsApp — keeps full MyBillBook SKU names. */
-export function formatOrderItemLine(it) {
-  const name = String(it?.name || '').trim();
-  const qty = Number(it?.quantityKg) || 0;
-  if (!name) return '';
-  const nameHasSize = /\d+(\.\d+)?\s*(KG|ML|L|G|GM|GRAMS?)\b/i.test(name);
-  if (nameHasSize) return qty > 1 ? (qty + ' × ' + name) : name;
-  if (qty > 0) return qty + ' kg ' + name;
-  return name;
+/** Format qty for display (trim trailing zeros: 0.5, 2, 1.5). */
+export function formatQty(qty) {
+  const n = Number(qty);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  const rounded = Math.round(n * 1000) / 1000;
+  return String(rounded);
 }
 
+/** One order line: "Item name x quantity" (full SKU name, supports 0.5). */
+export function formatOrderItemLine(it) {
+  const name = String(it?.name || '').trim();
+  const qtyText = formatQty(it?.quantityKg);
+  if (!name) return '';
+  if (!qtyText) return name;
+  return name + ' x ' + qtyText;
+}
+
+/** Order items as a list (newline) for WhatsApp / labels. */
 export function formatOrderSummaryText(ord) {
-  return getOrderItems(ord).map(formatOrderItemLine).filter(Boolean).join(' + ');
+  return getOrderItems(ord).map(formatOrderItemLine).filter(Boolean).join('\n');
 }
 
 /** Clamp stars to 1–5 integers; 0 means unset. */

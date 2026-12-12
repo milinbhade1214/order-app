@@ -718,7 +718,7 @@
       calcLineAmount,
       parseMyBillBookRateList,
       mergeCatalogImport
-    } from './logic.js?v=49';
+    } from './logic.js?v=50';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -1206,7 +1206,7 @@
           rowsEl.innerHTML = items.map((it, idx) =>
             '<div class="grid grid-cols-12 gap-2 items-center">' +
               '<p class="col-span-5 text-xs font-semibold text-[var(--od-ink)] leading-snug break-words">' + escapeHtml(it.name) + '</p>' +
-              '<input data-ds-qty="' + idx + '" type="number" min="0" step="1" value="' + escapeHtml(it.quantityKg) + '" class="col-span-3 px-2 py-1.5 border border-[var(--od-border)] text-sm" placeholder="Qty" />' +
+              '<input data-ds-qty="' + idx + '" type="number" min="0" step="0.5" value="' + escapeHtml(it.quantityKg) + '" class="col-span-3 px-2 py-1.5 border border-[var(--od-border)] text-sm" placeholder="Qty" />' +
               '<input data-ds-amt="' + idx + '" type="number" min="0" step="1" value="' + escapeHtml(it.amount || 0) + '" class="col-span-4 px-2 py-1.5 border border-[var(--od-border)] text-sm" placeholder="₹" />' +
             '</div>'
           ).join('');
@@ -3375,7 +3375,7 @@
                       '<span class="w-7 h-7 rounded-full ' + (isPaid ? 'bg-emerald-600' : '') + ' text-white text-xs font-extrabold flex items-center justify-center shrink-0"' + (isPaid ? '' : ' style="background:var(--od-collect-text)"') + '>' + (idx + 1) + '</span>' +
                       '<div class="min-w-0">' +
                         '<p class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(ord.customerName) + (areaTag ? ' <span class="text-[10px] font-bold text-indigo-600">· ' + escapeHtml(areaTag) + '</span>' : '') + '</p>' +
-                        '<p class="text-xs text-slate-600 leading-snug break-words">' + escapeHtml(formatOrderSummaryText(ord)) + ' · <span class="font-extrabold ' + (isPaid ? 'text-emerald-700' : '') + '"' + (isPaid ? '' : ' style="color:var(--od-collect-text)"') + '>' + (isPaid ? 'Paid' : ('Collect' + (total ? ' ₹' + total : ''))) + '</span></p>' +
+                        '<p class="text-xs text-slate-600 leading-snug break-words whitespace-pre-line">' + escapeHtml(formatOrderSummaryText(ord)) + '\n<span class="font-extrabold ' + (isPaid ? 'text-emerald-700' : '') + '"' + (isPaid ? '' : ' style="color:var(--od-collect-text)"') + '>' + (isPaid ? 'Paid' : ('Collect' + (total ? ' ₹' + total : ''))) + '</span></p>' +
                       '</div>' +
                     '</div>' +
                     '<div class="flex items-center gap-1 shrink-0">' +
@@ -3497,7 +3497,7 @@
               '<div class="min-w-0">' +
                 '<div class="flex items-center gap-2 flex-wrap"><p class="text-sm font-bold text-slate-900 truncate">' + escapeHtml(lead.name || 'Customer') + '</p>' + customerStatusBadge(lead) + '</div>' +
                 '<p class="text-xs text-slate-500 mt-0.5">' + escapeHtml(lead.phone || '') + (lead.area ? ' · ' + escapeHtml(lead.area) : '') + '</p>' +
-                (last ? '<p class="text-[11px] text-slate-400 mt-1 leading-snug break-words">Last: ' + escapeHtml(formatOrderSummaryText(last)) + '</p>' : '<p class="text-[11px] text-slate-400 mt-1">No orders yet</p>') +
+                (last ? '<p class="text-[11px] text-slate-400 mt-1 leading-snug break-words whitespace-pre-line">Last:\n' + escapeHtml(formatOrderSummaryText(last)) + '</p>' : '<p class="text-[11px] text-slate-400 mt-1">No orders yet</p>') +
               '</div>' +
               '<span class="text-[11px] font-bold text-emerald-700 shrink-0">' + orders.length + ' ord</span>' +
             '</button>';
@@ -3531,7 +3531,7 @@
             const paid = o.paymentStatus === 'Paid';
             const done = o.deliveryStatus === 'Delivered';
             return '<div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">' +
-              '<div class="min-w-0"><p class="text-xs font-bold text-slate-800 leading-snug break-words">' + escapeHtml(formatOrderSummaryText(o)) + '</p>' +
+              '<div class="min-w-0"><p class="text-xs font-bold text-slate-800 leading-snug break-words whitespace-pre-line">' + escapeHtml(formatOrderSummaryText(o)) + '</p>' +
                 '<p class="text-[11px] text-slate-500">' + escapeHtml(formatDeliveryDateLabel(o.deliveryDate || '')) + ' · ₹' + getOrderTotal(o) + '</p></div>' +
               '<div class="flex items-center gap-1 shrink-0">' +
                 '<span class="text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ' + (paid ? 'bg-emerald-100 text-emerald-800 status-paid' : 'status-collect') + '">' + (paid ? 'Paid' : 'Collect') + '</span>' +
@@ -4094,7 +4094,7 @@
           '</div>' +
           (leadOrders.length > 0 ? '<div><h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Orders Placed (' + leadOrders.length + ')</h3><div class="space-y-2">' + leadOrders.map((ord) => {
             const total = getOrderTotal(ord);
-            return '<div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-100 flex items-center justify-between gap-2"><div><p class="text-sm font-semibold text-slate-900">' + escapeHtml(formatOrderSummaryText(ord)) + (total > 0 ? ' · ₹' + escapeHtml(total) : '') + '</p><p class="text-[11px] text-slate-500">' + escapeHtml(formatShortDate(ord.createdAt)) + '</p></div><div class="flex items-center gap-1.5 shrink-0"><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full ' + (ord.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'status-collect') + '">' + escapeHtml(ord.paymentStatus) + '</span><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + (ord.deliveryStatus === 'Delivered' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900') + '">' + escapeHtml(ord.deliveryStatus) + '</span></div></div>';
+            return '<div class="p-3 rounded-xl bg-emerald-50/50 border border-emerald-100 flex items-center justify-between gap-2"><div><p class="text-sm font-semibold text-slate-900 whitespace-pre-line leading-snug">' + escapeHtml(formatOrderSummaryText(ord)) + (total > 0 ? '\n₹' + escapeHtml(total) : '') + '</p><p class="text-[11px] text-slate-500">' + escapeHtml(formatShortDate(ord.createdAt)) + '</p></div><div class="flex items-center gap-1.5 shrink-0"><span class="text-[11px] font-extrabold px-2 py-0.5 rounded-full ' + (ord.paymentStatus === 'Paid' ? 'bg-emerald-100 text-emerald-800' : 'status-collect') + '">' + escapeHtml(ord.paymentStatus) + '</span><span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ' + (ord.deliveryStatus === 'Delivered' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900') + '">' + escapeHtml(ord.deliveryStatus) + '</span></div></div>';
           }).join('') + '</div></div>' : '') +
         '</div>';
 
@@ -4270,12 +4270,11 @@
           amountLocked: !!(it.amount != null && Number(it.amount) > 0 && ratePerKg > 0 && Number(it.amount) !== calcLineAmount(quantityKg, ratePerKg))
         };
       }
-      const defaultCat = catalog.find((c) => /orange.*1\s*kg/i.test(c.name)) || catalog[0] || { name: 'Organic Ambiya Orange 1 KG', ratePerKg: 100 };
       const itemsDraft = isEdit
         ? getOrderItems(existingOrder).map(draftFromLine)
         : (lastOrder
           ? getOrderItems(lastOrder).map(draftFromLine)
-          : [draftFromLine({ name: defaultCat.name, quantityKg: 1, ratePerKg: defaultCat.ratePerKg })]);
+          : []);
       let selectedPayment = isEdit ? (existingOrder.paymentStatus || 'Collect') : 'Collect';
 
       const initName = isEdit ? (existingOrder.customerName || '') : (fromLead ? fromLead.name : '');
@@ -4315,7 +4314,7 @@
 
           '<div class="space-y-2">' +
             '<label class="text-xs font-semibold text-slate-700">Order Items *</label>' +
-            '<p class="text-[11px] text-slate-500">Search full item name from rate list, then set qty. WhatsApp uses the full name.</p>' +
+            '<p class="text-[11px] text-slate-500">Search item → price fills in → enter qty (0.5 ok). Messages show: Item name x qty</p>' +
             '<div class="relative">' +
               '<input id="catalog-item-search" type="search" autocomplete="off" placeholder="Search item… e.g. Orange 10 KG" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />' +
               '<div id="catalog-item-results" class="hidden absolute z-20 left-0 right-0 mt-1 max-h-48 overflow-y-auto bg-white border border-slate-200 shadow-md"></div>' +
@@ -4431,21 +4430,29 @@
         }
 
         function renderItemRows() {
+          if (!itemsDraft.length) {
+            listEl.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-3 border border-dashed border-slate-200 rounded-xl">Search above to add an item</p>';
+            recalcTotals();
+            return;
+          }
           listEl.innerHTML = itemsDraft.map((it, idx) => (
             '<div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 space-y-1.5">' +
               '<div class="flex items-start justify-between gap-2">' +
-                '<p class="text-xs font-bold text-slate-900 leading-snug flex-1 min-w-0">' + escapeHtml(it.name || 'Item') + '</p>' +
-                (itemsDraft.length > 1
-                  ? '<button type="button" data-remove-idx="' + idx + '" class="remove-item-btn p-1 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0" title="Remove item"><i data-lucide="x" class="w-4 h-4"></i></button>'
-                  : '') +
+                '<div class="min-w-0 flex-1">' +
+                  '<p class="text-xs font-bold text-slate-900 leading-snug">' + escapeHtml(it.name || 'Item') + '</p>' +
+                  (Number(it.ratePerKg) > 0 ? '<p class="text-[11px] font-semibold text-[var(--od-brand-deep)] mt-0.5">Price ₹' + escapeHtml(it.ratePerKg) + '</p>' : '') +
+                '</div>' +
+                '<button type="button" data-remove-idx="' + idx + '" class="remove-item-btn p-1 rounded-lg text-rose-600 hover:bg-rose-50 shrink-0" title="Remove item"><i data-lucide="x" class="w-4 h-4"></i></button>' +
               '</div>' +
-              '<input type="text" list="fruit-suggestions" data-idx="' + idx + '" data-field="name" required value="' + escapeHtml(it.name) + '" placeholder="Full item name" class="item-field w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" />' +
+              (it.name
+                ? '<input type="hidden" data-idx="' + idx + '" data-field="name" value="' + escapeHtml(it.name) + '" />'
+                : '<input type="text" list="fruit-suggestions" data-idx="' + idx + '" data-field="name" required value="" placeholder="Full item name" class="item-field w-full px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" />') +
               '<div class="grid grid-cols-3 gap-1.5">' +
-                '<div><label class="text-[10px] font-semibold text-slate-500">Qty</label><input type="number" min="1" step="1" data-idx="' + idx + '" data-field="quantityKg" required value="' + escapeHtml(it.quantityKg) + '" class="item-field w-full px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" /></div>' +
+                '<div><label class="text-[10px] font-semibold text-slate-500">Qty</label><input type="number" min="0.5" step="0.5" data-idx="' + idx + '" data-field="quantityKg" required value="' + (it.quantityKg === '' || it.quantityKg == null ? '' : escapeHtml(it.quantityKg)) + '" placeholder="e.g. 0.5" class="item-field w-full px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" /></div>' +
                 '<div><label class="text-[10px] font-semibold text-slate-500">Price ₹</label><input type="number" min="0" step="1" data-idx="' + idx + '" data-field="ratePerKg" value="' + (it.ratePerKg || '') + '" class="item-field w-full px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" /></div>' +
                 '<div><label class="text-[10px] font-semibold text-slate-500">Amount ₹</label><input type="number" min="0" step="1" data-idx="' + idx + '" data-field="amount" value="' + escapeHtml(it.amount) + '" class="item-field w-full px-2 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold" /></div>' +
               '</div>' +
-              '<p class="text-[10px] text-slate-500">' + escapeHtml(formatOrderItemLine(it) || '') + '</p>' +
+              '<p class="text-[10px] text-slate-500">' + escapeHtml(formatOrderItemLine(it) || (it.name || '')) + '</p>' +
             '</div>'
           )).join('');
 
@@ -4498,16 +4505,18 @@
 
         function addCatalogItemToDraft(cat) {
           if (!cat) return;
-          const quantityKg = 1;
           const ratePerKg = Number(cat.ratePerKg) || 0;
           itemsDraft.push({
             name: cat.name,
-            quantityKg,
+            quantityKg: '',
             ratePerKg,
-            amount: calcLineAmount(quantityKg, ratePerKg) ? String(calcLineAmount(quantityKg, ratePerKg)) : '',
+            amount: '',
             amountLocked: false
           });
           renderItemRows();
+          const lastIdx = itemsDraft.length - 1;
+          const qtyInp = listEl.querySelector('input[data-idx="' + lastIdx + '"][data-field="quantityKg"]');
+          if (qtyInp) qtyInp.focus();
         }
 
         const searchInp = root.querySelector('#catalog-item-search');
@@ -4523,9 +4532,9 @@
             return;
           }
           resultsEl.innerHTML = hits.map((c) =>
-            '<button type="button" data-pick-cat="' + escapeHtml(c.id) + '" class="w-full text-left px-3 py-2.5 hover:bg-[var(--od-brand-mist)] border-b border-slate-100 last:border-0">' +
-              '<p class="text-xs font-bold text-slate-900 leading-snug">' + escapeHtml(c.name) + '</p>' +
-              '<p class="text-[11px] text-slate-500">₹' + (c.ratePerKg || 0) + '</p>' +
+            '<button type="button" data-pick-cat="' + escapeHtml(c.id) + '" class="w-full text-left px-3 py-2.5 hover:bg-[var(--od-brand-mist)] border-b border-slate-100 last:border-0 flex items-start justify-between gap-2">' +
+              '<p class="text-xs font-bold text-slate-900 leading-snug flex-1 min-w-0">' + escapeHtml(c.name) + '</p>' +
+              '<p class="text-xs font-extrabold text-[var(--od-brand-deep)] shrink-0">₹' + (c.ratePerKg || 0) + '</p>' +
             '</button>'
           ).join('');
           resultsEl.classList.remove('hidden');
@@ -4544,7 +4553,7 @@
           searchInp.addEventListener('focus', () => { if (searchInp.value.trim()) renderCatalogSearch(searchInp.value); });
         }
         root.querySelector('#btn-add-custom-item').addEventListener('click', () => {
-          itemsDraft.push({ name: '', quantityKg: 1, ratePerKg: 0, amount: '', amountLocked: false });
+          itemsDraft.push({ name: '', quantityKg: '', ratePerKg: 0, amount: '', amountLocked: false });
           renderItemRows();
         });
         delInput.addEventListener('input', recalcTotals);
@@ -5065,12 +5074,15 @@
             const items = getOrderItems(ord);
             const total = getOrderTotal(ord);
             const delCharge = Number(ord.deliveryCharge) || 0;
-            const itemBadges = items.map((it) => '<span class="chip-item text-xs font-semibold px-2.5 py-0.5 rounded-full max-w-full whitespace-normal break-words">' + escapeHtml(formatOrderItemLine(it)) + (it.amount ? ' · ₹' + escapeHtml(it.amount) : '') + '</span>').join('');
+            const itemsListHtml = '<ul class="mt-1.5 space-y-0.5 text-xs font-semibold text-[var(--od-ink)]">' +
+              items.map((it) => '<li class="leading-snug break-words">' + escapeHtml(formatOrderItemLine(it)) + (it.amount ? ' · ₹' + escapeHtml(it.amount) : '') + '</li>').join('') +
+              (delCharge > 0 ? '<li class="text-[11px] text-[var(--od-muted)]">+ ₹' + escapeHtml(delCharge) + ' del.</li>' : '') +
+              '</ul>';
             return '<div class="od-card rounded-2xl p-3 lg:p-4 space-y-2.5 lg:space-y-3">' +
               '<div class="flex items-start justify-between gap-2">' +
                 '<div class="min-w-0">' +
-                  '<div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-sm lg:text-[15px] font-bold text-[var(--od-ink)]">' + escapeHtml(ord.customerName) + '</h3>' + (ord.area ? '<span class="chip-meta text-[10px] font-semibold px-2 py-0.5 rounded-full">' + escapeHtml(ord.area) + '</span>' : '') + '</div>' +
-                  '<div class="flex items-center gap-1.5 flex-wrap mt-1.5">' + itemBadges + (delCharge > 0 ? '<span class="chip-item text-[11px] font-semibold px-2 py-0.5 rounded-full">+ ₹' + escapeHtml(delCharge) + ' del.</span>' : '') + '<span class="chip-meta text-[11px] font-semibold px-2 py-0.5 rounded-full">' + escapeHtml(formatDeliveryDateLabel(ord.deliveryDate || getLocalDateStr(0))) + '</span></div>' +
+                  '<div class="flex items-center gap-1.5 flex-wrap"><h3 class="text-sm lg:text-[15px] font-bold text-[var(--od-ink)]">' + escapeHtml(ord.customerName) + '</h3>' + (ord.area ? '<span class="chip-meta text-[10px] font-semibold px-2 py-0.5 rounded-full">' + escapeHtml(ord.area) + '</span>' : '') + '<span class="chip-meta text-[11px] font-semibold px-2 py-0.5 rounded-full">' + escapeHtml(formatDeliveryDateLabel(ord.deliveryDate || getLocalDateStr(0))) + '</span></div>' +
+                  itemsListHtml +
                   '<p class="text-xs text-[var(--od-muted)] mt-1.5 truncate">' + escapeHtml(ord.address) + '</p>' +
                 '</div>' +
                 (total > 0 ? '<div class="text-right shrink-0"><span class="text-sm font-extrabold text-[var(--od-brand-deep)]">₹' + escapeHtml(total) + '</span></div>' : '') +
@@ -5162,7 +5174,7 @@
                 '<label class="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-[var(--od-brand-mist)]">' +
                   '<input type="checkbox" class="pack-check" data-pack-order="' + o.id + '" ' + (o.packed ? 'checked' : '') + ' />' +
                   '<span class="font-semibold text-[var(--od-ink)] truncate flex-1">' + escapeHtml(o.customerName) + '</span>' +
-                  '<span class="text-[11px] text-[var(--od-muted)] text-right leading-snug break-words max-w-[55%]">' + escapeHtml(formatOrderSummaryText(o)) + '</span>' +
+                  '<span class="text-[11px] text-[var(--od-muted)] text-right leading-snug break-words whitespace-pre-line max-w-[55%]">' + escapeHtml(formatOrderSummaryText(o)) + '</span>' +
                 '</label>'
               ).join('') +
             '</div>' +
@@ -5208,7 +5220,9 @@
             const total = getOrderTotal(ord);
             const delCharge = Number(ord.deliveryCharge) || 0;
             const stopN = getRouteStopNumber(ord.id, routeIds);
-            const itemsHtml = items.map((it) => '<span class="chip-item inline-flex items-center gap-1 text-sm font-bold px-3 py-1 rounded-xl max-w-full whitespace-normal break-words">' + escapeHtml(formatOrderItemLine(it)) + '</span>').join('');
+            const itemsHtml = '<ul class="space-y-0.5 text-sm font-bold text-[var(--od-ink)]">' +
+              items.map((it) => '<li class="leading-snug break-words">' + escapeHtml(formatOrderItemLine(it)) + '</li>').join('') +
+              '</ul>';
             const waitingFb = isFeedbackWaiting(ord, state.ratingsByOrderId[ord.id]);
             return '<div class="od-card rounded-2xl p-3 lg:p-4 space-y-2.5 lg:space-y-3' + (isDelivered ? ' opacity-95' : '') + '">' +
               '<div class="space-y-1.5 lg:space-y-2">' +
@@ -5225,7 +5239,7 @@
                     (!state.lockedFather && state.role !== 'father' ? '<button type="button" data-edit-order="' + ord.id + '" title="Edit order" class="edit-order-btn desk-only p-1.5 rounded-lg border bg-white text-[var(--od-muted)] hover:bg-[var(--od-brand-mist)]" style="border-color: var(--od-border);"><i data-lucide="pencil" class="w-4 h-4"></i></button>' : '') +
                   '</div>' +
                 '</div>' +
-                '<div class="flex flex-wrap gap-1.5">' + itemsHtml + (delCharge > 0 ? '<span class="chip-item inline-flex items-center text-xs font-bold px-2.5 py-1 rounded-xl">+ ₹' + escapeHtml(delCharge) + '</span>' : '') + '</div>' +
+                itemsHtml + (delCharge > 0 ? '<p class="text-xs font-bold text-[var(--od-muted)]">+ ₹' + escapeHtml(delCharge) + ' del.</p>' : '') +
               '</div>' +
               '<div class="rounded-xl px-3 py-2.5 space-y-1" style="background: var(--od-brand-mist); border: 1px solid var(--od-border);"><p class="text-sm font-medium text-[var(--od-ink)] leading-snug line-clamp-2">' + escapeHtml(ord.address) + '</p>' +
                 ((ord.receiverName || ord.receiverPhone)
