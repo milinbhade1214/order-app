@@ -822,6 +822,7 @@
         const fallback = {
           audience: 'leads',
           message: 'नमस्कार {name} जी! 😊\n\n{company} कडून एक छोटा अपडेट.\n\n❤️ {company}',
+          templateId: '',
           imageDataUrl: '',
           imageName: ''
         };
@@ -832,6 +833,7 @@
           return {
             audience: d.audience || fallback.audience,
             message: d.message || fallback.message,
+            templateId: d.templateId || '',
             imageDataUrl: d.imageDataUrl || '',
             imageName: d.imageName || ''
           };
@@ -849,8 +851,12 @@
         confirmed: '✅ नमस्कार {name} जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
         delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n📍 आपला स्टॉप नंबर: #{stop_number}\n🗺️ लाइव्ह ट्रॅक: {track_link}\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}',
         groupLink: 'https://chat.whatsapp.com/K2UMhSEDoMnAGFswuxa4gM',
-        feedback: 'नमस्कार {name} जी! 😊\n\n{company} ची डिलिव्हरी आवडली का?\n\n⭐ कृपया प्रत्येक वस्तूला येथे रेटिंग द्या:\n{rating_link}\n\nभविष्यातील अपडेटसाठी आमच्या WhatsApp ग्रुपमध्ये सामील व्हा:\n{group_link}\n\nधन्यवाद! ❤️\n{company}'
+        feedback: 'नमस्कार {name} जी! 😊\n\n{company} ची डिलिव्हरी आवडली का?\n\n⭐ कृपया प्रत्येक वस्तूला येथे रेटिंग द्या:\n{rating_link}\n\nभविष्यातील अपडेटसाठी आमच्या WhatsApp ग्रुपमध्ये सामील व्हा:\n{group_link}\n\nधन्यवाद! ❤️\n{company}',
+        broadcastOffer: '🎉 {company} स्पेशल ऑफर!\n\nनमस्कार {name} जी,\n\nआजची ऑफर:\n• …\n\nऑर्डर करण्यासाठी मेसेज करा.\n\n❤️ {company}',
+        broadcastRateUpdate: '📢 {company} — नवीन रेट लिस्ट\n\nनमस्कार {name} जी,\n\nआजचे अपडेटेड रेट्स:\n• …\n\nऑर्डरसाठी उत्तर द्या.\n\n❤️ {company}',
+        broadcastClosed: '🙏 नमस्कार {name} जी,\n\nआज {company} ची डिलिव्हरी बंद आहे.\n\nउद्या पुन्हा संपर्क करू.\n\n❤️ {company}'
       },
+      payQrShare: { amount: '', phone: '' },
       leads: [],
       orders: [],
       teamUsers: [],
@@ -1297,6 +1303,8 @@
       const brand = (state.settings.companyName || '').trim() || 'Tribhuvan Fruits';
       const qr = getPaymentQrDataUrl();
       const upi = getPaymentUpiId();
+      const share = state.payQrShare || { amount: '', phone: '' };
+      const preview = buildPaymentShareMessage({ amount: share.amount, phone: share.phone });
       if (!qr && !upi) {
         return '<div class="min-h-[70vh] flex flex-col items-center justify-center text-center px-6 gap-3">' +
           '<i data-lucide="qr-code" class="w-12 h-12 text-[var(--od-muted)]"></i>' +
@@ -1304,56 +1312,94 @@
           '<p class="text-sm text-[var(--od-muted)] max-w-sm">Owner should upload the payment QR in Settings → Business.</p>' +
         '</div>';
       }
-      return '<div class="pay-qr-full flex flex-col items-center justify-center gap-4 px-3 py-4 min-h-[calc(100vh-9rem)] lg:min-h-[calc(100vh-8rem)] bg-white border border-[var(--od-border)]">' +
-        '<div class="text-center space-y-1">' +
-          '<p class="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--od-muted)]">Scan to pay</p>' +
-          '<h2 class="text-xl lg:text-2xl font-extrabold text-[var(--od-ink)]">' + escapeHtml(brand) + '</h2>' +
-          '<p class="text-sm font-semibold text-[var(--od-muted)]">पेमेंट QR स्कॅन करा</p>' +
+      return '<div class="space-y-3">' +
+        '<div class="pay-qr-full flex flex-col items-center justify-center gap-4 px-3 py-4 bg-white border border-[var(--od-border)]">' +
+          '<div class="text-center space-y-1">' +
+            '<p class="text-[11px] font-bold uppercase tracking-[0.14em] text-[var(--od-muted)]">Scan to pay</p>' +
+            '<h2 class="text-xl lg:text-2xl font-extrabold text-[var(--od-ink)]">' + escapeHtml(brand) + '</h2>' +
+            '<p class="text-sm font-semibold text-[var(--od-muted)]">पेमेंट QR स्कॅन करा</p>' +
+          '</div>' +
+          (qr
+            ? '<img src="' + escapeHtml(qr) + '" alt="Payment QR" class="pay-qr-full-img w-full max-w-[min(92vw,28rem)] aspect-square object-contain bg-white border border-[var(--od-border)] p-2" />'
+            : '<div class="w-full max-w-[min(92vw,28rem)] aspect-square flex items-center justify-center border border-[var(--od-border)] bg-[var(--od-brand-mist)] text-sm font-semibold text-[var(--od-muted)]">QR image not uploaded</div>') +
+          (upi
+            ? '<div class="text-center space-y-1">' +
+                '<p class="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--od-muted)]">UPI ID</p>' +
+                '<p class="text-base lg:text-lg font-extrabold text-[var(--od-ink)] break-all px-2">' + escapeHtml(upi) + '</p>' +
+              '</div>'
+            : '') +
+          '<p class="text-xs text-[var(--od-muted)] text-center max-w-xs">Show this screen at the door. Customer scans and pays.</p>' +
         '</div>' +
-        (qr
-          ? '<img src="' + escapeHtml(qr) + '" alt="Payment QR" class="pay-qr-full-img w-full max-w-[min(92vw,28rem)] aspect-square object-contain bg-white border border-[var(--od-border)] p-2" />'
-          : '<div class="w-full max-w-[min(92vw,28rem)] aspect-square flex items-center justify-center border border-[var(--od-border)] bg-[var(--od-brand-mist)] text-sm font-semibold text-[var(--od-muted)]">QR image not uploaded</div>') +
-        (upi
-          ? '<div class="text-center space-y-1">' +
-              '<p class="text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--od-muted)]">UPI ID</p>' +
-              '<p class="text-base lg:text-lg font-extrabold text-[var(--od-ink)] break-all px-2">' + escapeHtml(upi) + '</p>' +
-            '</div>'
-          : '') +
-        '<p class="text-xs text-[var(--od-muted)] text-center max-w-xs">Show this screen at the door. Customer scans and pays.</p>' +
+        '<div class="od-card p-3.5 space-y-3">' +
+          '<div>' +
+            '<h3 class="text-sm font-extrabold text-[var(--od-ink)]">Share on WhatsApp</h3>' +
+            '<p class="text-[11px] text-[var(--od-muted)] mt-0.5">Amount goes in the message. Copy QR, then paste in chat.</p>' +
+          '</div>' +
+          '<div class="grid grid-cols-2 gap-2">' +
+            '<div><label class="block text-[10px] font-bold text-[var(--od-muted)] mb-1">Amount ₹</label>' +
+              '<input id="pay-qr-amount" type="number" min="0" step="1" inputmode="numeric" value="' + escapeHtml(share.amount || '') + '" placeholder="0" class="w-full px-3 py-2.5 border border-[var(--od-border)] text-sm font-extrabold" /></div>' +
+            '<div><label class="block text-[10px] font-bold text-[var(--od-muted)] mb-1">Phone (optional)</label>' +
+              '<input id="pay-qr-phone" type="tel" inputmode="tel" value="' + escapeHtml(share.phone || '') + '" placeholder="10-digit" class="w-full px-3 py-2.5 border border-[var(--od-border)] text-sm font-semibold" /></div>' +
+          '</div>' +
+          '<pre id="pay-qr-preview" class="text-[11px] leading-relaxed whitespace-pre-wrap bg-[var(--od-brand-mist)] border border-[var(--od-border)] p-3 text-[var(--od-ink)]">' + escapeHtml(preview) + '</pre>' +
+          '<div class="grid grid-cols-1 gap-2">' +
+            '<button type="button" id="btn-pay-qr-copy-msg" class="btn-brand py-2.5 px-3 text-sm font-extrabold">Copy WhatsApp message</button>' +
+            '<button type="button" id="btn-pay-qr-open-wa" class="py-2.5 px-3 text-sm font-extrabold border border-[var(--od-border)] bg-white">Open WhatsApp</button>' +
+            (qr ? '<button type="button" id="btn-pay-qr-copy-img" class="py-2.5 px-3 text-sm font-bold border border-[var(--od-border)] bg-white text-[var(--od-brand-deep)]">Copy QR image</button>' : '') +
+          '</div>' +
+        '</div>' +
       '</div>';
     }
 
-    function buildUpiPayLink(ord) {
+    function buildUpiPayLinkForAmount(amount, note) {
       const pa = getPaymentUpiId();
       if (!pa) return '';
       const brand = String(state.settings.companyName || 'Tribhuvan Fruits').trim();
-      const am = getOrderTotal(ord);
-      const tn = 'Order ' + String((ord && ord.customerName) || '').trim().slice(0, 40);
+      const am = Number(amount) || 0;
+      const tn = String(note || '').trim().slice(0, 40);
       let link = 'upi://pay?pa=' + encodeURIComponent(pa) + '&pn=' + encodeURIComponent(brand) + '&cu=INR';
       if (am > 0) link += '&am=' + encodeURIComponent(String(am));
       if (tn) link += '&tn=' + encodeURIComponent(tn);
       return link;
     }
 
-    function getPaymentQrWhatsAppUrl(ord) {
+    function buildUpiPayLink(ord) {
+      return buildUpiPayLinkForAmount(getOrderTotal(ord), 'Order ' + String((ord && ord.customerName) || '').trim());
+    }
+
+    function buildPaymentShareMessage({ amount, phone, customerName, items } = {}) {
       const brand = (state.settings.companyName || '').trim() || 'Order Desk';
       const upi = getPaymentUpiId();
-      const total = getOrderTotal(ord);
-      const items = formatOrderSummaryText(ord);
+      const total = Number(amount) || 0;
+      const name = String(customerName || '').trim();
+      const itemLine = String(items || '').trim();
+      const upiLink = buildUpiPayLinkForAmount(total, name || 'Payment');
       const lines = [
-        '🙏 नमस्कार ' + String((ord && ord.customerName) || '').trim() + ' जी!',
+        name ? ('🙏 नमस्कार ' + name + ' जी!') : '🙏 नमस्कार!',
         '',
         brand + ' — पेमेंट QR / UPI',
-        items ? ('📦 ' + items) : '',
+        itemLine ? ('📦 ' + itemLine) : '',
         total > 0 ? ('💰 रक्कम: ₹' + total) : '',
         upi ? ('UPI: ' + upi) : '',
         '',
-        upi ? 'UPI ॲपमध्ये हा ID पेस्ट करा किंवा खालील लिंक वापरा:' : 'कृपया QR स्कॅन करून पेमेंट करा (QR स्क्रीनवर दाखवला जाईल).',
-        buildUpiPayLink(ord) || '',
+        upi
+          ? 'UPI ॲपमध्ये हा ID पेस्ट करा किंवा खालील लिंक वापरा. QR इमेज WhatsApp मध्ये paste करा.'
+          : 'कृपया QR स्कॅन करून पेमेंट करा. QR इमेज WhatsApp मध्ये paste करा.',
+        upiLink || '',
         '',
         '❤️ ' + brand
-      ].filter(Boolean);
-      return getWhatsAppUrl(ord.phone, lines.join('\n'));
+      ].filter((line, idx, arr) => line !== '' || (idx > 0 && arr[idx - 1] !== ''));
+      while (lines.length && lines[lines.length - 1] === '') lines.pop();
+      return lines.join('\n');
+    }
+
+    function getPaymentQrWhatsAppUrl(ord) {
+      const msg = buildPaymentShareMessage({
+        amount: getOrderTotal(ord),
+        customerName: ord && ord.customerName,
+        items: formatOrderSummaryText(ord)
+      });
+      return getWhatsAppUrl(ord.phone, msg);
     }
 
     function openPayQrModal(ord) {
@@ -1366,7 +1412,12 @@
         return;
       }
       const total = getOrderTotal(ord);
-      const wa = getPaymentQrWhatsAppUrl(ord);
+      const msg = buildPaymentShareMessage({
+        amount: total,
+        customerName: ord.customerName,
+        items: formatOrderSummaryText(ord)
+      });
+      const wa = getWhatsAppUrl(ord.phone, msg);
       const html =
         '<div class="px-5 py-4 border-b border-[var(--od-border)] flex items-center justify-between gap-2">' +
           '<div class="min-w-0"><h2 class="text-base font-bold text-[var(--od-ink)]">Payment QR</h2>' +
@@ -1378,15 +1429,45 @@
             ? '<img src="' + escapeHtml(qr) + '" alt="Payment QR" class="mx-auto w-56 h-56 object-contain border border-[var(--od-border)] bg-white" />'
             : '<p class="text-sm text-[var(--od-muted)]">No QR image uploaded — UPI ID will be sent on WhatsApp.</p>') +
           (upi ? '<p class="text-sm font-semibold text-[var(--od-ink)]">UPI: ' + escapeHtml(upi) + '</p>' : '') +
+          '<pre class="text-left text-[11px] leading-relaxed whitespace-pre-wrap bg-[var(--od-brand-mist)] border border-[var(--od-border)] p-3 text-[var(--od-ink)]">' + escapeHtml(msg) + '</pre>' +
           '<div class="grid grid-cols-1 gap-2">' +
-            '<a href="' + escapeHtml(wa) + '" target="_blank" rel="noopener noreferrer" id="btn-wa-pay-qr" class="btn-brand py-2.5 px-3 text-sm font-semibold flex items-center justify-center gap-2"><i data-lucide="message-circle" class="w-4 h-4"></i> Send Pay QR / UPI on WhatsApp</a>' +
+            '<a href="' + escapeHtml(wa) + '" target="_blank" rel="noopener noreferrer" id="btn-wa-pay-qr" class="btn-brand py-2.5 px-3 text-sm font-semibold flex items-center justify-center gap-2"><i data-lucide="message-circle" class="w-4 h-4"></i> Send on WhatsApp</a>' +
+            '<button type="button" id="btn-modal-copy-pay-msg" class="py-2.5 px-3 text-sm font-extrabold border border-[var(--od-border)] bg-white">Copy message</button>' +
+            (qr ? '<button type="button" id="btn-modal-copy-pay-qr" class="py-2.5 px-3 text-sm font-bold border border-[var(--od-border)] bg-white text-[var(--od-brand-deep)]">Copy QR image</button>' : '') +
             '<button type="button" data-close-modal class="py-2 text-sm font-semibold text-[var(--od-muted)]">Close</button>' +
           '</div>' +
         '</div>';
       openModal(html, (root) => {
         const link = root.querySelector('#btn-wa-pay-qr');
         if (link) {
-          link.addEventListener('click', () => { markMessageSent(ord, 'paymentQrSent'); });
+          link.addEventListener('click', async () => {
+            markMessageSent(ord, 'paymentQrSent');
+            if (qr) {
+              try { await copyBroadcastImageToClipboard(qr); } catch (e) {}
+            }
+          });
+        }
+        const copyMsg = root.querySelector('#btn-modal-copy-pay-msg');
+        if (copyMsg) {
+          copyMsg.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(msg);
+              showToast('Payment message copied');
+            } catch (e) {
+              showToast('Copy failed');
+            }
+          });
+        }
+        const copyQr = root.querySelector('#btn-modal-copy-pay-qr');
+        if (copyQr) {
+          copyQr.addEventListener('click', async () => {
+            try {
+              await copyBroadcastImageToClipboard(qr);
+              showToast('QR copied — paste in WhatsApp');
+            } catch (e) {
+              showToast('Copy QR failed');
+            }
+          });
         }
       });
     }
@@ -2765,10 +2846,11 @@
     function persistBroadcastDraft(draft) {
       state.broadcastDraft = { ...state.broadcastDraft, ...(draft || {}) };
       try {
-        const { audience, message, imageName } = state.broadcastDraft;
+        const { audience, message, imageName, templateId } = state.broadcastDraft;
         localStorage.setItem(BROADCAST_DRAFT_KEY, JSON.stringify({
           audience,
           message,
+          templateId: templateId || '',
           imageName: imageName || '',
           imageDataUrl: state.broadcastDraft.imageDataUrl || ''
         }));
@@ -2777,6 +2859,7 @@
           localStorage.setItem(BROADCAST_DRAFT_KEY, JSON.stringify({
             audience: state.broadcastDraft.audience,
             message: state.broadcastDraft.message,
+            templateId: state.broadcastDraft.templateId || '',
             imageName: state.broadcastDraft.imageName || '',
             imageDataUrl: ''
           }));
@@ -2903,7 +2986,18 @@
               '<p class="text-xs font-bold text-slate-800">2. Message</p>' +
               '<p class="text-[10px] text-slate-500">{name} {company}</p>' +
               '<textarea id="bc-message" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm leading-relaxed">' + escapeHtml(draft.message || '') + '</textarea>' +
-              '<button type="button" id="btn-bc-use-welcome" class="px-2.5 py-1.5 text-[11px] font-bold border bg-white" style="border-color: var(--od-border);">Use Welcome template</button>' +
+              '<div class="flex flex-wrap gap-1.5">' +
+                [
+                  ['offer', 'Offer'],
+                  ['rate', 'Rate update'],
+                  ['closed', 'Closed today'],
+                  ['welcome', 'Welcome']
+                ].map(([id, label]) => {
+                  const active = draft.templateId === id;
+                  return '<button type="button" data-bc-tpl="' + id + '" class="px-2.5 py-1.5 text-[11px] font-bold border ' + (active ? 'btn-brand' : 'bg-white text-[var(--od-ink)]') + '" style="border-color: var(--od-border);">' + label + '</button>';
+                }).join('') +
+              '</div>' +
+              '<p class="text-[10px] text-[var(--od-muted)]">Templates use {name} {company}. Edit them in Settings.</p>' +
             '</div>' +
             '<div class="space-y-1.5">' +
               '<p class="text-xs font-bold text-slate-800">3. Image (optional)</p>' +
@@ -2946,8 +3040,36 @@
       confirmed: '✅ नमस्कार {name} जी!\nआपली {company} ची ऑर्डर कन्फर्म झाली आहे! 🎉\n\n📦 ऑर्डर: {items}\n📅 डिलिव्हरी: {date}\n💰 एकूण रक्कम: ₹{total}\n\n🧾 बिल आणि पेमेंट QR कोड वेगळा पाठवला जाईल.\n\n❤️ {company}',
       delivery: '🚚 नमस्कार {name} जी!\nआपली {company} ची ऑर्डर आज डिलिव्हरीसाठी निघाली आहे! 🍊\n\n📍 आपला स्टॉप नंबर: #{stop_number}\n🗺️ लाइव्ह ट्रॅक: {track_link}\n\n👤 डिलिव्हरी संपर्क: {driver}\n📞 मोबाईल: {driver_phone}\n{vehicle_line}\n\n❤️ {company}',
       groupLink: 'https://chat.whatsapp.com/K2UMhSEDoMnAGFswuxa4gM',
-      feedback: 'नमस्कार {name} जी! 😊\n\n{company} ची डिलिव्हरी आवडली का?\n\n⭐ कृपया प्रत्येक वस्तूला येथे रेटिंग द्या:\n{rating_link}\n\nभविष्यातील अपडेटसाठी आमच्या WhatsApp ग्रुपमध्ये सामील व्हा:\n{group_link}\n\nधन्यवाद! ❤️\n{company}'
+      feedback: 'नमस्कार {name} जी! 😊\n\n{company} ची डिलिव्हरी आवडली का?\n\n⭐ कृपया प्रत्येक वस्तूला येथे रेटिंग द्या:\n{rating_link}\n\nभविष्यातील अपडेटसाठी आमच्या WhatsApp ग्रुपमध्ये सामील व्हा:\n{group_link}\n\nधन्यवाद! ❤️\n{company}',
+      broadcastOffer: '🎉 {company} स्पेशल ऑफर!\n\nनमस्कार {name} जी,\n\nआजची ऑफर:\n• …\n\nऑर्डर करण्यासाठी मेसेज करा.\n\n❤️ {company}',
+      broadcastRateUpdate: '📢 {company} — नवीन रेट लिस्ट\n\nनमस्कार {name} जी,\n\nआजचे अपडेटेड रेट्स:\n• …\n\nऑर्डरसाठी उत्तर द्या.\n\n❤️ {company}',
+      broadcastClosed: '🙏 नमस्कार {name} जी,\n\nआज {company} ची डिलिव्हरी बंद आहे.\n\nउद्या पुन्हा संपर्क करू.\n\n❤️ {company}'
     };
+
+    function mergeTemplatesFromDoc(d) {
+      const src = d || {};
+      return {
+        welcome: src.welcome || DEFAULT_TEMPLATES.welcome,
+        address: src.address || DEFAULT_TEMPLATES.address,
+        confirmed: src.confirmed || DEFAULT_TEMPLATES.confirmed,
+        delivery: src.delivery || DEFAULT_TEMPLATES.delivery,
+        groupLink: src.groupLink || DEFAULT_TEMPLATES.groupLink,
+        feedback: src.feedback || DEFAULT_TEMPLATES.feedback,
+        broadcastOffer: src.broadcastOffer || DEFAULT_TEMPLATES.broadcastOffer,
+        broadcastRateUpdate: src.broadcastRateUpdate || DEFAULT_TEMPLATES.broadcastRateUpdate,
+        broadcastClosed: src.broadcastClosed || DEFAULT_TEMPLATES.broadcastClosed
+      };
+    }
+
+    function getBroadcastTemplate(id) {
+      const key = id === 'offer' ? 'broadcastOffer'
+        : id === 'rate' ? 'broadcastRateUpdate'
+        : id === 'closed' ? 'broadcastClosed'
+        : id === 'welcome' ? 'welcome'
+        : '';
+      if (!key) return '';
+      return state.templates[key] || DEFAULT_TEMPLATES[key] || '';
+    }
 
     function getRequestAddressWhatsAppUrl(lead) {
       const fullName = (lead.name || '').trim();
@@ -3929,14 +4051,7 @@
       unsubscribers.push(
         onSnapshot(doc(db, 'settings', 'templates'), (snap) => {
           const d = snap.exists() ? snap.data() : {};
-          state.templates = {
-            welcome: d.welcome || DEFAULT_TEMPLATES.welcome,
-            address: d.address || DEFAULT_TEMPLATES.address,
-            confirmed: d.confirmed || DEFAULT_TEMPLATES.confirmed,
-            delivery: d.delivery || DEFAULT_TEMPLATES.delivery,
-            groupLink: d.groupLink || DEFAULT_TEMPLATES.groupLink,
-            feedback: d.feedback || DEFAULT_TEMPLATES.feedback
-          };
+          state.templates = mergeTemplatesFromDoc(d);
           render();
         }, onSnapErr('Templates'))
       );
@@ -5699,7 +5814,7 @@
 
       const templatesCard = state.canManageSettings ? (
         '<details class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
-          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="message-square-text" class="w-4 h-4 text-[#2d6a4f]"></i><span class="text-sm font-bold text-slate-900">WhatsApp Message Templates (5)</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
+          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="message-square-text" class="w-4 h-4 text-[#2d6a4f]"></i><span class="text-sm font-bold text-slate-900">WhatsApp Message Templates</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
           '<div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">' +
           '<div class="flex items-center justify-end"><button id="btn-reset-templates" type="button" class="text-[11px] font-semibold text-slate-500 hover:text-slate-800 underline">Reset defaults</button></div>' +
           '<p class="text-xs text-slate-500">Edit wording anytime without touching GitHub. Placeholders auto-fill when sending:</p>' +
@@ -5713,6 +5828,10 @@
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">4. Out for Delivery Today Message</label><p class="text-[10px] text-slate-500 mb-1">Use {stop_number} and {track_link} after Start Live Track</p><textarea id="tpl-delivery" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.delivery) + '</textarea></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">WhatsApp Group Invite Link (used by {group_link})</label><input id="tpl-group-link" type="url" value="' + escapeHtml(state.templates.groupLink || DEFAULT_TEMPLATES.groupLink) + '" placeholder="https://chat.whatsapp.com/..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" /></div>' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">5. After Delivered — Feedback &amp; Group Invite</label><p class="text-[10px] text-slate-500 mb-1">Use {rating_link} for the per-item star form</p><textarea id="tpl-feedback" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.feedback || DEFAULT_TEMPLATES.feedback) + '</textarea></div>' +
+            '<p class="text-xs font-bold text-slate-800 pt-1">Broadcast templates</p>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Offer</label><textarea id="tpl-bc-offer" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.broadcastOffer || DEFAULT_TEMPLATES.broadcastOffer) + '</textarea></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Rate update</label><textarea id="tpl-bc-rate" rows="4" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.broadcastRateUpdate || DEFAULT_TEMPLATES.broadcastRateUpdate) + '</textarea></div>' +
+            '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Closed today</label><textarea id="tpl-bc-closed" rows="3" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(state.templates.broadcastClosed || DEFAULT_TEMPLATES.broadcastClosed) + '</textarea></div>' +
             '<button type="submit" class="w-full py-2.5 px-4 rounded-xl btn-brand text-white text-xs font-bold shadow-sm">Save All Templates</button>' +
           '</form>' +
           '</div>' +
@@ -6796,17 +6915,19 @@
       });
       const bcMsg = main.querySelector('#bc-message');
       if (bcMsg) {
-        bcMsg.addEventListener('change', () => persistBroadcastDraft({ message: bcMsg.value }));
-        bcMsg.addEventListener('blur', () => persistBroadcastDraft({ message: bcMsg.value }));
+        const saveBcMsg = () => persistBroadcastDraft({ message: bcMsg.value, templateId: '' });
+        bcMsg.addEventListener('change', saveBcMsg);
+        bcMsg.addEventListener('blur', saveBcMsg);
       }
-      const btnBcWelcome = main.querySelector('#btn-bc-use-welcome');
-      if (btnBcWelcome) {
-        btnBcWelcome.addEventListener('click', () => {
-          const tpl = state.templates.welcome || DEFAULT_TEMPLATES.welcome;
-          persistBroadcastDraft({ message: tpl });
+      main.querySelectorAll('[data-bc-tpl]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-bc-tpl');
+          const tpl = getBroadcastTemplate(id);
+          if (!tpl) return;
+          persistBroadcastDraft({ message: tpl, templateId: id });
           render();
         });
-      }
+      });
       const bcImage = main.querySelector('#bc-image');
       if (bcImage) {
         bcImage.addEventListener('change', () => {
@@ -6922,6 +7043,68 @@
           clearBroadcastSession();
           showToast('List cleared');
           render();
+        });
+      }
+
+      const refreshPayQrPreview = () => {
+        const amountEl = main.querySelector('#pay-qr-amount');
+        const phoneEl = main.querySelector('#pay-qr-phone');
+        const previewEl = main.querySelector('#pay-qr-preview');
+        if (!previewEl) return;
+        state.payQrShare = {
+          amount: amountEl ? amountEl.value : '',
+          phone: phoneEl ? phoneEl.value : ''
+        };
+        previewEl.textContent = buildPaymentShareMessage(state.payQrShare);
+      };
+      const payQrAmount = main.querySelector('#pay-qr-amount');
+      const payQrPhone = main.querySelector('#pay-qr-phone');
+      if (payQrAmount) payQrAmount.addEventListener('input', refreshPayQrPreview);
+      if (payQrPhone) payQrPhone.addEventListener('input', refreshPayQrPreview);
+      const btnPayQrCopyMsg = main.querySelector('#btn-pay-qr-copy-msg');
+      if (btnPayQrCopyMsg) {
+        btnPayQrCopyMsg.addEventListener('click', async () => {
+          refreshPayQrPreview();
+          const msg = buildPaymentShareMessage(state.payQrShare);
+          try {
+            await navigator.clipboard.writeText(msg);
+            showToast('Payment message copied');
+          } catch (e) {
+            showToast('Copy failed');
+          }
+        });
+      }
+      const btnPayQrOpenWa = main.querySelector('#btn-pay-qr-open-wa');
+      if (btnPayQrOpenWa) {
+        btnPayQrOpenWa.addEventListener('click', async () => {
+          refreshPayQrPreview();
+          const msg = buildPaymentShareMessage(state.payQrShare);
+          const phone = (state.payQrShare && state.payQrShare.phone) || '';
+          const digits = getWhatsAppDigits(phone);
+          const qr = getPaymentQrDataUrl();
+          if (qr) {
+            try {
+              await copyBroadcastImageToClipboard(qr);
+              showToast(digits ? 'QR copied · opening WhatsApp' : 'QR copied · pick chat & paste');
+            } catch (e) {}
+          }
+          const url = digits
+            ? getWhatsAppUrl(phone, msg)
+            : ('https://wa.me/?text=' + encodeURIComponent(msg));
+          window.open(url, '_blank', 'noopener,noreferrer');
+        });
+      }
+      const btnPayQrCopyImg = main.querySelector('#btn-pay-qr-copy-img');
+      if (btnPayQrCopyImg) {
+        btnPayQrCopyImg.addEventListener('click', async () => {
+          const qr = getPaymentQrDataUrl();
+          if (!qr) return;
+          try {
+            await copyBroadcastImageToClipboard(qr);
+            showToast('QR copied — paste in WhatsApp');
+          } catch (e) {
+            showToast('Copy QR failed');
+          }
         });
       }
 
@@ -7204,6 +7387,9 @@
             delivery: main.querySelector('#tpl-delivery').value.trim() || DEFAULT_TEMPLATES.delivery,
             groupLink: main.querySelector('#tpl-group-link').value.trim() || DEFAULT_TEMPLATES.groupLink,
             feedback: main.querySelector('#tpl-feedback').value.trim() || DEFAULT_TEMPLATES.feedback,
+            broadcastOffer: main.querySelector('#tpl-bc-offer').value.trim() || DEFAULT_TEMPLATES.broadcastOffer,
+            broadcastRateUpdate: main.querySelector('#tpl-bc-rate').value.trim() || DEFAULT_TEMPLATES.broadcastRateUpdate,
+            broadcastClosed: main.querySelector('#tpl-bc-closed').value.trim() || DEFAULT_TEMPLATES.broadcastClosed,
             updatedAt: Date.now()
           };
           const btn = templatesForm.querySelector('button[type="submit"]');
