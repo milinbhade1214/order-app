@@ -718,8 +718,16 @@
       findCatalogItemByName,
       calcLineAmount,
       parseMyBillBookRateList,
-      mergeCatalogImport
-    } from './logic.js?v=51';
+      mergeCatalogImport,
+      buildBroadcastAudience,
+      personalizeBroadcastMessage,
+      createBroadcastSession,
+      broadcastProgress,
+      getNextBroadcastRecipient,
+      markBroadcastRecipientSent,
+      markBroadcastRecipientSkipped,
+      getWhatsAppDigits
+    } from './logic.js?v=52';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
@@ -794,6 +802,33 @@
       catalogItems: DEFAULT_CATALOG_ITEMS.map((it) => ({ ...it })),
       catalogImportNote: '',
       settingsLoaded: false,
+      broadcast: (() => {
+        try {
+          const raw = localStorage.getItem('od_broadcast_session_v1');
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          return parsed && Array.isArray(parsed.recipients) ? parsed : null;
+        } catch (e) { return null; }
+      })(),
+      broadcastDraft: (() => {
+        const fallback = {
+          audience: 'leads',
+          message: 'नमस्कार {name} जी! 😊\n\n{company} कडून एक छोटा अपडेट.\n\n❤️ {company}',
+          imageDataUrl: '',
+          imageName: ''
+        };
+        try {
+          const raw = localStorage.getItem('od_broadcast_draft_v1');
+          if (!raw) return fallback;
+          const d = JSON.parse(raw) || {};
+          return {
+            audience: d.audience || fallback.audience,
+            message: d.message || fallback.message,
+            imageDataUrl: d.imageDataUrl || '',
+            imageName: d.imageName || ''
+          };
+        } catch (e) { return fallback; }
+      })(),
       deliveryInfo: {
         driverName: 'Narayan Bhade',
         driverPhones: '9403248854, 9765620674',
@@ -2674,10 +2709,178 @@
     }
 
     function getWhatsAppUrl(phone, text) {
-      let digits = String(phone || '').replace(/\D/g, '');
-      if (digits.length === 10) digits = '91' + digits;
+      const digits = getWhatsAppDigits(phone);
       const base = 'https://wa.me/' + digits;
       return text ? base + '?text=' + encodeURIComponent(text) : base;
+    }
+
+    const BROADCAST_STORAGE_KEY = 'od_broadcast_session_v1';
+    const BROADCAST_DRAFT_KEY = 'od_broadcast_draft_v1';
+
+    function loadBroadcastFromStorage() {
+      try {
+        const raw = localStorage.getItem(BROADCAST_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && Array.isArray(parsed.recipients) ? parsed : null;
+      } catch (e) { return null; }
+    }
+
+    function persistBroadcastSession(session) {
+      state.broadcast = session;
+      try {
+        localStorage.setItem(BROADCAST_STORAGE_KEY, JSON.stringify(session || null));
+      } catch (e) {
+        try {
+          const slim = session ? { ...session, imageDataUrl: '' } : null;
+          localStorage.setItem(BROADCAST_STORAGE_KEY, JSON.stringify(slim));
+          if (session && session.imageDataUrl) showToast('Broadcast saved (image kept in memory only)');
+        } catch (e2) {
+          showToast('Could not save broadcast progress on this device');
+        }
+      }
+    }
+
+    function clearBroadcastSession() {
+      state.broadcast = null;
+      try { localStorage.removeItem(BROADCAST_STORAGE_KEY); } catch (e) {}
+    }
+
+    function loadBroadcastDraft() {
+      try {
+        const raw = localStorage.getItem(BROADCAST_DRAFT_KEY);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (e) { return null; }
+    }
+
+    function persistBroadcastDraft(draft) {
+      state.broadcastDraft = { ...state.broadcastDraft, ...(draft || {}) };
+      try {
+        const { audience, message, imageName } = state.broadcastDraft;
+        localStorage.setItem(BROADCAST_DRAFT_KEY, JSON.stringify({
+          audience,
+          message,
+          imageName: imageName || '',
+          imageDataUrl: state.broadcastDraft.imageDataUrl || ''
+        }));
+      } catch (e) {
+        try {
+          localStorage.setItem(BROADCAST_DRAFT_KEY, JSON.stringify({
+            audience: state.broadcastDraft.audience,
+            message: state.broadcastDraft.message,
+            imageName: state.broadcastDraft.imageName || '',
+            imageDataUrl: ''
+          }));
+        } catch (e2) {}
+      }
+    }
+
+    async function copyBroadcastImageToClipboard(dataUrl) {
+      if (!dataUrl || !navigator.clipboard || !window.ClipboardItem) return false;
+      try {
+        const res = await fetch(dataUrl);
+        const blob = await res.blob();
+        await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function renderBroadcastCard() {
+      if (!state.canManageSettings) return '';
+      const draft = state.broadcastDraft || {};
+      const leadsCount = buildBroadcastAudience(state.leads, state.orders, 'leads').length;
+      const pastCount = buildBroadcastAudience(state.leads, state.orders, 'past_orders').length;
+      const bothCount = buildBroadcastAudience(state.leads, state.orders, 'both').length;
+      const session = state.broadcast;
+      const progress = session ? broadcastProgress(session) : null;
+      const next = session ? getNextBroadcastRecipient(session) : null;
+      const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+
+      const audienceBtn = (id, label, count) => {
+        const active = (draft.audience || 'leads') === id;
+        return '<button type="button" data-bc-audience="' + id + '" class="px-3 py-2 text-xs font-bold border ' + (active ? 'btn-brand' : 'bg-white text-[var(--od-ink)]') + '" style="border-color: var(--od-border);">' + label + ' (' + count + ')</button>';
+      };
+
+      const activePanel = session
+        ? (
+          '<div class="rounded-xl border border-[var(--od-border)] bg-[var(--od-brand-mist)] p-3 space-y-2.5">' +
+            '<div class="flex items-center justify-between gap-2">' +
+              '<p class="text-xs font-bold text-[var(--od-ink)]">Sending one by one</p>' +
+              '<p class="text-[11px] font-semibold text-[var(--od-muted)]">' + progress.sent + ' sent · ' + progress.skipped + ' skipped · ' + progress.pending + ' left</p>' +
+            '</div>' +
+            '<div class="h-2 rounded-full bg-white/80 overflow-hidden border border-[var(--od-border)]">' +
+              '<div class="h-full btn-brand" style="width:' + (progress.total ? Math.round(((progress.sent + progress.skipped) / progress.total) * 100) : 0) + '%"></div>' +
+            '</div>' +
+            (session.imageDataUrl
+              ? '<div class="flex items-center gap-2 bg-white border border-[var(--od-border)] p-2">' +
+                  '<img src="' + escapeHtml(session.imageDataUrl) + '" alt="Broadcast" class="w-14 h-14 object-cover border border-slate-200 shrink-0" />' +
+                  '<p class="text-[11px] text-[var(--od-muted)] leading-snug">WhatsApp cannot auto-attach. After chat opens, paste (if copied) or attach this image from gallery.</p>' +
+                '</div>'
+              : '') +
+            (next
+              ? '<div class="bg-white border border-[var(--od-border)] p-3 space-y-2">' +
+                  '<p class="text-[11px] text-[var(--od-muted)]">Next</p>' +
+                  '<p class="text-sm font-extrabold text-[var(--od-ink)]">' + escapeHtml(next.name) + '</p>' +
+                  '<p class="text-xs text-[var(--od-muted)]">' + escapeHtml(next.phone) + '</p>' +
+                  '<pre class="text-[11px] whitespace-pre-wrap bg-slate-50 border border-slate-100 p-2 max-h-28 overflow-y-auto">' + escapeHtml(personalizeBroadcastMessage(session.message, next, brand)) + '</pre>' +
+                  '<div class="flex flex-wrap gap-2">' +
+                    '<button type="button" id="btn-bc-send-next" class="flex-1 min-w-[10rem] py-2.5 px-3 text-sm font-extrabold btn-brand">Open WhatsApp → mark sent</button>' +
+                    '<button type="button" id="btn-bc-skip" class="px-3 py-2.5 text-xs font-bold border bg-white" style="border-color: var(--od-border);">Skip</button>' +
+                  '</div>' +
+                '</div>'
+              : '<p class="text-sm font-bold text-[var(--od-brand-deep)]">All done — ' + progress.sent + ' sent.</p>') +
+            '<div class="flex flex-wrap gap-2">' +
+              '<button type="button" id="btn-bc-reset" class="px-3 py-2 text-[11px] font-bold text-rose-700 border border-rose-200 bg-rose-50">End broadcast</button>' +
+            '</div>' +
+          '</div>'
+        )
+        : '';
+
+      return (
+        '<details open class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
+          '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="megaphone" class="w-4 h-4 text-[#2d6a4f]"></i><span class="text-sm font-bold text-slate-900">WhatsApp Broadcast</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
+          '<div class="px-4 pb-4 space-y-3 border-t border-slate-100 pt-3">' +
+            '<p class="text-[11px] text-slate-500">Same message to many numbers, one by one on your WhatsApp. Progress is saved on this device after each send.</p>' +
+            (activePanel || (
+              '<div class="space-y-2">' +
+                '<p class="text-xs font-bold text-slate-800">1. Audience</p>' +
+                '<div class="flex flex-wrap gap-1.5">' +
+                  audienceBtn('leads', 'All leads', leadsCount) +
+                  audienceBtn('past_orders', 'Past orders', pastCount) +
+                  audienceBtn('both', 'Both (unique)', bothCount) +
+                '</div>' +
+              '</div>' +
+              '<div class="space-y-1.5">' +
+                '<p class="text-xs font-bold text-slate-800">2. Message</p>' +
+                '<p class="text-[10px] text-slate-500">Placeholders: {name} {company}</p>' +
+                '<textarea id="bc-message" rows="5" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs leading-relaxed">' + escapeHtml(draft.message || '') + '</textarea>' +
+                '<div class="flex flex-wrap gap-1.5">' +
+                  '<button type="button" id="btn-bc-use-welcome" class="px-2.5 py-1.5 text-[11px] font-bold border bg-white" style="border-color: var(--od-border);">Use Welcome template</button>' +
+                '</div>' +
+              '</div>' +
+              '<div class="space-y-1.5">' +
+                '<p class="text-xs font-bold text-slate-800">3. Image (optional)</p>' +
+                '<div class="flex items-center gap-3">' +
+                  '<div class="w-16 h-16 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">' +
+                    (draft.imageDataUrl
+                      ? '<img src="' + escapeHtml(draft.imageDataUrl) + '" alt="Broadcast" class="w-full h-full object-cover" />'
+                      : '<i data-lucide="image" class="w-5 h-5 text-slate-400"></i>') +
+                  '</div>' +
+                  '<div class="flex flex-wrap gap-2">' +
+                    '<label class="cursor-pointer px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5"><i data-lucide="upload" class="w-3.5 h-3.5"></i> ' + (draft.imageDataUrl ? 'Change image' : 'Attach image') + '<input id="bc-image" type="file" accept="image/*" class="hidden" /></label>' +
+                    (draft.imageDataUrl ? '<button type="button" id="btn-bc-clear-image" class="px-3 py-2 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs font-semibold">Remove</button>' : '') +
+                  '</div>' +
+                '</div>' +
+                '<p class="text-[10px] text-slate-500">You attach the image in WhatsApp for each chat (link opens with text only).</p>' +
+              '</div>' +
+              '<button type="button" id="btn-bc-start" class="w-full py-2.5 px-3 text-sm font-extrabold btn-brand">Start broadcast queue</button>'
+            )) +
+          '</div>' +
+        '</details>'
+      );
     }
 
     function getAddressFormLink(lead) {
@@ -5497,7 +5700,7 @@
         '</details>'
       ) : '';
 
-      return '<div class="space-y-3">' + settingsGateNote + brandingCard + catalogCard + teamCard + templatesCard + backupCard + debugCard + accountCard + '</div>';
+      return '<div class="space-y-3">' + settingsGateNote + renderBroadcastCard() + brandingCard + catalogCard + teamCard + templatesCard + backupCard + debugCard + accountCard + '</div>';
     }
 
     function render() {
@@ -6536,6 +6739,118 @@
           render();
         });
       });
+      main.querySelectorAll('[data-bc-audience]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          persistBroadcastDraft({ audience: btn.getAttribute('data-bc-audience') });
+          render();
+        });
+      });
+      const bcMsg = main.querySelector('#bc-message');
+      if (bcMsg) {
+        bcMsg.addEventListener('change', () => persistBroadcastDraft({ message: bcMsg.value }));
+        bcMsg.addEventListener('blur', () => persistBroadcastDraft({ message: bcMsg.value }));
+      }
+      const btnBcWelcome = main.querySelector('#btn-bc-use-welcome');
+      if (btnBcWelcome) {
+        btnBcWelcome.addEventListener('click', () => {
+          const tpl = state.templates.welcome || DEFAULT_TEMPLATES.welcome;
+          persistBroadcastDraft({ message: tpl });
+          render();
+        });
+      }
+      const bcImage = main.querySelector('#bc-image');
+      if (bcImage) {
+        bcImage.addEventListener('change', () => {
+          const file = bcImage.files && bcImage.files[0];
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const maxW = 900;
+              const scale = img.width > maxW ? maxW / img.width : 1;
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(img.width * scale));
+              canvas.height = Math.max(1, Math.round(img.height * scale));
+              canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+              persistBroadcastDraft({
+                imageDataUrl: canvas.toDataURL('image/jpeg', 0.78),
+                imageName: file.name || 'broadcast.jpg'
+              });
+              render();
+            };
+            img.src = String(reader.result || '');
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+      const btnBcClearImage = main.querySelector('#btn-bc-clear-image');
+      if (btnBcClearImage) {
+        btnBcClearImage.addEventListener('click', () => {
+          persistBroadcastDraft({ imageDataUrl: '', imageName: '' });
+          render();
+        });
+      }
+      const btnBcStart = main.querySelector('#btn-bc-start');
+      if (btnBcStart) {
+        btnBcStart.addEventListener('click', () => {
+          const message = (bcMsg ? bcMsg.value : state.broadcastDraft.message) || '';
+          if (!String(message).trim()) { showToast('Write a message first'); return; }
+          persistBroadcastDraft({ message });
+          const audience = state.broadcastDraft.audience || 'leads';
+          const recipients = buildBroadcastAudience(state.leads, state.orders, audience);
+          if (!recipients.length) { showToast('No valid WhatsApp numbers in this audience'); return; }
+          const session = createBroadcastSession({
+            recipients,
+            message,
+            imageDataUrl: state.broadcastDraft.imageDataUrl || '',
+            imageName: state.broadcastDraft.imageName || '',
+            audience
+          });
+          persistBroadcastSession(session);
+          showToast('Queue ready · ' + recipients.length + ' contacts');
+          render();
+        });
+      }
+      const btnBcSendNext = main.querySelector('#btn-bc-send-next');
+      if (btnBcSendNext) {
+        btnBcSendNext.addEventListener('click', async () => {
+          const session = state.broadcast;
+          const next = getNextBroadcastRecipient(session);
+          if (!session || !next) return;
+          const brand = (state.settings.companyName || '').trim() || 'Order Desk';
+          const text = personalizeBroadcastMessage(session.message, next, brand);
+          let copied = false;
+          if (session.imageDataUrl) copied = await copyBroadcastImageToClipboard(session.imageDataUrl);
+          const url = getWhatsAppUrl(next.phone, text);
+          window.open(url, '_blank', 'noopener,noreferrer');
+          persistBroadcastSession(markBroadcastRecipientSent(session, next.id, Date.now()));
+          showToast(copied
+            ? ('Sent mark · ' + next.name + ' — paste image in WhatsApp')
+            : ('Sent mark · ' + next.name + (session.imageDataUrl ? ' — attach image in chat' : '')));
+          render();
+        });
+      }
+      const btnBcSkip = main.querySelector('#btn-bc-skip');
+      if (btnBcSkip) {
+        btnBcSkip.addEventListener('click', () => {
+          const session = state.broadcast;
+          const next = getNextBroadcastRecipient(session);
+          if (!session || !next) return;
+          persistBroadcastSession(markBroadcastRecipientSkipped(session, next.id));
+          showToast('Skipped ' + next.name);
+          render();
+        });
+      }
+      const btnBcReset = main.querySelector('#btn-bc-reset');
+      if (btnBcReset) {
+        btnBcReset.addEventListener('click', () => {
+          clearBroadcastSession();
+          showToast('Broadcast ended');
+          render();
+        });
+      }
+
       const btnCatalogSave = main.querySelector('#btn-catalog-save');
       if (btnCatalogSave) {
         btnCatalogSave.addEventListener('click', async () => {

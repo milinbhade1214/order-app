@@ -1063,3 +1063,125 @@ export function summarizePackChecklist(ordersList) {
     mosambiKg
   };
 }
+
+/** Valid Indian mobile for WhatsApp broadcast (10 digits). */
+export function isBroadcastPhoneValid(phone) {
+  return normalizePhone10(phone).length === 10;
+}
+
+/**
+ * Build unique broadcast recipients.
+ * mode: 'leads' | 'past_orders' | 'both'
+ */
+export function buildBroadcastAudience(leads, orders, mode) {
+  const want = String(mode || 'leads');
+  const map = new Map();
+  const upsert = (raw, source) => {
+    const phone10 = normalizePhone10(raw?.phone);
+    if (phone10.length !== 10) return;
+    const name = String(raw?.name || raw?.customerName || '').trim() || ('Customer ' + phone10.slice(-4));
+    const id = 'p_' + phone10;
+    if (!map.has(phone10)) {
+      map.set(phone10, { id, phone: phone10, name, source });
+      return;
+    }
+    const cur = map.get(phone10);
+    const betterName = name && !/^Customer \d{4}$/.test(name) && /^Customer \d{4}$/.test(cur.name);
+    map.set(phone10, {
+      ...cur,
+      name: betterName ? name : (cur.name || name),
+      source: cur.source === source ? cur.source : 'both'
+    });
+  };
+
+  if (want === 'leads' || want === 'both') {
+    (Array.isArray(leads) ? leads : []).forEach((l) => upsert(l, 'leads'));
+  }
+  if (want === 'past_orders' || want === 'both') {
+    (Array.isArray(orders) ? orders : []).forEach((o) => {
+      upsert({ phone: o?.phone, name: o?.customerName }, 'past_orders');
+    });
+  }
+
+  return [...map.values()].sort((a, b) => a.name.localeCompare(b.name) || a.phone.localeCompare(b.phone));
+}
+
+export function personalizeBroadcastMessage(message, recipient, brand) {
+  const name = String(recipient?.name || '').trim() || 'जी';
+  const first = name.split(/\s+/)[0] || name;
+  return fillTemplate(String(message || ''), {
+    name,
+    full_name: name,
+    first_name: first,
+    company: String(brand || '').trim() || 'Order Desk',
+    phone: normalizePhone10(recipient?.phone)
+  });
+}
+
+export function createBroadcastSession({ recipients, message, imageDataUrl, imageName, audience }) {
+  const list = Array.isArray(recipients) ? recipients : [];
+  return {
+    id: 'bc_' + Date.now().toString(36),
+    createdAt: Date.now(),
+    audience: String(audience || 'leads'),
+    message: String(message || ''),
+    imageDataUrl: String(imageDataUrl || ''),
+    imageName: String(imageName || ''),
+    recipients: list.map((r) => ({
+      id: r.id || ('p_' + normalizePhone10(r.phone)),
+      phone: normalizePhone10(r.phone),
+      name: String(r.name || '').trim(),
+      source: r.source || ''
+    })).filter((r) => r.phone.length === 10),
+    sentIds: [],
+    skippedIds: [],
+    lastSentAt: null
+  };
+}
+
+export function broadcastProgress(session) {
+  const recipients = Array.isArray(session?.recipients) ? session.recipients : [];
+  const sent = new Set(Array.isArray(session?.sentIds) ? session.sentIds : []);
+  const skipped = new Set(Array.isArray(session?.skippedIds) ? session.skippedIds : []);
+  let pending = 0;
+  recipients.forEach((r) => {
+    if (!sent.has(r.id) && !skipped.has(r.id)) pending += 1;
+  });
+  return {
+    total: recipients.length,
+    sent: sent.size,
+    skipped: skipped.size,
+    pending,
+    done: pending === 0 && recipients.length > 0
+  };
+}
+
+export function getBroadcastPending(session) {
+  const sent = new Set(Array.isArray(session?.sentIds) ? session.sentIds : []);
+  const skipped = new Set(Array.isArray(session?.skippedIds) ? session.skippedIds : []);
+  return (Array.isArray(session?.recipients) ? session.recipients : []).filter(
+    (r) => r && !sent.has(r.id) && !skipped.has(r.id)
+  );
+}
+
+export function getNextBroadcastRecipient(session) {
+  return getBroadcastPending(session)[0] || null;
+}
+
+export function markBroadcastRecipientSent(session, recipientId, now = Date.now()) {
+  if (!session) return session;
+  const id = String(recipientId || '');
+  const sentIds = Array.isArray(session.sentIds) ? session.sentIds.slice() : [];
+  if (id && !sentIds.includes(id)) sentIds.push(id);
+  const skippedIds = (Array.isArray(session.skippedIds) ? session.skippedIds : []).filter((x) => x !== id);
+  return { ...session, sentIds, skippedIds, lastSentAt: now };
+}
+
+export function markBroadcastRecipientSkipped(session, recipientId) {
+  if (!session) return session;
+  const id = String(recipientId || '');
+  const skippedIds = Array.isArray(session.skippedIds) ? session.skippedIds.slice() : [];
+  if (id && !skippedIds.includes(id)) skippedIds.push(id);
+  const sentIds = (Array.isArray(session.sentIds) ? session.sentIds : []).filter((x) => x !== id);
+  return { ...session, sentIds, skippedIds };
+}

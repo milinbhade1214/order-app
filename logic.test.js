@@ -51,6 +51,13 @@ import {
   formatOrderItemLine,
   resolveItemIcon,
   guessItemIcon,
+  buildBroadcastAudience,
+  personalizeBroadcastMessage,
+  createBroadcastSession,
+  broadcastProgress,
+  getNextBroadcastRecipient,
+  markBroadcastRecipientSent,
+  markBroadcastRecipientSkipped,
   clampStars,
   formatStarsText,
   averageStars,
@@ -704,5 +711,47 @@ describe('ops essentials', () => {
     assert.equal(s.orangeKg, 10);
     assert.equal(s.mosambiKg, 3);
     assert.equal(s.allPacked, false);
+  });
+});
+
+describe('whatsapp broadcast', () => {
+  it('builds unique audiences from leads and past orders', () => {
+    const leads = [
+      { id: 'l1', name: 'Madhu', phone: '9403248854' },
+      { id: 'l2', name: 'Bad', phone: '12' }
+    ];
+    const orders = [
+      { customerName: 'Madhu Jain', phone: '9403248854' },
+      { customerName: 'Ravi', phone: '9123456789' }
+    ];
+    const onlyLeads = buildBroadcastAudience(leads, orders, 'leads');
+    assert.equal(onlyLeads.length, 1);
+    assert.equal(onlyLeads[0].phone, '9403248854');
+    const past = buildBroadcastAudience(leads, orders, 'past_orders');
+    assert.equal(past.length, 2);
+    const both = buildBroadcastAudience(leads, orders, 'both');
+    assert.equal(both.length, 2);
+    assert.ok(both.find((r) => r.phone === '9123456789'));
+  });
+
+  it('personalizes message and tracks one-by-one send progress', () => {
+    const msg = personalizeBroadcastMessage('Hi {name} from {company}', { name: 'Ravi Kumar', phone: '9123456789' }, 'Tribhuvan');
+    assert.equal(msg, 'Hi Ravi Kumar from Tribhuvan');
+    let session = createBroadcastSession({
+      audience: 'leads',
+      message: 'Hi {name}',
+      recipients: [
+        { name: 'A', phone: '9000000001' },
+        { name: 'B', phone: '9000000002' }
+      ]
+    });
+    assert.equal(broadcastProgress(session).pending, 2);
+    assert.equal(getNextBroadcastRecipient(session).phone, '9000000001');
+    session = markBroadcastRecipientSent(session, getNextBroadcastRecipient(session).id, 100);
+    assert.equal(broadcastProgress(session).sent, 1);
+    assert.equal(getNextBroadcastRecipient(session).phone, '9000000002');
+    session = markBroadcastRecipientSkipped(session, getNextBroadcastRecipient(session).id);
+    assert.equal(broadcastProgress(session).pending, 0);
+    assert.equal(broadcastProgress(session).done, true);
   });
 });
