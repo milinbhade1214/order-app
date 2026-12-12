@@ -66,6 +66,7 @@ import {
   searchCustomers,
   getOrdersForCustomer,
   getLastOrderForCustomer,
+  resolveNewOrderItemsDraft,
   leadPipelineCounts,
   buildFarmRequirementMessage,
   summarizeDeliveryDay,
@@ -322,6 +323,27 @@ describe('order totals', () => {
     const pc = leadPipelineCounts(leads);
     assert.equal(pc.ordered, 1);
     assert.equal(pc.new, 1);
+  });
+
+  it('does not prefill new-order items unless explicitly rebooking', () => {
+    const last = {
+      id: 'o9',
+      items: [
+        { name: 'Organic Ambiya Orange 10 KG', quantityKg: 2, amount: 2000 },
+        { name: 'Mosambi', quantityKg: 5, amount: 500 }
+      ]
+    };
+    assert.deepEqual(resolveNewOrderItemsDraft(last, {}), []);
+    assert.deepEqual(resolveNewOrderItemsDraft(last, null), []);
+    assert.deepEqual(resolveNewOrderItemsDraft(null, { copyLastItems: true }), []);
+    assert.deepEqual(
+      resolveNewOrderItemsDraft(last, { copyLastItems: true }),
+      last.items
+    );
+    assert.deepEqual(
+      resolveNewOrderItemsDraft(last, { rebook: true }),
+      last.items
+    );
   });
 });
 
