@@ -734,14 +734,22 @@
       createBroadcastSession,
       broadcastProgress,
       markBroadcastRecipientSent,
-      getWhatsAppDigits
-    } from './logic.js?v=53';
+      getWhatsAppDigits,
+      parseSharedContactPayload
+    } from './logic.js?v=54';
 
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
     }
+
+    const SHARE_HINT_KEY = 'od_share_target_hint_v1';
+    const SHARE_INBOX_CACHE = 'od-share-inbox-v1';
+    const SHARE_PAYLOAD_URL = './share-inbox.json';
+    let pendingSharedLead = null;
+    let shareLeadHandled = false;
+    let shareCollectPromise = null;
 
     const isConfigured = firebaseConfig && firebaseConfig.apiKey && !String(firebaseConfig.apiKey).startsWith('PASTE_');
     let auth = null;
@@ -3785,6 +3793,109 @@
       setTimeout(() => { if (el.parentNode) el.remove(); }, 2600);
     }
 
+    function clearShareQueryParams() {
+      try {
+        const url = new URL(window.location.href);
+        ['share_inbox', 'share_text', 'share_title', 'share_url', 'share_name', 'share_phone'].forEach((k) => url.searchParams.delete(k));
+        const next = url.pathname + (url.searchParams.toString() ? '?' + url.searchParams.toString() : '') + url.hash;
+        window.history.replaceState({}, '', next || './');
+      } catch (e) {}
+    }
+
+    async function takeShareInboxPayload() {
+      if (!('caches' in window)) return null;
+      try {
+        const cache = await caches.open(SHARE_INBOX_CACHE);
+        const res = await cache.match(SHARE_PAYLOAD_URL);
+        if (!res) return null;
+        const data = await res.json();
+        await cache.delete(SHARE_PAYLOAD_URL);
+        return data;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function collectIncomingSharedLead() {
+      if (shareCollectPromise) return shareCollectPromise;
+      shareCollectPromise = (async () => {
+        if (shareLeadHandled) return pendingSharedLead;
+        const params = new URLSearchParams(window.location.search);
+        const wantsShare =
+          params.get('share_inbox') === '1' ||
+          params.has('share_text') ||
+          params.has('share_title') ||
+          params.has('share_phone') ||
+          params.has('share_name');
+
+        let parsed = null;
+        if (params.get('share_inbox') === '1') {
+          const inbox = await takeShareInboxPayload();
+          if (inbox) {
+            parsed = parseSharedContactPayload(inbox.text || '', {
+              title: inbox.title || '',
+              url: inbox.url || '',
+              fileText: inbox.fileText || ''
+            });
+          }
+        }
+        if (!parsed) {
+          const directPhone = String(params.get('share_phone') || '').trim();
+          const directName = String(params.get('share_name') || '').trim();
+          if (directPhone || directName) {
+            parsed = {
+              name: directName,
+              phone: directPhone ? sanitizePhoneInput(directPhone) : ''
+            };
+          } else if (wantsShare) {
+            parsed = parseSharedContactPayload(params.get('share_text') || '', {
+              title: params.get('share_title') || '',
+              url: params.get('share_url') || ''
+            });
+          }
+        }
+
+        if (wantsShare) clearShareQueryParams();
+        if (parsed && (parsed.name || parsed.phone)) {
+          pendingSharedLead = parsed;
+          shareLeadHandled = true;
+        } else if (wantsShare) {
+          shareLeadHandled = true;
+          pendingSharedLead = { name: '', phone: '', empty: true };
+        }
+        return pendingSharedLead;
+      })();
+      return shareCollectPromise;
+    }
+
+    function openSharedLeadFormIfReady() {
+      if (!state.user || !pendingSharedLead) return;
+      if (state.lockedFather) {
+        pendingSharedLead = null;
+        showToast('Open owner desk to save a shared lead');
+        return;
+      }
+      const lead = pendingSharedLead;
+      pendingSharedLead = null;
+      if (lead.empty) {
+        openLeadFormModal(null, { fromShare: true });
+        showToast('Shared text had no phone — paste or type it');
+        return;
+      }
+      state.activeTab = 'leads';
+      render();
+      openLeadFormModal(null, {
+        fromShare: true,
+        prefill: { name: lead.name || '', phone: lead.phone || '' }
+      });
+      showToast('From WhatsApp share');
+    }
+
+    async function bootSharedLeadCapture() {
+      await collectIncomingSharedLead();
+      openSharedLeadFormIfReady();
+    }
+
     function closeModal() {
       const root = document.getElementById('modal-root');
       root.classList.add('hidden');
@@ -4218,15 +4329,29 @@
       });
     }
 
-    function openLeadFormModal(existingLead) {
-      const isEdit = !!existingLead;
-      const lead = existingLead || { name: '', phone: '', address: '', mapsUrl: '', status: 'New' };
+    function openLeadFormModal(existingLead, opts) {
+      const options = opts || {};
+      const isEdit = !!(existingLead && existingLead.id);
+      const prefill = options.prefill || {};
+      const fromShare = !!options.fromShare;
+      const lead = {
+        name: '',
+        phone: '',
+        address: '',
+        mapsUrl: '',
+        status: 'New',
+        ...(existingLead || {}),
+        ...prefill
+      };
+      if (lead.phone) lead.phone = sanitizePhoneInput(lead.phone);
+      const initialNoteDefault = fromShare ? 'Shared from WhatsApp' : '';
       const html =
         '<div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">' +
           '<h2 class="text-base font-bold text-slate-900">' + (isEdit ? 'Edit Lead' : 'Add New Lead') + '</h2>' +
           '<button type="button" data-close-modal class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>' +
         '</div>' +
         '<form id="lead-form" class="p-5 space-y-3.5 overflow-y-auto">' +
+          (fromShare ? '<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-semibold text-emerald-900">From WhatsApp share — confirm before saving</div>' : '') +
           '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Customer Name <span class="font-normal text-slate-400">(optional)</span></label><input name="name" value="' + escapeHtml(lead.name) + '" placeholder="Leave blank if not known yet" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
           '<div class="grid grid-cols-1 sm:grid-cols-2 gap-3">' +
             '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Phone Number *</label><input name="phone" type="tel" required value="' + escapeHtml(lead.phone) + '" placeholder="10-digit mobile" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
@@ -4234,9 +4359,12 @@
               ['New', 'Contacted', 'Interested', 'Ordered', 'Not Interested'].map((st) => '<option value="' + st + '"' + (lead.status === st ? ' selected' : '') + '>' + st + '</option>').join('') +
             '</select></div>' +
           '</div>' +
-          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Address <span class="font-normal text-slate-400">(optional — can add when order is confirmed)</span></label><textarea name="address" rows="2" placeholder="Leave blank until order is confirmed" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">' + escapeHtml(lead.address) + '</textarea></div>' +
-          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Google Maps Link (optional)</label><input name="mapsUrl" type="url" value="' + escapeHtml(lead.mapsUrl) + '" placeholder="https://maps.app.goo.gl/..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
-          (!isEdit ? '<div><label class="block text-xs font-semibold text-slate-700 mb-1">First Enquiry Note (optional)</label><input name="initialNote" placeholder="e.g. Asked for 10 kg oranges on WhatsApp" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' : '') +
+          (!isEdit
+            ? '<div><button type="button" id="btn-paste-contact" class="w-full py-2 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center justify-center gap-1.5"><i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i> Paste from clipboard</button></div>'
+            : '') +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Address <span class="font-normal text-slate-400">(optional — can add when order is confirmed)</span></label><textarea name="address" rows="2" placeholder="Leave blank until order is confirmed" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm">' + escapeHtml(lead.address || '') + '</textarea></div>' +
+          '<div><label class="block text-xs font-semibold text-slate-700 mb-1">Google Maps Link (optional)</label><input name="mapsUrl" type="url" value="' + escapeHtml(lead.mapsUrl || '') + '" placeholder="https://maps.app.goo.gl/..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' +
+          (!isEdit ? '<div><label class="block text-xs font-semibold text-slate-700 mb-1">First Enquiry Note (optional)</label><input name="initialNote" value="' + escapeHtml(initialNoteDefault) + '" placeholder="e.g. Asked for 10 kg oranges on WhatsApp" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" /></div>' : '') +
           '<div id="lead-dup-warning" class="hidden rounded-xl bg-rose-50 border border-rose-200 p-3 flex items-center justify-between gap-2">' +
             '<span id="lead-dup-text" class="text-xs font-semibold text-rose-800"></span>' +
             '<button type="button" id="btn-open-dup-lead" class="text-xs font-bold text-rose-700 bg-white border border-rose-300 px-2.5 py-1 rounded-lg hover:bg-rose-100 shrink-0">Open Lead</button>' +
@@ -4252,10 +4380,34 @@
 
       openModal(html, (root) => {
         const phoneInp = root.querySelector('input[name="phone"]');
+        const nameInp = root.querySelector('input[name="name"]');
         if (phoneInp) {
           phoneInp.addEventListener('input', () => {
             const cleaned = sanitizePhoneInput(phoneInp.value);
             if (phoneInp.value !== cleaned) phoneInp.value = cleaned;
+          });
+        }
+        const pasteBtn = root.querySelector('#btn-paste-contact');
+        if (pasteBtn) {
+          pasteBtn.addEventListener('click', async () => {
+            try {
+              if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+                showToast('Clipboard not available here');
+                return;
+              }
+              const clip = await navigator.clipboard.readText();
+              const parsed = parseSharedContactPayload(clip);
+              if (!parsed.phone && !parsed.name) {
+                showToast('No name/phone found in clipboard');
+                return;
+              }
+              if (parsed.name && nameInp && !(nameInp.value || '').trim()) nameInp.value = parsed.name;
+              else if (parsed.name && nameInp) nameInp.value = parsed.name;
+              if (parsed.phone && phoneInp) phoneInp.value = sanitizePhoneInput(parsed.phone);
+              showToast('Pasted from clipboard');
+            } catch (err) {
+              showToast('Clipboard permission denied');
+            }
           });
         }
         const delLeadBtn = root.querySelector('#btn-delete-lead');
@@ -5835,6 +5987,15 @@
           '<button id="btn-sign-out" type="button" class="px-3.5 py-2 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold shrink-0">Sign Out</button>' +
         '</div>';
 
+      let shareHintSeen = true;
+      try { shareHintSeen = localStorage.getItem(SHARE_HINT_KEY) === '1'; } catch (e) {}
+      const shareHintCard = (!shareHintSeen && !state.lockedFather)
+        ? ('<div id="share-install-hint" class="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 flex items-start justify-between gap-3">' +
+            '<p class="text-[11px] leading-relaxed text-slate-600"><span class="font-bold text-slate-800">WhatsApp → Lead:</span> Install Order Desk (browser menu → Add to Home Screen) so it appears when you Share a contact or chat text.</p>' +
+            '<button type="button" id="btn-dismiss-share-hint" class="text-[11px] font-bold text-slate-500 hover:text-slate-800 shrink-0 px-2 py-1">Got it</button>' +
+          '</div>')
+        : '';
+
       const debugCard = state.canManageSettings ? (
         '<details class="bg-white rounded-2xl border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.04)] overflow-hidden">' +
           '<summary class="px-4 py-3.5 flex items-center justify-between gap-2 cursor-pointer select-none"><div class="flex items-center gap-2.5"><i data-lucide="terminal" class="w-4 h-4 text-slate-600"></i><span class="text-sm font-bold text-slate-900">Debug Log (' + appLogs.length + ')</span></div><i data-lucide="chevron-down" class="acc-chevron w-4 h-4 text-slate-400 transition-transform"></i></summary>' +
@@ -5845,7 +6006,7 @@
         '</details>'
       ) : '';
 
-      return '<div class="space-y-3">' + settingsGateNote + brandingCard + catalogCard + teamCard + templatesCard + backupCard + debugCard + accountCard + '</div>';
+      return '<div class="space-y-3">' + settingsGateNote + shareHintCard + brandingCard + catalogCard + teamCard + templatesCard + backupCard + debugCard + accountCard + '</div>';
     }
 
     function render() {
@@ -7438,6 +7599,14 @@
           await signOut(auth);
         });
       }
+      const dismissShareHint = main.querySelector('#btn-dismiss-share-hint');
+      if (dismissShareHint) {
+        dismissShareHint.addEventListener('click', () => {
+          try { localStorage.setItem(SHARE_HINT_KEY, '1'); } catch (e) {}
+          const el = main.querySelector('#share-install-hint');
+          if (el) el.remove();
+        });
+      }
     }
 
     // Static listeners
@@ -7710,6 +7879,7 @@
             if (savedRun) loadActiveRun(savedRun).then(() => render());
           } catch (e) {}
           render();
+          bootSharedLeadCapture().catch(() => {});
         } else {
           stopSync();
           document.getElementById('app').classList.add('hidden');
@@ -7718,6 +7888,9 @@
         }
       });
     }
+
+    // Capture share-target payload early (before auth) so the inbox isn't lost
+    collectIncomingSharedLead().catch(() => {});
   </script>
 </body>
 </html>
