@@ -6,6 +6,10 @@ import {
   normalizePhone10,
   sanitizePhoneInput,
   getWhatsAppDigits,
+  isPlausibleIndianMobile,
+  extractPhoneCandidate,
+  parseVCardContact,
+  parseSharedContactPayload,
   getLocalDateStr,
   formatDeliveryDateLabel,
   isInOrdersTab,
@@ -120,6 +124,65 @@ describe('phones', () => {
     assert.equal(getWhatsAppDigits('9403248854'), '919403248854');
     assert.equal(getWhatsAppDigits('919403248854'), '919403248854');
     assert.equal(getWhatsAppDigits('+91 9403248854'), '919403248854');
+  });
+
+  it('accepts plausible Indian mobiles only', () => {
+    assert.equal(isPlausibleIndianMobile('9403248854'), true);
+    assert.equal(isPlausibleIndianMobile('+91 94032 48854'), true);
+    assert.equal(isPlausibleIndianMobile('1403248854'), false);
+    assert.equal(isPlausibleIndianMobile('12345'), false);
+  });
+
+  it('extracts +91 and bare 10-digit phones from free text', () => {
+    assert.equal(extractPhoneCandidate('Call +91 94032-48854 now'), '+919403248854');
+    assert.equal(extractPhoneCandidate('Madhu 9403248854'), '9403248854');
+    assert.equal(extractPhoneCandidate('no number here'), '');
+    assert.equal(extractPhoneCandidate('id 12345678901234'), '');
+  });
+});
+
+describe('shared contact parse', () => {
+  it('parses FN and TEL from vCard', () => {
+    const vcf =
+      'BEGIN:VCARD\nVERSION:3.0\nFN:Madhu Jain\nTEL;TYPE=CELL:+91 94032 48854\nEND:VCARD';
+    assert.deepEqual(parseVCardContact(vcf), {
+      name: 'Madhu Jain',
+      phone: '+919403248854'
+    });
+  });
+
+  it('unfolds wrapped vCard lines and prefers CELL', () => {
+    const vcf =
+      'BEGIN:VCARD\nVERSION:3.0\nFN:Bhakti\nTEL;TYPE=HOME:0712222333\nTEL;TYPE=CELL:9123456789\nEND:VCARD';
+    const parsed = parseVCardContact(vcf);
+    assert.equal(parsed.name, 'Bhakti');
+    assert.equal(normalizePhone10(parsed.phone), '9123456789');
+  });
+
+  it('parses plain WhatsApp-style text into name + phone', () => {
+    assert.deepEqual(parseSharedContactPayload('Ravi Kumar\n+91 98765 43210'), {
+      name: 'Ravi Kumar',
+      phone: '+919876543210'
+    });
+    assert.deepEqual(parseSharedContactPayload('9876543210'), {
+      name: '',
+      phone: '9876543210'
+    });
+  });
+
+  it('uses share title when body is phone-only', () => {
+    assert.deepEqual(
+      parseSharedContactPayload('9403248854', { title: 'Madhu Jain' }),
+      { name: 'Madhu Jain', phone: '9403248854' }
+    );
+  });
+
+  it('reads vCard from fileText extras', () => {
+    const fileText =
+      'BEGIN:VCARD\nVERSION:3.0\nN:Jain;Madhu;;;\nTEL:+919403248854\nEND:VCARD';
+    const parsed = parseSharedContactPayload('', { fileText, title: 'Ignored' });
+    assert.equal(parsed.name, 'Madhu Jain');
+    assert.equal(parsed.phone, '+919403248854');
   });
 });
 

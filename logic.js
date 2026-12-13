@@ -32,6 +32,161 @@ export function getWhatsAppDigits(phone) {
   return digits;
 }
 
+/** True when digits look like an Indian mobile (last 10 start with 6–9). */
+export function isPlausibleIndianMobile(phone) {
+  const ten = normalizePhone10(phone);
+  return ten.length === 10 && /^[6-9]/.test(ten);
+}
+
+/**
+ * Find the best Indian mobile candidate in free text.
+ * Prefers +91 / 91-prefixed matches, then bare 10-digit mobiles.
+ * Returns sanitized display phone (often +91…) or ''.
+ */
+export function extractPhoneCandidate(text) {
+  const s = String(text || '');
+  if (!s.trim()) return '';
+
+  const prefer = [];
+  const fallback = [];
+
+  const plus91 = s.matchAll(/(?:\+|00)?91[\s\-.]*(?:\d[\s\-.]*){10}/g);
+  for (const m of plus91) {
+    const ten = normalizePhone10(m[0]);
+    if (isPlausibleIndianMobile(ten)) prefer.push('+91' + ten);
+  }
+
+  const bare = s.matchAll(/(?<![0-9])([6-9](?:[\s\-.]?\d){9})(?![0-9])/g);
+  for (const m of bare) {
+    const ten = normalizePhone10(m[1] || m[0]);
+    if (isPlausibleIndianMobile(ten)) fallback.push(ten);
+  }
+
+  return prefer[0] || fallback[0] || '';
+}
+
+function vcardPropValue(line) {
+  const raw = String(line || '');
+  const colon = raw.indexOf(':');
+  if (colon < 0) return '';
+  let val = raw.slice(colon + 1).trim();
+  // Strip common CHARSET / QUOTED-PRINTABLE prefixes on the value side
+  val = val.replace(/^QUOTED-PRINTABLE:/i, '');
+  return val.replace(/\\n/gi, '\n').replace(/\\,/g, ',').replace(/\\;/g, ';').trim();
+}
+
+function unfoldVCard(text) {
+  return String(text || '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/\n[ \t]/g, '');
+}
+
+/**
+ * Parse FN + TEL from a vCard (text/vcard / .vcf).
+ * Returns { name, phone } — phone sanitized when found.
+ */
+export function parseVCardContact(text) {
+  const unfolded = unfoldVCard(text);
+  if (!/BEGIN:VCARD/i.test(unfolded)) return { name: '', phone: '' };
+
+  let fn = '';
+  let nGiven = '';
+  let nFamily = '';
+  const tels = [];
+
+  unfolded.split('\n').forEach((line) => {
+    const upper = line.toUpperCase();
+    if (upper.startsWith('FN') && (upper[2] === ':' || upper[2] === ';')) {
+      fn = vcardPropValue(line);
+    } else if (upper.startsWith('N') && (upper[1] === ':' || upper[1] === ';')) {
+      const parts = vcardPropValue(line).split(';');
+      nFamily = (parts[0] || '').trim();
+      nGiven = (parts[1] || '').trim();
+    } else if (upper.startsWith('TEL') && (upper[3] === ':' || upper[3] === ';')) {
+      const meta = upper.slice(0, upper.indexOf(':'));
+      const val = vcardPropValue(line);
+      const phone = extractPhoneCandidate(val) || (isPlausibleIndianMobile(val) ? sanitizePhoneInput(val) : '');
+      if (!phone) return;
+      const rank = /CELL|MOBILE|IPHONE|PREF/.test(meta) ? 0 : (/HOME|WORK/.test(meta) ? 2 : 1);
+      tels.push({ phone, rank });
+    }
+  });
+
+  tels.sort((a, b) => a.rank - b.rank);
+  const phone = tels[0] ? sanitizePhoneInput(tels[0].phone) : '';
+  const nameFromN = [nGiven, nFamily].filter(Boolean).join(' ').trim();
+  const name = (fn || nameFromN).trim();
+  return { name, phone };
+}
+
+function looksLikePhoneOnlyLine(line) {
+  const t = String(line || '').trim();
+  if (!t) return false;
+  if (/^[A-Za-z]{3,}/.test(t) && !/\d{6,}/.test(t)) return false;
+  return !!extractPhoneCandidate(t) || isPlausibleIndianMobile(t);
+}
+
+function stripPhoneDecorations(line) {
+  return String(line || '')
+    .replace(/^(?:phone|mobile|mob|tel|whatsapp|wa|contact|number)\s*[:\-–]?\s*/i, '')
+    .trim();
+}
+
+function guessNameFromShareLines(lines, phone) {
+  const phone10 = normalizePhone10(phone);
+  for (const line of lines) {
+    let t = String(line || '').trim();
+    if (!t) continue;
+    t = t.replace(/^(?:name|customer|contact|from)\s*[:\-–]\s*/i, '').trim();
+    if (!t) continue;
+    if (/^https?:\/\//i.test(t)) continue;
+    if (/BEGIN:VCARD|END:VCARD|VERSION:/i.test(t)) continue;
+    if (looksLikePhoneOnlyLine(t)) continue;
+    // Drop the phone digits if embedded in the same line as a name
+    let candidate = t;
+    if (phone10) candidate = candidate.replace(new RegExp(phone10.split('').join('[\\s\\-\\.]*')), '').trim();
+    candidate = candidate.replace(/[+\d][\d\s\-().]{8,}\d/g, '').replace(/[\s|·,;:/-]+$/g, '').trim();
+    if (candidate.length >= 2 && /[\p{L}]/u.test(candidate)) return candidate.slice(0, 80);
+  }
+  return '';
+}
+
+/**
+ * Parse WhatsApp / Android share payloads (vCard or plain text) into { name, phone }.
+ * Optional extras: { title, url } from Web Share Target fields.
+ */
+export function parseSharedContactPayload(raw, extras) {
+  const extra = extras || {};
+  const title = String(extra.title || '').trim();
+  const url = String(extra.url || '').trim();
+  const fileText = String(extra.fileText || '').trim();
+  const chunks = [String(raw || ''), fileText].filter((c) => String(c || '').trim());
+  const combined = chunks.join('\n').trim();
+
+  if (/BEGIN:VCARD/i.test(combined) || /BEGIN:VCARD/i.test(fileText)) {
+    const fromCard = parseVCardContact(combined || fileText);
+    if (fromCard.phone || fromCard.name) {
+      return {
+        name: fromCard.name || guessNameFromShareLines([title], fromCard.phone),
+        phone: fromCard.phone
+      };
+    }
+  }
+
+  const blob = [title, combined, url].filter(Boolean).join('\n');
+  const phone = extractPhoneCandidate(blob);
+  const lines = blob.split(/\r?\n/).map((l) => stripPhoneDecorations(l)).filter(Boolean);
+  let name = guessNameFromShareLines(lines, phone);
+  if (!name && title && !looksLikePhoneOnlyLine(title) && !/^https?:\/\//i.test(title)) {
+    name = title.replace(/\s+/g, ' ').trim().slice(0, 80);
+  }
+  return {
+    name: name || '',
+    phone: phone ? sanitizePhoneInput(phone) : ''
+  };
+}
+
 function asDate(now) {
   return now instanceof Date ? now : new Date();
 }
